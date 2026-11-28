@@ -2,7 +2,7 @@ import LocalAuthentication
 import Observation
 import SwiftUI
 
-/// Whether the You tab shows. Hidden, you can show Ito to someone without your memory and journal
+/// Whether the Life tab shows. Hidden, you can show Ito to someone without your memory and journal
 /// in reach: no tab, search result or step in the chat opens a page. It comes back only with Face
 /// ID or the passcode. On this device only: nothing changes on the server.
 @MainActor
@@ -11,7 +11,7 @@ final class YouTab {
     static let shared = YouTab()
 
     private static let key = "hidesYouTab"
-    private static let reason = "Show the You tab again"
+    private static let reason = "Show Life again"
     private let defaults: UserDefaults
 
     private(set) var isHidden: Bool
@@ -50,8 +50,8 @@ final class YouTab {
         var problem: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &problem) else {
             return LAError.Code(rawValue: problem?.code ?? 0) == .passcodeNotSet
-                ? "Set a passcode for this iPhone in iOS Settings, then bring the You tab back."
-                : "This iPhone can't check it's you right now, so the You tab stays hidden."
+                ? "Set a passcode for this iPhone in iOS Settings, then bring Life back."
+                : "This iPhone can't check it's you right now, so Life stays hidden."
         }
         do {
             guard
@@ -63,7 +63,7 @@ final class YouTab {
         {
             return nil
         } catch {
-            return "That wasn't confirmed, so the You tab stays hidden."
+            return "That wasn't confirmed, so Life stays hidden."
         }
         isHidden = false
         defaults.set(false, forKey: Self.key)
@@ -85,7 +85,7 @@ struct YouTabSection: View {
         let canCheck = youTab.canCheck
         Section {
             Toggle(
-                "Hide the You tab",
+                "Hide Life",
                 isOn: Binding(
                     get: { youTab.isHidden },
                     set: { hides in
@@ -108,7 +108,7 @@ struct YouTabSection: View {
     }
 
     private func footer(canCheck: Bool, check: String) -> String {
-        let scope = "Hides the You tab; chat, Desk and notifications still show what they show."
+        let scope = "Hides the Life tab; chat, Desk and notifications still show what they show."
         return canCheck
             ? "\(scope) \(check.prefix(1).uppercased() + check.dropFirst()) brings it back."
             : "\(scope) It needs a passcode on this iPhone, so only you can bring it back."

@@ -69,17 +69,20 @@ memory pages, in the iOS Simulator.</sub></p>
   Kumo answers in a thread about it; the sheet waits a moment to show where, and the reply.
 - **Pages Kumo made.** A rich answer worth keeping, such as a gallery guide, comes as a card that
   opens a page with sections that fold and things to tick off, kept current by Kumo. Share sends it
-  as clean text, and every page is on the Library's Made shelf.
-- **In motion.** What you're actually doing, kept current as you talk, pinned above the composer and
-  in its own tab, in six sections that never move: Career, Body, Trips, Projects, Learning and
-  Other. The loudest thing in a section is big and the quiet ones fold away. A role shows its
-  pipeline, a training block this week as a coach would (planned against done, trends only from
-  real numbers), and a trip its days, a map, its places and its travel. Ended things go to History
-  by how they ended, each with its short story.
-- **Memory.** The You tab is Kumo's memory, the Library, read as a reflection: Now in a few lines,
-  the chapters of your life Kumo noticed (each a short story with its photos), what Kumo learnt
-  about you lately in its own words, then pages on shelves and a journal, in the phone's search,
-  with what changed and when.
+  as clean text, and every page is in Life's Made.
+- **Life.** The third tab, with a search on top where Kumo answers first, then Days, Places,
+  People, Going on and Made. Days zooms from today's thread of places, with the walks between and
+  a small map, out to the week and the month on a full-screen muted map lit by where your time
+  went, and the year as a globe with your trips and chapters as spans. Places ranks where your time
+  goes, each with its own page and every visit. People lists your circles in your order, or as
+  orbits around you, each person with a quiet row of Call, Message, FaceTime, Email and Directions
+  and Apple's own Contact card. Going on lays what's in motion, your projects and goals beside
+  time, with Kumo on the one it's working on. Made keeps the pages Kumo made you.
+- **What Kumo knows.** Tapping Kumo on the Desk opens what it knows about you in its own words:
+  your portrait, how to help you, your tastes and what it learnt lately, each line yours to put
+  right, then Getting to know you, where it asks about places it can't name as Kumo on the map and
+  links people to your contacts. Everything it keeps, shelves and journal, is one tap further, and
+  in the phone's search.
 - **Talk.** A call with Kumo through CallKit: your voice goes to your server, and Kumo's comes back
   with captions as each line is heard.
 - **Places.** Once you allow Always with Precise Location, asked honestly a step at a time, the
@@ -100,7 +103,7 @@ memory pages, in the iOS Simulator.</sub></p>
 
 | Path | What it is |
 | --- | --- |
-| [Ari](Ari) | The app, in SwiftUI for iOS 26: the Desk, Chat, In motion, the Library, Talk and Settings |
+| [Ari](Ari) | The app, in SwiftUI for iOS 26: the Desk, Chat, Life, Talk and Settings |
 | [AriKit](AriKit) | Everything but the screens: the protocol's models, the conversation store, the session and its networking, the outbox, the reading pace |
 | [AriNotificationService](AriNotificationService), [AriShare](AriShare), [AriControls](AriControls) | Extensions: decrypting notifications, sharing into Ito, a Control Center control |
 | [AriUITests](AriUITests) | UI tests that drive the app against the demo engine |
@@ -117,8 +120,8 @@ memory pages, in the iOS Simulator.</sub></p>
   applied, reconnects with backoff the moment the network returns, and treats 45 seconds without
   even a ping as a lost connection. A reply whose pieces don't line up asks for a fresh snapshot
   rather than showing wrong text.
-- **Readable offline.** What you've loaded (the chat and its threads, the Desk, In motion, the
-  Library and the pages Kumo made, with their photos) is kept on the device and shows at once when
+- **Readable offline.** What you've loaded (the chat and its threads, the Desk, Life's days,
+  places, people and what's going on, memory and the pages Kumo made, with their photos) is kept on the device and shows at once when
   Ari opens, with or without a connection, marked "Offline · updated 14:02" while it's the copy.
   When the server is back, its snapshot replaces the copy in place. What the server must answer at
   once, such as a card's answer or Undo, waits while offline; messages queue as ever. The copy is

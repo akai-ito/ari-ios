@@ -50,9 +50,9 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: Ito
         # Only to scan the QR code ito pair shows.
         INFOPLIST_KEY_NSCameraUsageDescription: "Ito uses the camera to scan the pairing code your server shows."
-        # Only to bring back the You tab after you hid it to show Ito to someone, and before Kumo
+        # Only to bring back Life after you hid it to show Ito to someone, and before Kumo
         # gets full access to your box.
-        INFOPLIST_KEY_NSFaceIDUsageDescription: "Ito checks it's you before it shows the You tab again or gives Kumo full access to your box."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "Ito checks it's you before it shows Life again or gives Kumo full access to your box."
         # Talking with Kumo on a call, or answering its question aloud: your voice goes to your
         # server.
         INFOPLIST_KEY_NSMicrophoneUsageDescription: "Ito listens on a call, or when you answer Kumo aloud, and sends your voice to your server."

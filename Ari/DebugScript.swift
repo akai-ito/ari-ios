@@ -6,7 +6,7 @@ import SwiftUI
     /// `ARI_TOKEN` fill in and submit the connect screen, `ARI_SAY` sends a message once the stream
     /// is live, `ARI_STOP_AFTER` taps Stop that many seconds later, `ARI_DRAFT` fills in the
     /// composer (`\n` for a new line), `ARI_OPEN_TRAIL` opens every run and step on the trail,
-    /// `ARI_PLACE` opens a tab (`chat`, `motion` or `library`), `ARI_MOTION` opens a thing in motion
+    /// `ARI_PLACE` opens a tab (`chat` or `life`; `motion` and `library` open Life), `ARI_LIFE` opens a screen of Life (see `LifeStills`), `ARI_MOTION` opens a thing in motion
     /// there (with `ARI_MOTION_TAB` on one of a trip's sections, such as `Map`,
     /// `ARI_MOTION_PLACE` on a place's page,
     /// `ARI_MOTION_PIN` with a map pin's callout up (a stop's id), or `ARI_MOTION_CHANGES` showing what changed), `ARI_SETTINGS` opens Settings (or, with
