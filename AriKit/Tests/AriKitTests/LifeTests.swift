@@ -51,7 +51,7 @@ struct LifePlacesTests {
                 200,
                 #"{"places":[\#(place("p_home", "Home", kind: "home", hours: 160)),\#(place("p_orrin", nil, kind: "unknown", hours: 2.5))]}"#
             ),
-            "GET /v0/location/heat?from=2026-11-23&full=10.0&precision=6&to=2026-11-29": (
+            "GET /v0/location/heat?from=2026-11-23&to=2026-11-29&precision=6": (
                 200,
                 #"{"from":"2026-11-23","to":"2026-11-29","precision":6,"full":10,"cells":[{"cell":"gcvwr3","latitude":55.94,"longitude":-3.19,"south":55.93,"west":-3.2,"north":55.95,"east":-3.18,"hours":60,"glow":1}]}"#
             ),
@@ -168,8 +168,13 @@ struct LifePeopleTests {
         let life = LifePeople(client: server.client)
         let page = try await life.page("omar")
         #expect(page.card?.orderedPhones.first == "0131 496 0000")
-        #expect(page.card?.addresses.first?.line == "21 Kestrel Lane, Edinburgh, EH11 2AB, United Kingdom")
-        #expect(LifeReading.knownLines(page.markdown) == ["Plays five-a-side on Tuesdays.", "Vegetarian."])
+        #expect(
+            page.card?.addresses.first?.line
+                == "21 Kestrel Lane, Edinburgh, EH11 2AB, United Kingdom")
+        #expect(
+            LifeReading.knownLines(page.markdown) == [
+                "Plays five-a-side on Tuesdays.", "Vegetarian.",
+            ])
         #expect(page.places.map(\.page) == ["memory:places/orrins", nil])
         #expect(page.places.last?.placeID == "p_pitch")
     }
@@ -206,13 +211,24 @@ struct LifeWordsTests {
         let today = "2026-11-24"
         #expect(
             LifeReading.lastSeen(
-                try seen(#"{"day":"2026-11-24","kind":"place","at":"2026-11-24T08:00:00.000Z","what":"home"}"#),
-                today: today).hasSuffix("· home"))
-        #expect(LifeReading.lastSeen(try seen(#"{"day":"2026-11-23","kind":"chat"}"#), today: today) == "Yesterday")
-        #expect(LifeReading.lastSeen(try seen(#"{"day":"2026-11-19","kind":"journal","what":"his place"}"#), today: today) == "Thursday · his place")
-        #expect(LifeReading.lastSeen(try seen(#"{"day":"2026-08-10","kind":"journal"}"#), today: today) == "Not since August")
+                try seen(
+                    #"{"day":"2026-11-24","kind":"place","at":"2026-11-24T08:00:00.000Z","what":"home"}"#
+                ),
+                today: today
+            ).hasSuffix("· home"))
+        #expect(
+            LifeReading.lastSeen(try seen(#"{"day":"2026-11-23","kind":"chat"}"#), today: today)
+                == "Yesterday")
+        #expect(
+            LifeReading.lastSeen(
+                try seen(#"{"day":"2026-11-19","kind":"journal","what":"his place"}"#), today: today
+            ) == "Thursday · his place")
+        #expect(
+            LifeReading.lastSeen(try seen(#"{"day":"2026-08-10","kind":"journal"}"#), today: today)
+                == "Not since August")
         let birthday = try decoder.decode(
-            PersonComingUp.self, from: Data(#"{"kind":"birthday","day":"2026-12-04","title":"x"}"#.utf8))
+            PersonComingUp.self,
+            from: Data(#"{"kind":"birthday","day":"2026-12-04","title":"x"}"#.utf8))
         #expect(LifeReading.comingUp(birthday, today: today) == "Birthday · Fri 4")
         #expect(LifeReading.soon(birthday, today: today))
         #expect(!LifeReading.soon(birthday, today: "2026-11-01"))
@@ -232,33 +248,13 @@ struct LifeWordsTests {
         #expect(LifeReading.naming(page.place) == "My name for it · Apple calls it Orrin's Kitchen")
     }
 
-    @Test("the journal's lines and the chapters tell a week until the server does")
-    func memoryStories() async throws {
-        let server = LifeServer([
-            "GET /v0/memory/pages?shelf=journal": (
-                200,
-                #"{"pages":[{"address":"memory:journal/2026-11-24","title":"Tuesday","gist":"So far: the café, the office, Northwind."},{"address":"memory:journal/2026-11-10","title":"An older day","gist":"Too early."}]}"#
-            ),
-            "GET /v0/memory/chapters": (
-                200,
-                #"{"chapters":[{"address":"memory:chapters/northwind-autumn","title":"The Northwind autumn","began":"2026-10-01","changed_at":"2026-11-24T09:00:00.000Z"},{"address":"memory:chapters/winter","title":"Winter at the old job","began":"2026-01-05","ended":"2026-03-20","changed_at":"2026-03-20T09:00:00.000Z"}]}"#
-            ),
-        ])
-        let week = LifeCalendar.range(.week, around: "2026-11-24")
-        let story = try await MemoryStories(client: server.client).story(of: week, today: "2026-11-24")
-        #expect(story.line == nil, "Kumo's line for a range waits for the server")
-        #expect(story.gists == ["2026-11-24": "So far: the café, the office, Northwind."])
-        #expect(story.chapters.map(\.title) == ["The Northwind autumn"])
-        #expect(story.chapters.first?.began == "2026-10-01")
-    }
-
     @Test("search without a source, or on a server without search, says it's waiting")
     func searchWaits() async {
         let search = LifeSearch()
         await search.search("dinner with Omar")
         #expect(search.state == .unavailable)
         struct Refused: LifeSearching {
-            func search(_ text: String) async throws(RequestError) -> LifeFound {
+            func search(_ text: String) async throws(RequestError) -> SearchAnswer {
                 throw .refused(status: 404, error: nil, retryAfter: nil)
             }
         }
@@ -267,5 +263,82 @@ struct LifeWordsTests {
         #expect(search.state == .unavailable)
         search.clear()
         #expect(search.state == .idle)
+    }
+}
+
+@Suite("Life against the golden transcripts")
+@MainActor
+struct LifeTranscriptTests {
+    /// Life's requests in the places and people transcripts, made through the real client and its
+    /// stores. The trail and photo seeds going up are the collector's, played in PlacesTests.
+    @Test(
+        arguments: [
+            "101-a-day-of-places", "103-naming-a-place", "104-heat-and-trips",
+            "105-linking-your-people", "106-your-people", "107-searching-your-life",
+            "108-your-week-and-month", "109-going-on-and-what-kumo-knows",
+        ])
+    func transcripts(_ name: String) async throws {
+        let transcript = try Fixtures.transcript(name)
+        let life: @Sendable (Route) -> Bool = { route in
+            route.isOutsideSession && route != .locationBatches && route != .locationPhotos
+        }
+        let server = TranscriptServer(transcript, only: life)
+        let client = server.client
+        let people = LifePeople(client: client)
+        let places = LifePlaces(client: client)
+        let understanding = UnderstandingYou(client: client)
+        let summaries = LifeSummaries(client: client)
+        let search = LifeSearch(source: ServerSearch(client: client))
+        for case .app(let request) in transcript.steps where life(request.route) {
+            let query = URLComponents(string: request.path)?.queryItems ?? []
+            let value = { (name: String) in query.first { $0.name == name }?.value }
+            switch request.route {
+            case .places: _ = try await client.places(from: value("from"), to: value("to"))
+            case .place(let id): _ = try await places.page(id)
+            case .placeDay(let day): _ = try await client.placeDay(day)
+            case .dayTrail(let day): _ = try await client.dayTrail(day)
+            case .location: _ = try await client.location()
+            case .trips: _ = try await client.trips(from: value("from"), to: value("to"))
+            case .heat:
+                _ = try await client.heat(
+                    from: value("from") ?? "", to: value("to") ?? "",
+                    precision: Int(value("precision") ?? "") ?? 6)
+            case .forgetLocation:
+                try await client.forgetLocation(
+                    try #require(request.body).decode(ForgetLocation.self))
+            case .people:
+                await people.refresh()
+                #expect(people.load == .loaded)
+            case .person(let id): _ = try await people.page(id)
+            case .changeCircles:
+                _ = try await client.changeCircles(
+                    try #require(request.body).decode(CircleOrderChange.self))
+            case .understanding: await understanding.refresh()
+            case .lifeSearch:
+                await search.search(value("query") ?? "")
+                guard case .found(let found) = search.state else {
+                    Issue.record("no answer: \(search.state)")
+                    continue
+                }
+                #expect(!found.isEmpty)
+            case .lifeDays:
+                let range = DayRange(from: value("from") ?? "", to: value("to") ?? "", zoom: .week)
+                await summaries.refresh(range)
+                #expect(summaries.days[range] != nil)
+            case .goingOn:
+                await summaries.refreshGoingOn()
+                #expect(summaries.goingOnLoad == .loaded)
+            case .aboutYou:
+                await summaries.refreshAboutYou()
+                #expect(summaries.aboutYou != nil)
+            case .answerQuestion(let id):
+                _ = try await understanding.answer(
+                    id, try #require(request.body).decode(QuestionReply.self))
+            default: Issue.record("no action for \(request.method) \(request.path)")
+            }
+        }
+        let mismatches = await server.mismatches
+        #expect(mismatches.isEmpty, "\(mismatches)")
+        #expect(await server.unanswered == 0)
     }
 }

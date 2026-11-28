@@ -37,8 +37,9 @@ public final class LifePlaces {
             places[range] = client.keptPlaces(from: range.from, to: range.to)?.places
             heats[range] = heats[range] ?? client.keptHeat(range)
         }
+        // The server scales the glow by the range's length: a week, a month, a year.
         async let heat = try? client.heat(
-            from: range.from, to: range.to, precision: range.zoom.precision, full: range.zoom.full)
+            from: range.from, to: range.to, precision: range.zoom.precision)
         do {
             places[range] = try await client.places(from: range.from, to: range.to).places
             loads[range] = .loaded

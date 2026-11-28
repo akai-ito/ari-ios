@@ -281,8 +281,8 @@ public struct CircleOrder: Sendable, Equatable, Decodable {
 }
 
 /// The body of `PUT /v0/people/circles`: every circle in the order you want, Others among them.
-public struct CircleOrderChange: Sendable, Equatable, Encodable {
-    public struct Circle: Sendable, Equatable, Encodable {
+public struct CircleOrderChange: Sendable, Equatable, Codable {
+    public struct Circle: Sendable, Equatable, Codable {
         public var name: String
         /// Its name before, when you renamed it.
         public var was: String?

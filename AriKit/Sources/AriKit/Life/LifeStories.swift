@@ -1,34 +1,8 @@
 import Foundation
 import Observation
 
-// What Life tells about a stretch of days, what's going on and what a search found. These sit
-// behind small adapters: today they're read from the journal, the chapters and what's in motion;
-// the server's Life API takes their place as it lands, without the screens changing.
-
-// MARK: - Days: Kumo's line, the journal's lines and the chapters
-
-/// What Life tells about a range of days.
-public struct RangeStory: Sendable, Equatable {
-    /// Kumo's line for the range, when the server has one.
-    public var line: String?
-    /// Kumo's mood saying it, as the Desk names moods.
-    public var mood: String?
-    /// The journal's line for each day (`YYYY-MM-DD`) or, in a month or a year, for each week by
-    /// its Monday.
-    public var gists: [String: String]
-    /// The chapters that touch the range, oldest first.
-    public var chapters: [ChapterSpan]
-
-    public init(
-        line: String? = nil, mood: String? = nil, gists: [String: String] = [:],
-        chapters: [ChapterSpan] = []
-    ) {
-        self.line = line
-        self.mood = mood
-        self.gists = gists
-        self.chapters = chapters
-    }
-}
+// What Life tells: a range of days with Kumo's line, the journal's lines, weeks and chapters;
+// what's going on as one list; what Kumo knows about you; and the search at the top.
 
 /// A chapter of your life as a span of days.
 public struct ChapterSpan: Sendable, Equatable, Hashable, Identifiable {
@@ -52,7 +26,8 @@ public struct ChapterSpan: Sendable, Equatable, Hashable, Identifiable {
     public init(_ chapter: Chapter) {
         self.init(
             page: chapter.address, title: chapter.title, gist: chapter.gist,
-            began: Self.day(chapter.began.rawValue), ended: chapter.ended.map { Self.day($0.rawValue) })
+            began: Self.day(chapter.began.rawValue),
+            ended: chapter.ended.map { Self.day($0.rawValue) })
     }
 
     /// Whether it touches a range.
@@ -67,106 +42,82 @@ public struct ChapterSpan: Sendable, Equatable, Hashable, Identifiable {
     }
 }
 
-/// Tells a range of days.
-public protocol LifeStories: Sendable {
-    func story(of range: DayRange, today: String) async throws(RequestError) -> RangeStory
-}
+/// Life's own answers from the server, kept as they were last read: a range of days told, what's
+/// going on, and what Kumo knows about you. A refresh that fails keeps what was shown.
+@MainActor
+@Observable
+public final class LifeSummaries {
+    public enum Load: Equatable, Sendable {
+        case loading
+        case loaded
+        case failed(RequestError)
+    }
 
-/// Days told from memory as it is: the journal's day lines and the chapters Kumo noticed. It has
-/// no line of Kumo's for a range: that comes with the server's Days summaries.
-public struct MemoryStories: LifeStories {
-    let client: ItoClient
+    public private(set) var days: [DayRange: LifeDays] = [:]
+    public private(set) var goingOn: [GoingOnThread]?
+    public private(set) var goingOnLoad = Load.loading
+    public private(set) var aboutYou: AboutYou?
 
-    public init(client: ItoClient) { self.client = client }
+    @ObservationIgnored private let client: ItoClient
 
-    public func story(of range: DayRange, today: String) async throws(RequestError) -> RangeStory {
-        async let chapters = try? client.chapters()
-        let journal = try await client.pages(on: "journal").pages
-        var gists: [String: String] = [:]
-        for page in journal {
-            guard let day = Self.journalDay(page.address), day >= range.from, day <= range.to,
-                let gist = page.gist
-            else { continue }
-            gists[day] = gist
+    public init(client: ItoClient) {
+        self.client = client
+        if let kept: GoingOn = client.kept("/v0/life/going-on") {
+            goingOn = kept.threads
+            goingOnLoad = .loaded
         }
-        let spans = (await chapters)?.chapters.map(ChapterSpan.init) ?? []
-        return RangeStory(
-            gists: gists,
-            chapters: spans.filter { $0.touches(range, today: today) }.sorted { $0.began < $1.began })
+        aboutYou = client.kept("/v0/life/about-you")
     }
 
-    /// The day a journal page is for, from its address: `memory:journal/2026-11-24`.
-    public static func journalDay(_ address: PageAddress) -> String? {
-        let raw = address.rawValue
-        guard raw.hasPrefix("memory:journal/") else { return nil }
-        let day = String(raw.dropFirst("memory:journal/".count))
-        return LifeCalendar.date(day) == nil ? nil : day
-    }
-}
-
-// MARK: - Search
-
-/// What a search of your life found: Kumo's answer first, then the day, the place and the people.
-public struct LifeFound: Sendable, Equatable {
-    public struct FoundDay: Sendable, Equatable {
-        public var day: String
-        /// The stretch the answer is about, in hours since midnight, for the day's strip.
-        public var from: Double?
-        public var to: Double?
-        /// The journal's line for the day.
-        public var gist: String?
-
-        public init(day: String, from: Double? = nil, to: Double? = nil, gist: String? = nil) {
-            self.day = day
-            self.from = from
-            self.to = to
-            self.gist = gist
+    /// A range of days told: every day with its journal line, the weeks, the chapters, the trips
+    /// and Kumo's line.
+    public func refresh(_ range: DayRange) async {
+        if days[range] == nil { days[range] = client.keptLifeDays(from: range.from, to: range.to) }
+        if let told = try? await client.lifeDays(from: range.from, to: range.to) {
+            days[range] = told
         }
     }
 
-    public var line: String?
-    public var mood: String?
-    public var day: FoundDay?
-    /// Other times it happened, in a line.
-    public var others: String?
-    public var place: Place?
-    public var people: [PersonSummary]
-    public var pages: [PageSummary]
-
-    public init(
-        line: String? = nil, mood: String? = nil, day: FoundDay? = nil, others: String? = nil,
-        place: Place? = nil, people: [PersonSummary] = [], pages: [PageSummary] = []
-    ) {
-        self.line = line
-        self.mood = mood
-        self.day = day
-        self.others = others
-        self.place = place
-        self.people = people
-        self.pages = pages
+    public func refreshGoingOn() async {
+        do {
+            goingOn = try await client.goingOn().threads
+            goingOnLoad = .loaded
+        } catch {
+            if goingOnLoad != .loaded { goingOnLoad = .failed(error) }
+        }
     }
 
-    public var isEmpty: Bool {
-        line == nil && day == nil && place == nil && people.isEmpty && pages.isEmpty
+    public func refreshAboutYou() async {
+        if let about = try? await client.aboutYou() { aboutYou = about }
     }
 }
 
 /// Searches your life, and asks Kumo.
 public protocol LifeSearching: Sendable {
-    func search(_ text: String) async throws(RequestError) -> LifeFound
+    func search(_ text: String) async throws(RequestError) -> SearchAnswer
 }
 
-/// The search at the top of Life: what you typed and what it found. With no source, search waits
-/// for the server's search and says so, rather than guessing on the phone.
+/// Searching on your server: `GET /v0/life/search`.
+public struct ServerSearch: LifeSearching {
+    let client: ItoClient
+
+    public init(client: ItoClient) { self.client = client }
+
+    public func search(_ text: String) async throws(RequestError) -> SearchAnswer {
+        try await client.lifeSearch(text)
+    }
+}
+
+/// The search at the top of Life: what it found for what you typed.
 @MainActor
 @Observable
 public final class LifeSearch {
     public enum State: Equatable, Sendable {
         case idle
         case searching
-        case found(LifeFound)
+        case found(SearchAnswer)
         case failed(RequestError)
-        /// The server can't search yet.
+        /// The server can't search: it's older than this app.
         case unavailable
     }
 
@@ -181,7 +132,10 @@ public final class LifeSearch {
     public func search(_ text: String) async {
         let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return clear() }
-        guard let source else { return state = .unavailable }
+        guard let source else {
+            state = .unavailable
+            return
+        }
         asked += 1
         let mine = asked
         state = .searching
@@ -190,7 +144,7 @@ public final class LifeSearch {
             if mine == asked { state = .found(found) }
         } catch {
             guard mine == asked else { return }
-            // A server without search answers 404: it's waiting for an update, not broken.
+            // A server without search answers 404: it needs an update, it isn't broken.
             state = error.status == 404 ? .unavailable : .failed(error)
         }
     }
@@ -198,96 +152,5 @@ public final class LifeSearch {
     public func clear() {
         asked += 1
         state = .idle
-    }
-}
-
-// MARK: - Going on
-
-/// Something going on, as a thread beside time: a matter, a project or a goal.
-public struct GoingOnThread: Sendable, Equatable, Identifiable {
-    public enum Group: String, Sendable, CaseIterable {
-        case matters, projects, goals
-
-        public var title: String {
-            switch self {
-            case .matters: "Matters"
-            case .projects: "Projects"
-            case .goals: "Goals"
-            }
-        }
-    }
-
-    public enum Source: Sendable, Equatable, Hashable {
-        case motion(MotionID, MotionKind)
-        case page(PageAddress, shelf: String)
-    }
-
-    public let id: String
-    public let group: Group
-    public let source: Source
-    public let title: String
-    /// On the right of its title, short.
-    public let status: String?
-    /// Under its thread, in a line.
-    public let line: String?
-    public let began: String
-    /// A goal's or a project's end, when it has one.
-    public let ends: String?
-    /// Moments on it, as days.
-    public let knots: [String]
-    /// Kumo is on it now.
-    public let kumo: Bool
-}
-
-/// Joins what's in motion with the projects and goals in memory, until the server joins them.
-public enum GoingOnReading {
-    public static func group(of kind: MotionKind) -> GoingOnThread.Group {
-        switch kind {
-        case .project, .trip: .projects
-        case .training, .pursuit, .learning, .body: .goals
-        default: .matters
-        }
-    }
-
-    public static func threads(
-        motions: [Motion], projects: [PageSummary], goals: [PageSummary], today: String
-    ) -> [GoingOnThread] {
-        let going = motions.filter { $0.status != .done && $0.mergedInto == nil }
-        let titles = Set(going.map { $0.title.lowercased() })
-        var threads = going.sorted { $0.position < $1.position }.map { motion in
-            let began = LifeCalendar.day(motion.startedAt.date)
-            let changed = LifeCalendar.day(motion.changedAt.date)
-            return GoingOnThread(
-                id: "motion:\(motion.id.rawValue)", group: group(of: motion.kind),
-                source: .motion(motion.id, motion.kind), title: motion.title,
-                status: changedWords(changed, today: today), line: firstSentence(motion.summary),
-                began: began, ends: nil, knots: Array(Set([began, changed])).sorted(),
-                kumo: motion.pinned)
-        }
-        for (shelf, pages) in [("projects", projects), ("goals", goals)] {
-            for page in pages where !titles.contains(page.title.lowercased()) {
-                let changed = page.changedAt.map { LifeCalendar.day($0.date) } ?? today
-                threads.append(
-                    GoingOnThread(
-                        id: page.address.rawValue, group: shelf == "goals" ? .goals : .projects,
-                        source: .page(page.address, shelf: shelf), title: page.title,
-                        status: changedWords(changed, today: today), line: page.gist,
-                        began: changed, ends: nil, knots: [changed], kumo: false))
-            }
-        }
-        return threads
-    }
-
-    /// When it last moved: "Today", "Tue", "12 Nov".
-    static func changedWords(_ day: String, today: String) -> String {
-        let ago = LifeCalendar.distance(from: day, to: today)
-        return ago <= 0
-            ? "Today" : ago < 7 ? LifeCalendar.format(day, "EEE") : LifeCalendar.format(day, "d MMM")
-    }
-
-    static func firstSentence(_ text: String) -> String {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let end = trimmed.firstIndex(where: { ".!?".contains($0) }) else { return trimmed }
-        return String(trimmed[...end])
     }
 }

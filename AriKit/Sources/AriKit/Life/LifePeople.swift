@@ -58,7 +58,8 @@ public final class LifePeople {
     /// if the box didn't take it, and the order goes back.
     public func reorder(_ names: [String], renaming: [String: String] = [:]) async -> Bool {
         guard let before = people else { return false }
-        let byName = Dictionary(before.circles.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+        let byName = Dictionary(
+            before.circles.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
         let reordered = names.map { name in
             byName[renaming[name] ?? name].map {
                 PeopleCircle(name: name, others: $0.others, people: $0.people)

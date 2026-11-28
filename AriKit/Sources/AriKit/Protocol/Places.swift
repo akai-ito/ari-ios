@@ -136,7 +136,7 @@ public struct PlacePage: Sendable, Equatable, Decodable {
 }
 
 /// The body of `PATCH /v0/places/{place}`: a new name, a kind, or "not a place".
-public struct PlaceChange: Sendable, Equatable, Encodable {
+public struct PlaceChange: Sendable, Equatable, Codable {
     public var name: String?
     public var kind: PlaceKind?
     public var notAPlace: Bool
@@ -145,6 +145,13 @@ public struct PlaceChange: Sendable, Equatable, Encodable {
         self.name = name
         self.kind = kind
         self.notAPlace = notAPlace
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name)
+        kind = try c.decodeIfPresent(PlaceKind.self, forKey: .kind)
+        notAPlace = try c.decodeIfPresent(Bool.self, forKey: .notAPlace) ?? false
     }
 
     public func encode(to encoder: any Encoder) throws {

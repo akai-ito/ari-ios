@@ -115,7 +115,8 @@ public enum LifeReading {
         switch ago {
         case ..<1:
             let hour = seen.at.map { LifeCalendar.calendar.component(.hour, from: $0.date) }
-            when = hour.map { $0 < 12 ? "This morning" : $0 < 18 ? "This afternoon" : "Tonight" }
+            when =
+                hour.map { $0 < 12 ? "This morning" : $0 < 18 ? "This afternoon" : "Tonight" }
                 ?? "Today"
         case 1: when = "Yesterday"
         case 2...6: when = LifeCalendar.format(seen.day, "EEEE")
@@ -135,10 +136,19 @@ public enum LifeReading {
     /// What's coming up, short: "Birthday · Fri 4", "Run tonight", "Here 19 Dec".
     public static func comingUp(_ item: PersonComingUp, today: String) -> String {
         let days = LifeCalendar.distance(from: today, to: item.day)
+        let evening =
+            item.at.map { LifeCalendar.calendar.component(.hour, from: $0.date) >= 17 } ?? false
+        if item.kind != .birthday, days == 0 || days == 1 {
+            return "\(item.title) \(days == 0 ? (evening ? "tonight" : "today") : "tomorrow")"
+        }
         let when =
             days == 0
-            ? "today" : days == 1 ? "tomorrow"
-            : days <= 14 ? LifeCalendar.format(item.day, "EEE d") : LifeCalendar.format(item.day, "d MMM")
+            ? "today"
+            : days == 1
+                ? "tomorrow"
+                : days <= 14
+                    ? LifeCalendar.format(item.day, "EEE d")
+                    : LifeCalendar.format(item.day, "d MMM")
         switch item.kind {
         case .birthday: return "Birthday · \(when)"
         default: return "\(item.title) · \(when)"
