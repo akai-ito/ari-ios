@@ -63,9 +63,15 @@ where the protocol has to make it possible, marked *App*.
 | G60 | **Kumo dreams once a day, reliably.** At the dream time you set, 04:00 until you choose another, on your local clock wherever you are, Kumo looks back over everything since its last dream and puts it in order: memory, its blocks and wake-ups for tomorrow, and the journal. One dream runs at a time, and every app can follow its steps as it goes, quietly. The night's dream runs once every day; Dream now starts an extra one at once and never takes its place, and each dream reads everything since the one before. A dream the server was off for runs as soon as it's back, and one the model couldn't do is tried again until the next is due. A dream never notifies: Kumo messages you only when something from the night is worth it. | 92, 93 |
 | G61 | **A dream leaves a record you can take back.** Each dream ends with a record of what it planned, tidied, noticed and saved for you, every line pointing at what it changed. Every change is one entry in Kumo's work, marked with its dream and kept out of what Kumo handled today, whose undo puts the page, the wake-up or the block back as it was before the dream, while it hasn't changed since. The record is new until you've seen it. The journal a dream writes is your own diary in the first person, from the notes Kumo kept during the day and the day itself, with what you mentioned later put in the day it happened. | 92, 93, 94 |
 | G62 | **One day, joined up.** Every turn, in the main chat or a thread, and every piece of Kumo's background work has today so far in mind: what was said in the other conversations since 04:00 where you are, each thread named, the newest first, with what Kumo did and what's still to come today. The server writes it from what it holds, with no model call, within a bounded size, and a turn leaves out its own conversation, which it has already. Kumo keeps one plan from it: what you say anywhere moves its blocks, guesses and wake-ups without being asked again, and a wake-up for something already planned is moved, never doubled, so Kumo checks in once. | 95, 96 |
-| G63 | **Understanding you is quiet, and an answer is enough.** What Kumo would like you to explain is a question on one of its learning tracks, saying what it already understands, the missing piece and why it would help, with honest options to tap. A question has no due date and is never overdue, never waits on the Desk and never notifies; Kumo doesn't ask what it's already asking, or what you answered lately. You answer with taps, your own words or your voice, or say none fit or not sure, and Not now leaves it open. An answer becomes evidence on its track and Kumo files what it learned in the background, with no follow-up; a question answered elsewhere is settled, with where. | 97 |
+| G63 | **Understanding you is quiet, and an answer is enough.** What Kumo would like you to explain is a question on one of its learning tracks, saying what it already understands, the missing piece and why it would help, with honest options to tap. A question has no due date and is never overdue, never waits on the Desk and never notifies; Kumo doesn't ask what it's already asking, or what you answered lately. You answer with taps, your own words or your voice, or say none fit or not sure, and Not now leaves it open. An answer becomes evidence on its track and Kumo files what it learned in the background, with no follow-up; a question answered elsewhere is settled, with where. | 97, 105 |
 | G64 | **A share lands where it belongs.** What you share from the share sheet, a link, text, photos and files and a note, is on the server's disk before it answers, once per id the app chose: sharing again never makes a second. The server reads a link's page for its title and summary, where it can, and the app never contacts the site. Kumo puts the share in the open side thread it clearly belongs to, or else a new thread it names, where it becomes your message under the share's id; the main chat never holds it. That thread's own turn answers it, with what Kumo made of it and what it did, and the reply notifies like any other. | 98 |
 | G66 | **Full access is yours to give, and shows while it lasts.** Kumo runs in Codex's sandbox, writing only in its workspace, until you turn on full access with a command of its own that says it's meant; nothing else turns it on. From the next turn or piece of work that starts, in the chat, in the background and in the night's dream alike, Kumo runs without the sandbox and is told so; turning it off puts the sandbox back from the next one. A turn already running keeps what it started with. Every app hears each change and the snapshot carries it while it's on, so the chat can show it, and Kumo's work notes each change. | 100 |
+| G67 | **Where you've been is yours, taken once and kept until you forget it.** The phone uploads its points and visits in batches under ids it chose, and seeds the past from where photos were taken; a batch sent again answers as it did, a point or photo the box already has is skipped, and a visit sent again with its departure closes the one the box has. Photo locations are kept as seeded, never as live data. Everything stays on your box, forever, until you forget a day, a range or all of it, which takes what came from it too: the places it made, their questions, the heat and the trips. | 101, 104 |
+| G68 | **Comings and goings are events, judged quietly.** Arriving at a place and leaving it wake Kumo as a mail does, once the moment settles, with what came close together seen at once and at most every 15 minutes. Jitter makes no flurry: leaving a place and coming back within 15 minutes is no event, nor is a stop under 10 minutes, a point, a significant change, a photo seed or a visit that arrives an hour late. Kumo mostly stays silent, keeping notes for the dream, and messages you only when something matters now. | 102 |
+| G69 | **Your map, honestly lit, and named with you.** Visits within about 75 m gather into places, ranked by true hours; home is where you sleep, and stretches mostly 50 km or more from it are trips, with their countries and cities. Each day's hours are kept by geohash cell, home included, so any range is a cheap sum; a day away counts as 14 hours, and a cell glows on a saturating curve, full at 10 hours for a week, 40 for a month and 500 for a year. A day's thread gives each stop and the moves between with minutes and metres. A place Kumo can't name becomes a quiet place question with where, when and how long, and Kumo's guesses; your answer names it. | 101, 103, 104 |
+| G70 | **Your people, linked only when it's sure or you say so.** A People page is linked to a card in your iCloud Contacts on its own only on sure evidence: an email or a phone number in common with one card, or a full name only one card has. When two cards could fit, or there's only a first name to go on, Kumo asks in Understanding you which card it is, with at most three candidates described only by what Contacts knows, never your mail; your answer links the page, or Kumo stops suggesting those cards. Linking changes the page, never Contacts. People lists everyone by circle in the order you keep, and their last seen, time together and what's coming up come from evidence: events with them, journal days and day notes that mention them, the chat, their card's birthday and Kumo's wake-ups, never from tracking them. | 105, 106 |
+| G71 | **Kumo's lines in Life are kept, and never made up.** The answer to a search, a range's line and its weeks' lines, and the short Portrait, How to help you and tastes are written once on the quick model from what was found or what memory holds, kept with a hash of everything they were written from, and given again as they were until that changes, with no new call to the model. A line Kumo hasn't written, can't write now or doesn't finish within a few seconds is absent, never stood in for; what was found still comes, and the next ask finds a line that finished late. | 107, 108, 109 |
+| G72 | **Going on is one list, beside time.** Things in motion and the pages on the projects and goals shelves are one list of threads in three groups, Matters, Projects and Goals, and a page that names a thing in motion (`motion:<id>`), or has its title, is one thread with it, never two. A thread's marks are its real changes, and it says Kumo is working on it only while a turn or background work that touched it with a tool is still running. | 109 |
 
 ## How Kumo decides to speak
 
@@ -732,6 +738,94 @@ the dream.
   browser needs in Ito's own checkout. (G66)
 - `DELETE /v0/access/full` puts the sandbox back from the next turn, and Kumo's work notes that too.
   (G66)
+
+### 101 · [A day of places](transcripts/101-a-day-of-places.jsonl)
+
+- The phone uploads what it collected with `POST /v0/location/batches`: live points and visits, under
+  a batch id it chose. The answer is lost, and the same batch sent again answers as it did, with
+  `repeated`; nothing is taken twice. (G67)
+- `GET /v0/places` ranks the places by true hours. Home is the place slept at both nights; the
+  office has Apple's name and no name of yours yet. (G69)
+- `GET /v0/location/days/{day}` threads the day: the night at home from the day before, the walk to
+  work with its minutes and metres along the points, work, the walk back, and home, `here`. (G69)
+- `GET /v0/location/days/{day}/trail` is the same day as a simplified line for the map. (G69)
+- `GET /v0/location` says what's kept, from when to when, and which place is home, for Settings. (G67)
+
+### 102 · [Arriving somewhere](transcripts/102-arriving-somewhere.jsonl)
+
+- The phone uploads leaving the office and arriving at dinner. Both are fresh, so once the moment
+  settles Kumo looks at them together, keeps a note for tonight with `note_day` and says nothing: no
+  message, no notification. (G68)
+- iOS ends the visit and starts it again three minutes later. Coming back so soon is no event, so
+  Kumo isn't woken, and the day's thread shows dinner as one stay, still going. (G68)
+
+### 103 · [Naming a place](transcripts/103-naming-a-place.jsonl)
+
+- Leaving a spot Kumo can't name wakes it, and it asks about it with `add_question` and the place: a
+  `question.changed` with `kind: place` and `place`, the spot, the stay and the time there in all,
+  on its Your places track, with its guesses as options. No Desk card, no notification. (G69, G63)
+- `GET /v0/understanding` has it with the track. *App:* Kumo on the map, at the spot, asking. (G69)
+- You tap a guess: the question is answered, Kumo files it, and `GET /v0/places/{place}` shows the
+  place with your name and a kind from it, with every visit. (G69)
+
+### 104 · [Heat and trips](transcripts/104-heat-and-trips.jsonl)
+
+- Two nights at home and a day at the office upload, then `POST /v0/location/photos` seeds four days
+  in Lisbon from photo locations; sent again under another batch, none is taken twice. (G67)
+- `GET /v0/location/trips` has the trip, with its country and cities, how far from home, and
+  `from_photos`; its id is its first day, for a journal map. (G69)
+- `GET /v0/location/heat` sums the year in coarse cells, each day away counted as 14 hours, so
+  Lisbon glows by the trip's length, full at 500 hours; the week, in fine cells, has home full at
+  10. (G69)
+- `POST /v0/location/forget` takes March: the photos, the places they made and the trip. (G67)
+
+### 105 · [Linking your people](transcripts/105-linking-your-people.jsonl)
+
+- Kumo links its People pages to their cards: Leo's page has the email his card has and only one card
+  is Clara Voss, so both are linked on their own, and nothing in Contacts changes. (G70)
+- Two cards could be Omar, so a `contact` question waits quietly in Understanding you on the Your
+  people track, its options the candidates' uids, each candidate with its Contacts photo and a hint
+  from the card alone. No card fits Tilly, so nothing is asked about her. (G70, G63)
+- You tap Omar Haddad: the question is answered at once, his page is linked, and `filed` says so,
+  with no model and no follow-up. The answer is evidence on the track, naming the card. (G70, G63)
+
+### 106 · [Your people](transcripts/106-your-people.jsonl)
+
+- `GET /v0/people` has every circle in your order, Others last, each person with their Contacts
+  photo, when you last saw them (Mira at yesterday's dinner, from the calendar; Omar on Friday, from
+  the journal) and what's coming up, soonest first: tonight's run with Leo, then birthdays. (G70)
+- `GET /v0/people/omar` brings his card's phones, emails and address for the one-tap actions, what
+  Kumo knows from his page, moments together from the journal, newest first, the places you share
+  and time together over the last 90 days. (G70)
+- `PUT /v0/people/circles` moves Family above Friends and adds Five-a-side; the circles come back in
+  the new order with how many people each holds. (G70)
+
+### 107 · [Searching your life](transcripts/107-searching-your-life.jsonl)
+
+- `GET /v0/life/search` for “dinner with Omar” answers first, in Kumo's words, from what memory's
+  search found: Orrin's, last Friday, and what you wrote. (G71)
+- Then the groups: the two journal days that say it, with their lines, Friday with its thread from
+  the photos you took at dinner; Orrin's, where Friday happened; and Omar, with when you last saw
+  him. Nothing going on, no made page and no message says it. (G71)
+- The same search again gives the same answer, kept, with no new call to the model. (G71)
+
+### 108 · [Your week and month](transcripts/108-your-week-and-month.jsonl)
+
+- `GET /v0/life/days` for the week has today, with the note Kumo kept this morning, and Monday with
+  its journal line, newest first and nothing after today; the Northwind autumn as a span; and
+  Kumo's line for the week. (G71)
+- November has every day so far, its weeks from Monday to Sunday cut to the month, newest first,
+  with Kumo's lines for the two weeks its days say something about and none made up for the rest,
+  and the month's line. (G71)
+
+### 109 · [Going on, and what Kumo knows](transcripts/109-going-on-and-what-kumo-knows.jsonl)
+
+- `GET /v0/life/going-on` has Northwind under Matters; the spare room once, under Projects, with
+  its project page (which names `motion:spare-room`), its steps and the next thing; and Spring 10k,
+  a goal page alone. Each thread's marks are its changes; Kumo is working on none of them. (G72)
+- `GET /v0/life/about-you` has the Portrait and How to help you, short, and your tastes from the
+  topic pages, each naming the page it comes from, then what Kumo learnt lately and Getting to know
+  you. (G71)
 
 ## Not in this version
 

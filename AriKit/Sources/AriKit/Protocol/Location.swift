@@ -35,6 +35,23 @@ public struct TrailBatch: Sendable, Equatable, Codable {
         case points = "samples"
         case visits
     }
+
+    /// Either list may be left out when it's empty, as the spec allows.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(TrailBatchID.self, forKey: .id)
+        timeZone = try container.decode(String.self, forKey: .timeZone)
+        points = try container.decodeIfPresent([TrailPoint].self, forKey: .points) ?? []
+        visits = try container.decodeIfPresent([TrailVisit].self, forKey: .visits) ?? []
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(timeZone, forKey: .timeZone)
+        if !points.isEmpty { try container.encode(points, forKey: .points) }
+        if !visits.isEmpty { try container.encode(visits, forKey: .visits) }
+    }
 }
 
 extension TrailPoint: Codable {
@@ -52,7 +69,8 @@ extension TrailPoint: Codable {
             altitude: try container.decodeIfPresent(Double.self, forKey: .altitude),
             speed: try container.decodeIfPresent(Double.self, forKey: .speed),
             course: try container.decodeIfPresent(Double.self, forKey: .course),
-            source: try container.decode(Source.self, forKey: .source))
+            // Live is the spec's default, and goes unsaid.
+            source: try container.decodeIfPresent(Source.self, forKey: .source) ?? .live)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -64,7 +82,7 @@ extension TrailPoint: Codable {
         try container.encodeIfPresent(altitude, forKey: .altitude)
         try container.encodeIfPresent(speed, forKey: .speed)
         try container.encodeIfPresent(course, forKey: .course)
-        try container.encode(source, forKey: .source)
+        if source != .live { try container.encode(source, forKey: .source) }
     }
 }
 
