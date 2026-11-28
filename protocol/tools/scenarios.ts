@@ -7,10 +7,13 @@ import { demoModels } from "#engine/scripted/models.ts";
 import { defaultVoice, voices } from "#voice/voices.ts";
 import { florenceId, florencePictures, florenceTrip, type FlorencePictures } from "./florence.ts";
 import { sub20Id, sub20Training } from "./sub20.ts";
+import { peopleScenarios } from "./people.ts";
+import { lifeScenarios } from "./life.ts";
 import { createTranscript, type Transcript } from "./transcript.ts";
+import { placesScenarios } from "./places.ts";
 
-const protocol = "0.20";
-const serverVersion = "0.20.0";
+const protocol = "0.21";
+const serverVersion = "0.21.0";
 const yesterdayAt = "2026-10-11T21:14:00.000Z";
 const todayAt = "2026-10-12T08:41:00.000Z";
 const authorization = "Bearer ito_example_not_a_real_token_00000000000000000000";
@@ -5977,6 +5980,10 @@ const scenarios: readonly (() => Transcript)[] = [
     transcript.response(200, { mode: "sandboxed" }, headers);
     return transcript;
   },
+  ...placesScenarios,
+
+  ...peopleScenarios,
+  ...lifeScenarios,
 ];
 
 mkdirSync(transcriptDirectory, { recursive: true });

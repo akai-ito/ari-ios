@@ -347,6 +347,30 @@ enum Route: Equatable {
     case understanding
     case answerQuestion(QuestionID)
     case notNowQuestion(QuestionID)
+    /// The phone's trail and photo seeds going up, and forgetting (protocol 0.21).
+    case locationBatches
+    case locationPhotos
+    case location
+    case forgetLocation
+    /// What Life reads of your places and days (protocol 0.21).
+    case places
+    case place(PlaceID)
+    case changePlace(PlaceID)
+    case heat
+    case placeDay(String)
+    case dayTrail(String)
+    case trips
+    /// People (protocol 0.21).
+    case people
+    case person(PersonID)
+    case circles
+    case changeCircles
+    case personPhoto(PhotoName)
+    /// Life's own answers (protocol 0.21).
+    case lifeSearch
+    case lifeDays
+    case goingOn
+    case aboutYou
     case other
 
     init(method: String, path: String) {
@@ -475,6 +499,34 @@ enum Route: Equatable {
         case ("POST", 4) where parts[0] == "v0" && parts[1] == "dreams" && parts[3] == "seen":
             self = .seeDream(DreamID(parts[2]))
         case ("GET", 2) where parts == ["v0", "understanding"]: self = .understanding
+        case ("POST", 3) where parts == ["v0", "location", "batches"]: self = .locationBatches
+        case ("POST", 3) where parts == ["v0", "location", "photos"]: self = .locationPhotos
+        case ("GET", 2) where parts == ["v0", "location"]: self = .location
+        case ("POST", 3) where parts == ["v0", "location", "forget"]: self = .forgetLocation
+        case ("GET", 3) where parts == ["v0", "location", "heat"]: self = .heat
+        case ("GET", 3) where parts == ["v0", "location", "trips"]: self = .trips
+        case ("GET", 4) where parts[0] == "v0" && parts[1] == "location" && parts[2] == "days":
+            self = .placeDay(parts[3])
+        case ("GET", 5)
+        where parts[0] == "v0" && parts[1] == "location" && parts[2] == "days"
+            && parts[4] == "trail":
+            self = .dayTrail(parts[3])
+        case ("GET", 2) where parts == ["v0", "places"]: self = .places
+        case ("GET", 3) where parts[0] == "v0" && parts[1] == "places":
+            self = .place(PlaceID(parts[2]))
+        case ("PATCH", 3) where parts[0] == "v0" && parts[1] == "places":
+            self = .changePlace(PlaceID(parts[2]))
+        case ("GET", 3) where parts == ["v0", "life", "search"]: self = .lifeSearch
+        case ("GET", 3) where parts == ["v0", "life", "days"]: self = .lifeDays
+        case ("GET", 3) where parts == ["v0", "life", "going-on"]: self = .goingOn
+        case ("GET", 3) where parts == ["v0", "life", "about-you"]: self = .aboutYou
+        case ("GET", 2) where parts == ["v0", "people"]: self = .people
+        case ("GET", 3) where parts == ["v0", "people", "circles"]: self = .circles
+        case ("PUT", 3) where parts == ["v0", "people", "circles"]: self = .changeCircles
+        case ("GET", 4) where parts[0] == "v0" && parts[1] == "people" && parts[2] == "photos":
+            self = .personPhoto(PhotoName(parts[3]))
+        case ("GET", 3) where parts[0] == "v0" && parts[1] == "people":
+            self = .person(PersonID(parts[2]))
         case ("POST", 5)
         where parts[0] == "v0" && parts[1] == "understanding" && parts[2] == "questions":
             switch parts[4] {
@@ -503,6 +555,11 @@ enum Route: Equatable {
         // The Desk's dream and Understanding you have stores of their own, beside the session.
         case .dream, .dreamNow, .dreamTime, .seeDream, .understanding, .answerQuestion,
             .notNowQuestion:
+            true
+        // The trail goes up from the collector, and Life reads places and people for itself.
+        case .locationBatches, .locationPhotos, .location, .forgetLocation, .places, .place,
+            .changePlace, .heat, .placeDay, .dayTrail, .trips, .people, .person, .circles,
+            .changeCircles, .personPhoto, .lifeSearch, .lifeDays, .goingOn, .aboutYou:
             true
         default: false
         }

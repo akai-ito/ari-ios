@@ -38,6 +38,8 @@
         }
 
         func send(_ request: HTTPRequest, to base: URL) async throws -> HTTPResponse {
+            // Life's days, places and people come from their own samples.
+            if let answer = LifeStills.answer(request) { return answer }
             let path = request.path.split(separator: "?").first.map(String.init) ?? request.path
             switch (request.method, path) {
             case (.get, "/v0/dream"): return json(dreamState)
@@ -331,6 +333,7 @@
             return [
                 track("mornings", "Your mornings", "trusted"),
                 track("writing", "How you write", "spot_checks"),
+                track("places", "Your places", "learning"),
                 track("people", "Who matters", "spot_checks"),
                 track("tired", "What wears you out", "learning"),
                 track("money", "Money and bookings", "learning"),
@@ -384,7 +387,8 @@
                     "q_mira", "You like hearing about Mira's plans early.",
                     "How early is early: a week, or a month?",
                     "So her birthday never sneaks up on you.", ["A week", "Two weeks", "A month"]),
-            ].filter { item in
+            ]
+            let asked = (LifeStills.questions + open).filter { item in
                 let id = item.split(separator: "\"")[3]
                 return lock.withLock { !answered.contains(String(id)) }
             }
@@ -396,7 +400,7 @@
                     extra: #","note":"You said in the chat you'd rather plan it yourself.""#)
             }
             return
-                #"{"tracks":[\#(tracks)],"questions":[\#(open.joined(separator: ","))],"recent":[\#(settled.joined(separator: ","))]}"#
+                #"{"tracks":[\#(tracks)],"questions":[\#(asked.joined(separator: ","))],"recent":[\#(settled.joined(separator: ","))]}"#
         }
     }
 #endif

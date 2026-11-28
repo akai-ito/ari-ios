@@ -64,6 +64,13 @@ sequenceDiagram
   from Kumo reaches it at once. Notifications travel encrypted.
 - **Say where you are:** the phone sends its time zone and, roughly, its place. Kumo lives by that
   time zone, and the Desk shows the weather there.
+- **Places:** with Always and Precise location on, the phone sends its trail and visits in batches
+  under ids it makes (`POST /v0/location/batches`, safe to retry), and once, where and when your photos
+  were taken (`/v0/location/photos`). The server groups visits into places, finds home and trips, and
+  keeps time spent per area, so `/v0/location/heat` lights a week, month or year with a curve that
+  caps; a day's thread and trail show where you went. Arriving and leaving wake Kumo like mail. Places
+  it can't name become questions, answered by naming them (`PATCH /v0/places/{id}`). Forget a day, a
+  range or everything with `/v0/location/forget`; nothing else is ever deleted.
 - **Plan with Kumo:** list, move, skip a repeating one's next time and cancel the wake-ups Kumo set,
   which the Desk shows as its plans, each with its title and, for a repeat that ends, how many times
   are left or its last day.
@@ -84,6 +91,20 @@ sequenceDiagram
   piece and why it would help. Answer with taps, your own words or a recording you uploaded, or say
   none fit, not sure or not now; `question.changed` follows each one. Nothing there is due, and
   nothing notifies.
+- **Your people:** `GET /v0/people` lists everyone Kumo keeps a People page on, by circle in your
+  order (change it with `PUT /v0/people/circles`), each with their Contacts photo
+  (`GET /v0/people/photos/{photo}`, never changing under its name), when you last saw them and
+  what's coming up; `GET /v0/people/{person}` adds their card's facts for one-tap actions, what Kumo
+  knows, moments together and places you share. Kumo links pages to Contacts cards when it's sure,
+  and asks a `contact` question in Understanding you when it isn't.
+- **Life:** `GET /v0/life/search` answers a search with Kumo's line first, then the days, places,
+  people, what's going on, made pages and messages it found. `GET /v0/life/days` gives a week,
+  month or year: each day's journal line and thread of places, a month's weeks, the chapters it
+  overlaps as spans, its trips and Kumo's line. `GET /v0/life/going-on` joins things in motion
+  with project and goal pages as threads, each with its marks, steps, next thing and whether Kumo
+  is on it right now. `GET /v0/life/about-you` is what Kumo knows about you: the Portrait and How
+  to help you, short, your tastes, what it learnt lately and Getting to know you. Kumo's lines are
+  written on the quick model and kept until what they come from changes.
 - **Follow Kumo's browser:** when Kumo books, fills in a form or shops for you on a site, its task
   shows as a line in the thread it lives in (`browser.changed`), and a tap peeks at the live view
   over a WebSocket. When Kumo needs your hand, for a login, a code, a CAPTCHA or the pay button, a

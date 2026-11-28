@@ -9,6 +9,8 @@ import SwiftUI
 struct KnowYouPage: View {
     let session: Session
     let mood: FaceMood
+    /// Inside What I know about you, which holds the navigation.
+    var embedded = false
     #if DEBUG
         /// Opens the first question at once, for a still.
         var opensQuestion = false
@@ -25,7 +27,15 @@ struct KnowYouPage: View {
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        if embedded {
+            page
+        } else {
+            NavigationStack(path: $path) { page }
+        }
+    }
+
+    private var page: some View {
+        Group {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     header
@@ -49,6 +59,12 @@ struct KnowYouPage: View {
                         .foregroundStyle(.ariTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                     }
+                    if !placeQuestions.isEmpty {
+                        PlaceQuestionDeck(questions: placeQuestions) { asking = $0 }
+                    }
+                    if !contactQuestions.isEmpty {
+                        ContactQuestionDeck(questions: contactQuestions)
+                    }
                     // A server without Understanding you shows none of it.
                     if let understanding, understanding.current != nil { questions(understanding) }
                 }
@@ -60,7 +76,7 @@ struct KnowYouPage: View {
             }
             .scrollIndicators(.hidden)
             .background(.ariBackground)
-            .toolbar(.hidden, for: .navigationBar)
+            .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .track(let id):
@@ -87,6 +103,24 @@ struct KnowYouPage: View {
         #endif
     }
 
+    /// Places Kumo can't name yet, for Kumo on the map.
+    private var placeQuestions: [Question] {
+        (understanding?.current?.questions ?? []).filter { $0.kind == .place && $0.place != nil }
+    }
+
+    /// People Kumo couldn't link to a card on its own.
+    private var contactQuestions: [Question] {
+        (understanding?.current?.questions ?? []).filter {
+            $0.kind == .contact && $0.contact != nil
+        }
+    }
+
+    /// Whether a question has a deck of its own rather than a plain card.
+    private static func decked(_ question: Question) -> Bool {
+        (question.kind == .place && question.place != nil)
+            || (question.kind == .contact && question.contact != nil)
+    }
+
     /// The tracks, from Understanding you, or from today's work on a server without it.
     private var tracks: [Track] {
         if let tracks = understanding?.current?.tracks, !tracks.isEmpty { return tracks }
@@ -104,7 +138,7 @@ struct KnowYouPage: View {
     }
 
     private func questions(_ understanding: UnderstandingYou) -> some View {
-        let shown = understanding.shown()
+        let shown = understanding.shown(limit: 6).filter { !Self.decked($0) }.prefix(3)
         let settled = understanding.settled
         return VStack(alignment: .leading, spacing: 14) {
             DeskSectionLabel("Understanding you")
@@ -117,9 +151,7 @@ struct KnowYouPage: View {
                 OpenQuestionCard(question: question) { asking = question }
             }
             if !settled.isEmpty {
-                Button {
-                    path.append(.settled)
-                } label: {
+                NavigationLink(value: Route.settled) {
                     HStack(spacing: 4) {
                         Image(systemName: "checkmark").font(.caption2.weight(.bold))
                         Text("Settled lately: \(settled.count)")

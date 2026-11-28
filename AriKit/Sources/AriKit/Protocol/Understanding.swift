@@ -70,6 +70,18 @@ public struct QuestionAnswer: Sendable, Equatable, Decodable {
     }
 }
 
+/// What sort of question it is, when it isn't a plain one: `place` is a spot Kumo can't name yet,
+/// drawn as Kumo on the map; `contact` asks which card in your Contacts a person is. One Ari
+/// doesn't know reads as a plain question.
+public struct QuestionKind: OpenValue {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+
+    public static let place = QuestionKind(rawValue: "place")
+    public static let contact = QuestionKind(rawValue: "contact")
+    public static let known = [place, contact]
+}
+
 /// Something Kumo would like you to explain, on one of its learning tracks.
 public struct Question: Sendable, Equatable, Decodable, Identifiable {
     public let id: QuestionID
@@ -96,12 +108,22 @@ public struct Question: Sendable, Equatable, Decodable, Identifiable {
     public let filed: String?
     /// `settled`: where Kumo learned the answer. `dropped`: why it let it go.
     public let note: String?
+    /// What sort of question it is, when it isn't a plain one. One Ari doesn't know reads as
+    /// plain.
+    public let kind: QuestionKind?
+    /// `place` questions only: the spot Kumo can't name yet, for Kumo on the map. Its options are
+    /// Kumo's guesses at the name.
+    public let place: PlaceAsk?
+    /// `contact` questions only: who it's about and the cards that could be them. Its options are
+    /// the candidates' uids, in the same order.
+    public let contact: ContactQuestion?
 
     public init(
         id: QuestionID, track: TrackID, state: QuestionState = .open, understood: String,
         missing: String, why: String, options: [String] = [], askedAt: Timestamp,
         changedAt: Timestamp? = nil, laterAt: Timestamp? = nil, unheard: String? = nil,
-        answer: QuestionAnswer? = nil, filed: String? = nil, note: String? = nil
+        answer: QuestionAnswer? = nil, filed: String? = nil, note: String? = nil,
+        kind: QuestionKind? = nil, place: PlaceAsk? = nil, contact: ContactQuestion? = nil
     ) {
         self.id = id
         self.track = track
@@ -117,6 +139,9 @@ public struct Question: Sendable, Equatable, Decodable, Identifiable {
         self.answer = answer
         self.filed = filed
         self.note = note
+        self.kind = kind
+        self.place = place
+        self.contact = contact
     }
 
     /// Whether it's still waiting for you.
@@ -124,6 +149,7 @@ public struct Question: Sendable, Equatable, Decodable, Identifiable {
 
     enum CodingKeys: String, CodingKey {
         case id, track, state, understood, missing, why, options, unheard, answer, filed, note
+        case kind, place, contact
         case askedAt = "asked_at"
         case changedAt = "changed_at"
         case laterAt = "later_at"
@@ -178,21 +204,25 @@ public struct QuestionReply: Sendable, Equatable, Encodable {
     public var audio: AttachmentID?
     public var noneFit: Bool
     public var notSure: Bool
+    /// `contact` questions only: the person isn't in your Contacts at all.
+    public var notInContacts: Bool
 
     public init(
         picked: [String] = [], text: String? = nil, audio: AttachmentID? = nil,
-        noneFit: Bool = false, notSure: Bool = false
+        noneFit: Bool = false, notSure: Bool = false, notInContacts: Bool = false
     ) {
         self.picked = picked
         self.text = text
         self.audio = audio
         self.noneFit = noneFit
         self.notSure = notSure
+        self.notInContacts = notInContacts
     }
 
     /// Whether it says anything at all.
     public var isEmpty: Bool {
         picked.isEmpty && (text ?? "").isEmpty && audio == nil && !noneFit && !notSure
+            && !notInContacts
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -202,12 +232,14 @@ public struct QuestionReply: Sendable, Equatable, Encodable {
         try container.encodeIfPresent(audio, forKey: .audio)
         if noneFit { try container.encode(true, forKey: .noneFit) }
         if notSure { try container.encode(true, forKey: .notSure) }
+        if notInContacts { try container.encode(true, forKey: .notInContacts) }
     }
 
     enum CodingKeys: String, CodingKey {
         case picked, text, audio
         case noneFit = "none_fit"
         case notSure = "not_sure"
+        case notInContacts = "not_in_contacts"
     }
 }
 
@@ -219,6 +251,8 @@ extension QuestionReply: Decodable {
         audio = try container.decodeIfPresent(AttachmentID.self, forKey: .audio)
         noneFit = try container.decodeIfPresent(Bool.self, forKey: .noneFit) ?? false
         notSure = try container.decodeIfPresent(Bool.self, forKey: .notSure) ?? false
+        notInContacts =
+            try container.decodeIfPresent(Bool.self, forKey: .notInContacts) ?? false
     }
 }
 

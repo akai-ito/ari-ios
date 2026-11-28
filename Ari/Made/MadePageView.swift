@@ -762,7 +762,7 @@ private struct MadeShelfRow: View {
 }
 
 /// A file Kumo showed you, on the shelf: its first page, its name, and which version.
-private struct DocumentShelfRow: View {
+struct DocumentShelfRow: View {
     let file: ShownFile
 
     @Environment(\.filesActions) private var actions

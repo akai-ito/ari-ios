@@ -494,12 +494,14 @@ struct LocationWireTests {
         let body = try json(batch)
         #expect(Set(body.keys) == ["batch", "time_zone", "samples", "visits"])
         let sample = try #require((body["samples"] as? [[String: Any]])?.first)
-        // iOS's negative speed means unknown: left out.
+        // iOS's negative speed means unknown: left out. Live is the spec's default: unsaid.
         #expect(
-            Set(sample.keys) == [
-                "at", "latitude", "longitude", "accuracy", "altitude", "course", "source",
-            ])
-        #expect(sample["source"] as? String == "live")
+            Set(sample.keys) == ["at", "latitude", "longitude", "accuracy", "altitude", "course"])
+        let change = TrailPoint(
+            at: day, latitude: 55.9, longitude: -3.2, accuracy: 300, source: .change)
+        #expect(
+            (try JSONSerialization.jsonObject(with: JSONEncoder().encode(change)) as? [String: Any])?[
+                "source"] as? String == "change")
         #expect((sample["at"] as? String)?.hasSuffix("Z") == true)
         let visit = try #require((body["visits"] as? [[String: Any]])?.first)
         #expect(
