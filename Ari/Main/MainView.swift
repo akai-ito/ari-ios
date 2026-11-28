@@ -2,16 +2,22 @@ import AriKit
 import CoreSpotlight
 import SwiftUI
 
-/// Ito's four places: the Desk, where Kumo is; Chat, the one conversation with Kumo; In motion,
-/// what you're actually doing, which Kumo keeps current; and You, what Kumo knows, unless you hid it
-/// to show Ito to someone. Settings open from the corner of Chat, In motion and You.
+/// Ito's three places: the Desk, where Kumo is; Chat, the one conversation with Kumo; and Life, your
+/// days, places, people, what's going on and what Kumo made, unless you hid it to show Ito to
+/// someone. Settings open from the corner of Chat.
 struct MainView: View {
     let session: Session
     let model: AppModel
 
     @State private var place = Place.desk
     @State private var showsSettings = false
-    @State private var libraryPath = LibraryView.startingPath
+    /// Where Life is: kept here, so a search result can open a page in it.
+    @State private var lifePath: [LifeRoute] = []
+    /// Your places and days, your people, and the search at the top of Life.
+    @State private var places: LifePlaces?
+    @State private var people: LifePeople?
+    @State private var summaries: LifeSummaries?
+    @State private var search = LifeSearch()
     /// What Ari knows, for the Library, In mind and memory steps on the trail.
     @State private var memory: Memory?
     /// What's in motion, for its tab, the pinned line and compact lines in the chat.
@@ -36,7 +42,7 @@ struct MainView: View {
     private let youTab = YouTab.shared
     @Environment(\.scenePhase) private var scenePhase
 
-    enum Place: Hashable { case desk, chat, motion, library }
+    enum Place: Hashable { case desk, chat, life }
 
     var body: some View {
         TabView(selection: $place) {
@@ -64,18 +70,21 @@ struct MainView: View {
                         .animation(.easeInOut(duration: 0.3), value: session.access.isFull)
                     }
             }
-            Tab("In motion", systemImage: "circle.dotted.circle", value: .motion) {
-                InMotionView { showsSettings = true }
-            }
             if !youTab.isHidden {
-                Tab("You", systemImage: "person.crop.circle", value: .library) {
-                    LibraryView(memory: memory, path: $libraryPath) { showsSettings = true }
-                        // The Made shelf's documents open in the viewer, as their cards do in a
-                        // thread.
+                Tab(
+                    "Life", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath",
+                    value: .life
+                ) {
+                    LifeView(session: session, memory: memory, path: $lifePath)
+                        // Made's documents open in the viewer, as their cards do in a thread.
                         .environment(\.filesActions, FilesActions(session: session))
                 }
             }
         }
+        .environment(places)
+        .environment(people)
+        .environment(search)
+        .environment(summaries)
         .environment(memory)
         .environment(model.uploads)
         .environment(model.hands)
@@ -152,6 +161,17 @@ struct MainView: View {
             if position != nil { place = .chat }
         }
         .task {
+            if places == nil, let client = model.client() {
+                places = LifePlaces(client: client)
+                people = LifePeople(client: client)
+                summaries = LifeSummaries(client: client)
+                search.source = ServerSearch(client: client)
+            }
+            #if DEBUG
+                LifeSearch.shared = search
+            #endif
+        }
+        .task {
             if memory == nil { memory = model.client().map(Memory.init(client:)) }
             // Every page in the device's search, from the start, not only once the Library opens.
             if let memory {
@@ -159,20 +179,20 @@ struct MainView: View {
                 await indexMemory()
             }
         }
-        // A search result opens its page in the Library; with You hidden, the Desk.
+        // A search result opens its page in Life; with Life hidden, the Desk.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
             guard let page = Spotlight.page(from: activity), !youTab.isHidden else {
                 place = .desk
                 return
             }
-            place = .library
-            libraryPath = NavigationPath([page])
+            place = .life
+            lifePath = [.page(page)]
         }
-        // Hidden, You leaves the screen and the device's search; shown again, it's all back.
+        // Hidden, Life leaves the screen and the device's search; shown again, it's all back.
         .onChange(of: youTab.isHidden) { _, hidden in
             if hidden {
-                if place == .library { place = .desk }
-                libraryPath = NavigationPath()
+                if place == .life { place = .desk }
+                lifePath = []
             }
             Task { await indexMemory() }
         }
@@ -224,6 +244,15 @@ struct MainView: View {
                 .environment(talk)
                 .environment(voices)
         }
+        // Places' honest ask, once, after getting started.
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { model.asksPlaces && !onboarding }, set: { if !$0 { model.answeredPlaces() } }
+            )
+        ) {
+            PlacesAsk(places: model.places, close: model.answeredPlaces)
+        }
+        .task { model.offerPlaces() }
         // A tab bar on the iPhone; a sidebar once there's an iPad layout.
         .tabViewStyle(.sidebarAdaptable)
         .tabBarMinimizeBehavior(.onScrollDown)
@@ -258,9 +287,12 @@ struct MainView: View {
         #if DEBUG
             .task {
                 place =
-                    ["chat": .chat, "motion": .motion, "library": .library, "you": .library][
+                    [
+                        "chat": .chat, "motion": .life, "library": .life, "you": .life,
+                        "life": .life,
+                    ][
                         DebugScript.place ?? ""] ?? place
-                if youTab.isHidden, place == .library { place = .desk }
+                if youTab.isHidden, place == .life { place = .desk }
                 showsSettings = DebugScript.opensSettings
             }
         #endif

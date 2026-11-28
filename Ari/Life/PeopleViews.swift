@@ -1,0 +1,773 @@
+import AriKit
+import Contacts
+import MapKit
+import SwiftUI
+
+// MARK: - A face
+
+/// Someone's Contacts photo, or their initial while there's none.
+struct PersonPhoto: View {
+    let name: String
+    let photo: PhotoName?
+    var side: CGFloat = 42
+
+    @Environment(LifePeople.self) private var people: LifePeople?
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image {
+                Image(uiImage: image).resizable().scaledToFill()
+            } else {
+                Circle().fill(Color.ariField)
+                Text(String(name.prefix(1)).uppercased())
+                    .font(.system(size: side * 0.42, design: .serif).weight(.semibold))
+                    .foregroundStyle(.ariSecondary)
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
+        .task(id: photo) {
+            guard let photo, let data = await people?.photo(photo) else { return }
+            image = UIImage(data: data)
+        }
+    }
+}
+
+/// A few faces, overlapping.
+struct PhotoStack: View {
+    let people: [PersonSummary]
+    var side: CGFloat = 26
+
+    var body: some View {
+        HStack(spacing: -side * 0.32) {
+            ForEach(people) { person in
+                PersonPhoto(name: person.name, photo: person.photo, side: side)
+                    .overlay { Circle().stroke(Color.ariSurface, lineWidth: 2) }
+            }
+        }
+    }
+}
+
+// MARK: - Your people
+
+/// Your people: the calm list by circle in your order, or the circles as orbits around you.
+struct PeopleView: View {
+    @Environment(LifePeople.self) private var people: LifePeople?
+    @Environment(LifeFinder.self) private var finder
+    @AppStorage("peopleAsOrbits") private var orbits = false
+    @State private var ordering = false
+
+    var body: some View {
+        LifeScroll(spacing: 18, refresh: { await people?.refresh() }) {
+            LifeTitle(title: "Your people", subtitle: subtitle) {
+                HStack(spacing: 8) {
+                    Button {
+                        withAnimation(.smooth(duration: 0.3)) { orbits.toggle() }
+                    } label: {
+                        Image(systemName: orbits ? "list.bullet" : "circle.circle")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.ariSecondary)
+                            .frame(width: 32, height: 32)
+                            .background(Color.ariField, in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(orbits ? "Show as a list" : "Show as orbits")
+                    Button {
+                        ordering = true
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.up.arrow.down")
+                            Text("Order")
+                        }
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.ariSecondary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Color.ariField, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.top, 4)
+            if let all = people?.people, all.count > 0 {
+                if orbits {
+                    OrbitsView(circles: all.circles, today: finder.today)
+                } else {
+                    ForEach(all.circles) { circle in
+                        CircleBlock(circle: circle, today: finder.today)
+                    }
+                }
+                NavigationLink(value: LifeRoute.contacts) {
+                    HStack {
+                        Image(systemName: "person.text.rectangle")
+                        Text("Contacts · \(all.linked) of \(all.count) linked")
+                        Spacer()
+                        Image(systemName: "chevron.right").imageScale(.small)
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.ariTertiary)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
+            } else if case .failed(let error) = people?.load {
+                LifeQuiet(text: "Couldn't reach your server: \(error.plainWords)")
+            } else if people?.load == .loaded {
+                LifeQuiet(
+                    text:
+                        "No one yet. As you talk about people, \(LeadName.current) keeps a page for each, linked to your contacts."
+                )
+            } else {
+                ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity).padding(.top, 30)
+            }
+        }
+        .task { await people?.refresh() }
+        #if DEBUG
+            .task { if LifeStills.screen == "order" { ordering = true } }
+        #endif
+        .sheet(isPresented: $ordering) {
+            CircleOrderSheet()
+                .presentationDetents([.height(610), .large])
+                .presentationBackground(Color.ariSurface)
+                .presentationDragIndicator(.visible)
+        }
+    }
+
+    private var subtitle: String? {
+        guard let all = people?.people else { return nil }
+        let order = orbits ? "closest in the middle" : "in your order"
+        return "\(all.count) \(all.count == 1 ? "person" : "people") · \(order)"
+    }
+}
+
+/// A circle: its first few as rows, the rest as faces and names, all one tap away.
+private struct CircleBlock: View {
+    let circle: PeopleCircle
+    let today: String
+    @State private var open = false
+
+    var body: some View {
+        let shown =
+            open || circle.people.count <= 4 ? circle.people : Array(circle.people.prefix(3))
+        let rest = circle.people.dropFirst(shown.count)
+        VStack(alignment: .leading, spacing: 12) {
+            SectionHead(
+                text: circle.people.count > 1
+                    ? "\(circle.name) · \(circle.people.count)" : circle.name)
+            if !circle.others || open {
+                ForEach(shown) { person in
+                    NavigationLink(value: LifeRoute.person(person.id)) {
+                        PersonRow(person: person, today: today)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            if circle.others && !open || !rest.isEmpty {
+                Button {
+                    withAnimation(.smooth(duration: 0.3)) { open = true }
+                } label: {
+                    HStack(spacing: 12) {
+                        PhotoStack(
+                            people: Array((circle.others ? circle.people : Array(rest)).prefix(2))
+                        )
+                        .frame(width: 42, alignment: .leading)
+                        Text(moreWords(circle.others ? circle.people[...] : rest))
+                            .font(.footnote)
+                            .foregroundStyle(.ariTertiary)
+                            .lineLimit(1)
+                        Spacer()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    private func moreWords(_ rest: ArraySlice<PersonSummary>) -> String {
+        let names = rest.prefix(2).map(\.name)
+        let more = rest.count - names.count
+        return names.joined(separator: ", ") + (more > 0 ? " and \(more) more" : "")
+    }
+}
+
+/// Someone in the list: photo, name, when you last saw them, and what's coming up, amber when soon.
+struct PersonRow: View {
+    let person: PersonSummary
+    let today: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            PersonPhoto(name: person.name, photo: person.photo, side: 42)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(person.name).font(.ariName).foregroundStyle(.ariText).lineLimit(1)
+                Text(LifeReading.lastSeen(person.lastSeen, today: today))
+                    .font(.caption).foregroundStyle(.ariTertiary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            if let next = person.comingUp.first {
+                let soon = LifeReading.soon(next, today: today)
+                HStack(spacing: 6) {
+                    if soon { Circle().fill(lampColor).frame(width: 6, height: 6) }
+                    Text(LifeReading.comingUp(next, today: today))
+                        .font(.caption)
+                        .foregroundStyle(soon ? Color.ariText : .ariTertiary)
+                        .lineLimit(1)
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Orbits
+
+/// You in the middle and each circle a ring, closest first: the order is the distance. Faces seen
+/// lately are full and bright; those drifting are faded and dashed; amber means something's coming
+/// up.
+private struct OrbitsView: View {
+    let circles: [PeopleCircle]
+    let today: String
+
+    var body: some View {
+        let rings = Array(circles.filter { !$0.others }.prefix(4))
+        let everyone = circles.flatMap(\.people)
+        let drifting = rings.prefix(2).flatMap(\.people).filter {
+            LifeReading.drifted($0.lastSeen, today: today)
+        }
+        let coming = everyone.flatMap { person in person.comingUp.map { (person, $0) } }
+            .filter { LifeReading.soon($0.1, today: today) }
+            .sorted { $0.1.day < $1.1.day }
+        VStack(alignment: .leading, spacing: 16) {
+            OrbitRings(rings: rings, today: today).frame(height: 360)
+            if !drifting.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionHead(text: "Drifting")
+                    ForEach(drifting.prefix(3)) { person in
+                        NavigationLink(value: LifeRoute.person(person.id)) {
+                            Moment(
+                                when: person.name,
+                                text: LifeReading.lastSeen(person.lastSeen, today: today))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            if !coming.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    SectionHead(text: "Coming up")
+                    ForEach(Array(coming.prefix(5).enumerated()), id: \.offset) { _, item in
+                        NavigationLink(value: LifeRoute.person(item.0.id)) {
+                            Moment(
+                                when: Self.when(item.1.day, today: today),
+                                text: item.1.kind == .birthday
+                                    ? "\(item.0.name)'s birthday" : item.1.title)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+
+    private static func when(_ day: String, today: String) -> String {
+        let days = LifeCalendar.distance(from: today, to: day)
+        return days == 0 ? "Today" : days == 1 ? "Tomorrow" : LifeCalendar.format(day, "EEE d MMM")
+    }
+}
+
+private struct OrbitRings: View {
+    let rings: [PeopleCircle]
+    let today: String
+
+    var body: some View {
+        GeometryReader { geometry in
+            let c = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
+            let outer = min(geometry.size.width, geometry.size.height) / 2 - 18
+            let radii = (0..<max(rings.count, 1)).map {
+                outer * CGFloat($0 + 1) / CGFloat(max(rings.count, 1)) * 0.95
+                    + (rings.count == 1 ? 0 : 0)
+            }
+            ZStack {
+                Canvas { context, _ in
+                    for (i, r) in radii.enumerated() {
+                        var dots = Path()
+                        let count = Int(2 * .pi * r / 6)
+                        for k in 0..<count {
+                            let a = Double(k) / Double(count) * 2 * .pi
+                            let p = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
+                            dots.addEllipse(
+                                in: CGRect(x: p.x - 0.9, y: p.y - 0.9, width: 1.8, height: 1.8))
+                        }
+                        context.fill(
+                            dots, with: .color(.ariSecondary.opacity(0.55 - Double(i) * 0.08)))
+                    }
+                    Rings.now(at: c, radius: 6, in: &context)
+                }
+                Text("you").font(.caption2).foregroundStyle(.ariTertiary).position(
+                    x: c.x, y: c.y + 15)
+                ForEach(Array(rings.enumerated()), id: \.offset) { i, ring in
+                    let a = -62.0 * .pi / 180
+                    Text(ring.name.lowercased())
+                        .font(.caption2)
+                        .foregroundStyle(.ariTertiary)
+                        .padding(.horizontal, 4)
+                        .background(Color.ariBackground)
+                        .position(x: c.x + cos(a) * radii[i], y: c.y + sin(a) * radii[i])
+                    ForEach(Array(ring.people.prefix(8).enumerated()), id: \.element.id) {
+                        k, person in
+                        let angle = Self.angle(person, k, ring.people.count, ring: i)
+                        let p = CGPoint(
+                            x: c.x + cos(angle) * radii[i], y: c.y + sin(angle) * radii[i])
+                        let recent = !LifeReading.drifted(person.lastSeen, today: today)
+                        NavigationLink(value: LifeRoute.person(person.id)) {
+                            OrbitFace(
+                                person: person, recent: recent,
+                                soon: person.comingUp.contains {
+                                    LifeReading.soon($0, today: today)
+                                })
+                        }
+                        .buttonStyle(.plain)
+                        .position(p)
+                        Text(
+                            person.name.split(separator: " ").first.map(String.init) ?? person.name
+                        )
+                        .font(.system(size: 10))
+                        .foregroundStyle(recent ? Color.ariSecondary : .ariTertiary)
+                        .padding(.horizontal, 3)
+                        .background(Color.ariBackground.opacity(0.8), in: Capsule())
+                        .position(x: p.x, y: p.y + (recent ? 26 : 22))
+                        .allowsHitTesting(false)
+                    }
+                }
+            }
+        }
+    }
+
+    /// Spread evenly round the ring, each ring turned a little so faces don't line up.
+    private static func angle(_ person: PersonSummary, _ index: Int, _ count: Int, ring: Int)
+        -> Double
+    {
+        let shown = Double(min(count, 8))
+        return (Double(index) / shown + Double(ring) * 0.13 + 0.05) * 2 * .pi
+    }
+}
+
+private struct OrbitFace: View {
+    let person: PersonSummary
+    let recent: Bool
+    let soon: Bool
+
+    var body: some View {
+        let side: CGFloat = recent ? 36 : 28
+        PersonPhoto(name: person.name, photo: person.photo, side: side)
+            .opacity(recent ? 1 : 0.45)
+            .overlay {
+                Circle().stroke(
+                    recent ? Color.ariBackground : Color.ariSecondary,
+                    style: StrokeStyle(lineWidth: recent ? 3 : 1, dash: recent ? [] : [1.5, 3]))
+            }
+            .overlay(alignment: .topTrailing) {
+                if soon {
+                    Circle().fill(lampColor).frame(width: 9, height: 9)
+                        .overlay { Circle().stroke(Color.ariBackground, lineWidth: 2) }
+                        .offset(x: 2, y: -2)
+                }
+            }
+            .accessibilityLabel(person.name)
+    }
+}
+
+// MARK: - Your circles' order
+
+/// Your circles: hold and drag one into place, closest first. The same order drives the list, the
+/// orbits and people everywhere.
+struct CircleOrderSheet: View {
+    @Environment(LifePeople.self) private var people: LifePeople?
+    @Environment(\.dismiss) private var dismiss
+    @State private var names: [String] = []
+    @State private var adding = false
+    @State private var newName = ""
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("Your circles").font(.ariHeading).foregroundStyle(.ariText)
+                Spacer()
+                Button("Done") { save() }
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.ariText)
+            }
+            Text("Hold and drag. Closest first: this is the order I'll use for people everywhere.")
+                .font(.footnote)
+                .foregroundStyle(.ariSecondary)
+            if let problem { Text(problem).font(.footnote).foregroundStyle(.ariSecondary) }
+            List {
+                ForEach(names, id: \.self) { name in
+                    let circle = people?.people?.circles.first { $0.name == name }
+                    HStack(spacing: 12) {
+                        Text(name).font(.ariName).foregroundStyle(.ariText)
+                        Text("\(circle?.people.count ?? 0)").font(.caption).foregroundStyle(
+                            .ariTertiary)
+                        Spacer()
+                        PhotoStack(people: Array((circle?.people ?? []).prefix(3)))
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 54)
+                    .background(
+                        Color.ariField, in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    )
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+                }
+                .onMove { names.move(fromOffsets: $0, toOffset: $1) }
+                Button {
+                    newName = ""
+                    adding = true
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "plus")
+                        Text("New circle")
+                        Spacer()
+                        Text("Five-a-side? Book club?").foregroundStyle(.ariTertiary)
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.ariSecondary)
+                    .padding(14)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            .stroke(Color.ariLine, style: StrokeStyle(lineWidth: 1, dash: [2, 4]))
+                    }
+                }
+                .buttonStyle(.plain)
+                .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 4, trailing: 0))
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
+            }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .environment(\.editMode, .constant(.active))
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 26)
+        .onAppear { names = people?.people?.circles.map(\.name) ?? [] }
+        .alert("New circle", isPresented: $adding) {
+            TextField("Its name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Add") {
+                let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !name.isEmpty, !names.contains(name) else { return }
+                let others = names.firstIndex {
+                    people?.people?.circles.first(where: { $0.others })?.name == $0
+                }
+                names.insert(name, at: others ?? names.count)
+            }
+        }
+    }
+
+    private func save() {
+        guard let people, names != people.people?.circles.map(\.name) else { return dismiss() }
+        Task {
+            if await people.reorder(names) {
+                dismiss()
+            } else {
+                problem = "Your server didn't take the new order."
+            }
+        }
+    }
+}
+
+// MARK: - A person's page
+
+/// Someone's page: their photo and circle, Contact card, a quiet row of one-tap actions, what's
+/// coming up, what Kumo knows, moments together and the places you share.
+struct PersonPageView: View {
+    let id: PersonID
+
+    @Environment(LifePeople.self) private var people: LifePeople?
+    @Environment(LifePlaces.self) private var places: LifePlaces?
+    @Environment(LifeFinder.self) private var finder
+    @State private var card: ContactMatch.Facts?
+    @State private var problem: String?
+
+    var body: some View {
+        let page = people?.pages[id]
+        let person = page?.person ?? people?.summary(id)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let person {
+                    header(person, page)
+                    ReachRow(card: page?.card)
+                    if !person.comingUp.isEmpty { coming(person) }
+                }
+                if let page {
+                    let known = LifeReading.knownLines(page.markdown)
+                    if !known.isEmpty {
+                        VStack(alignment: .leading, spacing: 9) {
+                            SectionHead(text: "What I know")
+                            ForEach(known.prefix(6), id: \.self) { KnownLine(text: $0) }
+                            NavigationLink(value: LifeRoute.page(page.page)) {
+                                HStack(spacing: 4) {
+                                    Text("Their page")
+                                    Image(systemName: "chevron.right").imageScale(.small)
+                                }
+                                .font(.footnote).foregroundStyle(.ariTertiary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    if !page.moments.isEmpty {
+                        VStack(alignment: .leading, spacing: 9) {
+                            SectionHead(text: "Together lately")
+                            ForEach(page.moments.prefix(5), id: \.self) { moment in
+                                let row = Moment(
+                                    when: LifeCalendar.format(moment.day, "EEE d MMM"),
+                                    text: moment.text)
+                                if let address = moment.page {
+                                    NavigationLink(value: LifeRoute.page(address)) { row }
+                                        .buttonStyle(.plain)
+                                } else {
+                                    row
+                                }
+                            }
+                            if page.together.days > 0 {
+                                Text(
+                                    "\(page.together.days) days together since \(LifeCalendar.format(page.together.since, "MMMM"))"
+                                )
+                                .font(.caption).foregroundStyle(.ariTertiary)
+                            }
+                        }
+                    }
+                    if !page.places.isEmpty { shared(page.places) }
+                } else if let problem {
+                    LifeQuiet(text: problem)
+                } else {
+                    ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity).padding(.top, 30)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 120)
+            .frame(maxWidth: Rhythm.column, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .background(Color.ariBackground)
+        .navigationBarTitleDisplayMode(.inline)
+        .contactCard(for: $card)
+        .task {
+            do {
+                let page = try await people?.page(id)
+                for place in page?.places ?? [] {
+                    if let id = place.placeID { _ = try? await places?.page(id) }
+                }
+                #if DEBUG
+                    if LifeStills.screen == "card", let found = page?.card {
+                        card = ContactMatch.Facts(
+                            id: found.uid.rawValue, names: [found.name],
+                            phones: found.orderedPhones, emails: found.orderedEmails)
+                    }
+                #endif
+            } catch {
+                problem =
+                    "Couldn't open their page: \((error as? RequestError)?.plainWords ?? "your server didn't answer.")"
+            }
+        }
+    }
+
+    private func header(_ person: PersonSummary, _ page: PersonPage?) -> some View {
+        HStack(spacing: 16) {
+            PersonPhoto(name: person.name, photo: page?.card?.photo ?? person.photo, side: 84)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(person.name).font(.ariTitle).foregroundStyle(.ariText)
+                    .accessibilityAddTraits(.isHeader)
+                Text(LifeReading.role(person)).font(.subheadline).foregroundStyle(.ariSecondary)
+                if let found = page?.card {
+                    Button {
+                        card = ContactMatch.Facts(
+                            id: found.uid.rawValue,
+                            names: [found.name, found.nickname].compactMap(\.self),
+                            phones: found.orderedPhones, emails: found.orderedEmails)
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "person.text.rectangle")
+                            Text("Contact card")
+                            Image(systemName: "chevron.right").font(.caption2)
+                        }
+                        .font(.footnote)
+                        .foregroundStyle(.ariTertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    private func coming(_ person: PersonSummary) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(person.comingUp, id: \.self) { item in
+                    let soon = LifeReading.soon(item, today: finder.today)
+                    HStack(spacing: 6) {
+                        if soon { Circle().fill(lampColor).frame(width: 6, height: 6) }
+                        Text(LifeReading.comingUp(item, today: finder.today))
+                            .font(.footnote)
+                            .foregroundStyle(soon ? Color.ariText : .ariSecondary)
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .background(Color.ariSurface, in: Capsule())
+                }
+            }
+        }
+        .scrollIndicators(.hidden)
+        .padding(.horizontal, -20)
+        .contentMargins(.horizontal, 20)
+    }
+
+    @ViewBuilder
+    private func shared(_ shared: [SharedPlace]) -> some View {
+        let known = shared.compactMap { item in item.placeID.flatMap { places?.pages[$0]?.place } }
+        VStack(alignment: .leading, spacing: 10) {
+            SectionHead(text: "Places you share")
+            if !known.isEmpty {
+                MapCard(
+                    scene: MapScene(
+                        region: .around(
+                            known.map(CLLocationCoordinate2D.init), pad: 2.2, least: 0.02)!,
+                        glows: known.map {
+                            MapScene.Glow(id: $0.id.rawValue, coordinate: .init($0), weight: 0.8)
+                        },
+                        labels: known.map { MapScene.Label(text: $0.title, coordinate: .init($0)) }),
+                    height: 124)
+            }
+            HStack(spacing: 8) {
+                ForEach(shared, id: \.self) { item in
+                    if let id = item.placeID {
+                        NavigationLink(value: LifeRoute.place(id)) { Chip(text: item.title) }
+                            .buttonStyle(.plain)
+                    } else if let page = item.page {
+                        NavigationLink(value: LifeRoute.page(page)) { Chip(text: item.title) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Call, Message, FaceTime, Email, Directions: quiet, one tap each, and iOS does the rest. A way
+/// there's nothing for is dimmed, never hidden, so the row stays put.
+private struct ReachRow: View {
+    let card: ContactCard?
+
+    var body: some View {
+        let actions = ReachLinks.actions(
+            phones: card?.orderedPhones ?? [], emails: card?.orderedEmails ?? [],
+            address: card?.addresses.first?.line)
+        HStack(spacing: 0) {
+            ForEach(actions, id: \.action) { item in
+                let label = VStack(spacing: 5) {
+                    Image(systemName: item.action.symbol)
+                        .font(.system(size: 14))
+                        .foregroundStyle(.ariSecondary)
+                        .frame(width: 38, height: 38)
+                        .background(Color.ariField, in: Circle())
+                    Text(item.action.title).font(.caption2).foregroundStyle(.ariTertiary)
+                }
+                .frame(maxWidth: .infinity)
+                if let url = item.url {
+                    Link(destination: url) { label }
+                } else {
+                    label.opacity(0.35).accessibilityHint("Not on their card")
+                }
+            }
+        }
+    }
+}
+
+// MARK: - People's Contacts
+
+/// How People reaches your contacts: the cards on your box over iCloud, this phone's Contacts for
+/// opening a card, and the people Kumo isn't sure about.
+struct ContactsSettingsView: View {
+    @Environment(LifePeople.self) private var people: LifePeople?
+    @Environment(UnderstandingYou.self) private var understanding: UnderstandingYou?
+    @State private var status = CNContactStore.authorizationStatus(for: .contacts)
+
+    var body: some View {
+        let unsure = (understanding?.current?.questions ?? []).filter {
+            $0.kind == .contact && $0.contact != nil
+        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                LifeTitle(title: "Contacts", subtitle: "How \(LeadName.current) knows who's who")
+                if let all = people?.people {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionHead(text: "On your box")
+                        Text(
+                            "\(all.linked) of \(all.count) people are linked to a card in your iCloud Contacts."
+                        )
+                        .font(.ariBody).foregroundStyle(.ariText)
+                        HoursDots(
+                            fraction: Double(all.linked) / Double(max(all.count, 1)), count: 12)
+                        Text(
+                            "Your box reads your iCloud Contacts with the iCloud connection, and links the ones it's sure of on its own. Nothing in Contacts changes without asking."
+                        )
+                        .font(.footnote).foregroundStyle(.ariTertiary)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionHead(text: "On this iPhone")
+                    Text(phoneWords).font(.ariBody).foregroundStyle(.ariText)
+                    Text(
+                        "Contact card opens Apple's own card for someone, found once by their number, address and name."
+                    )
+                    .font(.footnote).foregroundStyle(.ariTertiary)
+                    if status == .notDetermined {
+                        Button("Allow Contacts") {
+                            Task {
+                                _ = try? await CNContactStore().requestAccess(for: .contacts)
+                                status = CNContactStore.authorizationStatus(for: .contacts)
+                            }
+                        }
+                        .buttonStyle(.borderedProminent).tint(.ariBone).foregroundStyle(
+                            .ariBackground)
+                    } else if status == .denied || status == .restricted {
+                        Button("Open iOS Settings", action: PlacesAsk.openSettings)
+                            .buttonStyle(.bordered).tint(.ariText)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionHead(text: "People I'm not sure about")
+                    Text(
+                        unsure.isEmpty
+                            ? "None right now. I only ask when two cards could fit."
+                            : "\(unsure.count) waiting in Getting to know you, behind \(LeadName.current) on the Desk."
+                    )
+                    .font(.ariBody).foregroundStyle(.ariText)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 120)
+            .frame(maxWidth: Rhythm.column, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .background(Color.ariBackground)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await understanding?.refresh() }
+    }
+
+    private var phoneWords: String {
+        switch status {
+        case .authorized, .limited: "Ito can open your contacts' cards."
+        case .denied, .restricted:
+            "Ito can't see this phone's contacts, so Contact card can't open."
+        default: "Ito hasn't asked for this phone's contacts yet."
+        }
+    }
+}

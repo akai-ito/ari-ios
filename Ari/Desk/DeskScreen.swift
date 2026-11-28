@@ -95,7 +95,7 @@ struct DeskScreen: View {
                 case "needs", "upto": opened = .needsYou
                 case "sky", "line", "done", "today", "plans", "plan", "wrong", "lower":
                     opened = .sky(DreamReading.sky(now: DeskClock.now(), state: dreams?.state))
-                case "know", "tracks", "question": opened = .knowYou
+                case "know", "knowyou", "tracks", "question": opened = .knowYou
                 case "day": opened = .day
                 case "problems": showsProblems = true
                 case "weave": watching = true
@@ -310,11 +310,12 @@ struct DeskScreen: View {
                 #endif
             case .knowYou:
                 #if DEBUG
-                    KnowYouPage(
+                    KnowsAboutYouPage(
                         session: session, mood: mood,
+                        opensKnowYou: ["knowyou", "question"].contains(DebugScript.desk),
                         opensQuestion: DebugScript.desk == "question")
                 #else
-                    KnowYouPage(session: session, mood: mood)
+                    KnowsAboutYouPage(session: session, mood: mood)
                 #endif
             case .day:
                 day

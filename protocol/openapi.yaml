@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Ito client API
-  version: "0.20"
+  version: "0.21"
   summary: Commands in, one resumable event stream out.
   description: |
     The API that Ari, and any other client, uses to talk to an Ito server.
@@ -39,6 +39,12 @@ info:
       each with what it already understands, the missing piece and why it would help. Answer with a
       tap, your own words or your voice, or say none fit, not sure or not now. Quiet and optional:
       nothing is due, and nothing notifies.
+    - **Places:** while you have them on, the phone uploads where it's been, and seeds the past
+      from photo locations. Read your places, trips, the lit map's heat, and a day's thread and
+      trail; name a place, and forget a day, a range or everything.
+    - **Life:** search your life, with Kumo's answer first; the days of a week, month or year with
+      Kumo's lines, chapters as spans and trips; what's going on, joining things in motion with
+      projects and goals; and what Kumo knows about you.
     - **Kumo's dream:** once a day Kumo looks back over the whole day and puts it in order; read the
       latest dream's record of what it planned, tidied, noticed and saved for you, mark it seen, ask
       for one now, and set the dream time.
@@ -90,6 +96,20 @@ tags:
       learning tracks (Getting to know you). Optional and quiet: a question has no due date, is never
       overdue, never waits on the Desk and never notifies. An answer is enough: it becomes evidence on
       its track, and Kumo files what it learned in the background with no follow-up.
+  - name: People
+    description: |
+      Everyone Kumo keeps a People page on, beside their card in your iCloud Contacts: the page holds
+      what Kumo knows, the card the facts (photo, birthday, phones, emails, addresses). Grouped by
+      circle in the order you keep, each with when you last saw them and what's coming up, all from
+      evidence: calendar events with them, journal days and day notes that mention them, the chat,
+      and visits to places named after them. Kumo links a page to its card on its own when it's sure
+      and otherwise asks in Understanding you; nothing in Contacts changes for it.
+  - name: Life
+    description: |
+      Life, the app's third tab: the search on top, with Kumo's answer first; Days for the Week,
+      Month and Year sheets, with Kumo's lines; Going on, joining things in motion with projects and
+      goals; and what Kumo knows about you, behind Kumo on the Desk. Places and People have their own
+      routes. Kumo's lines are written on the quick model and kept until what they come from changes.
   - name: Dream
     description: |
       Kumo's dream: once a day, at a time you set, Kumo looks back over the whole day and puts
@@ -147,6 +167,12 @@ tags:
     description: Call the agent and speak your messages.
   - name: Whereabouts
     description: Where you roughly are, for your time zone and the weather on the Desk.
+  - name: Places
+    description: |
+      Where you've been, while places are on: the phone uploads its points and visits, and seeds
+      the past from photo locations. The box gathers visits into places, finds home and trips, and
+      gives the lit map its heat, a day its thread and trail, and Kumo on the map its questions.
+      Everything stays on the box, forever, until you forget a day, a range or all of it.
 paths:
   /.well-known/ito:
     get:
@@ -932,6 +958,230 @@ paths:
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/TokenRejected" }
         "404": { $ref: "#/components/responses/NotFound" }
+  /v0/people:
+    get:
+      tags: [People]
+      operationId: listPeople
+      summary: Your people, by circle
+      description: |
+        Everyone with a People page, grouped by circle in your order (`PUT /v0/people/circles`),
+        every circle there even when it's empty, with Others last unless you moved it. Within a
+        circle, the person you saw most lately comes first. Each person has their Contacts photo
+        once their page is linked to a card, when you last saw them, and what's coming up, soonest
+        first. `count` is how many people there are, `linked` how many are linked to a card.
+      responses:
+        "200":
+          description: Your people.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/People" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/people/circles:
+    get:
+      tags: [People]
+      operationId: getCircles
+      summary: Your circles, in your order
+      description: The circles People groups by, in your order, with how many people are in each.
+      responses:
+        "200":
+          description: Your circles.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircleOrder" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+    put:
+      tags: [People]
+      operationId: changeCircles
+      summary: Reorder, add or rename circles
+      description: |
+        Sends the whole list in the order you want. A new name adds a circle, which gathers everyone
+        whose page has that circle; `was` renames one, and every page in it follows; a circle you
+        leave out goes, and its people show under Others. Others stays in the list (anywhere) and
+        can't be renamed. Names match without case or a plural's s, so Friends gathers `friend` too.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CircleOrderChange" }
+            example:
+              circles:
+                [
+                  { name: Partner },
+                  { name: Family },
+                  { name: Friends },
+                  { name: Five-a-side },
+                  { name: Colleagues, was: Work },
+                  { name: Others },
+                ]
+      responses:
+        "200":
+          description: Your circles now.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CircleOrder" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/people/photos/{photo}:
+    get:
+      tags: [People]
+      operationId: getPersonPhoto
+      summary: A Contacts photo
+      description: |
+        The bytes of a photo on a card in your Contacts, as named in a person's `photo` or a contact
+        question's candidate. Its name is made from what's in it, so its bytes never change: keep it
+        once fetched, and a new photo on the card comes with a new name.
+      parameters:
+        - name: photo
+          in: path
+          required: true
+          schema: { $ref: "events.schema.json#/$defs/PhotoName" }
+      responses:
+        "200":
+          description: The photo.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            image/*:
+              schema:
+                description: The photo's bytes.
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v0/people/{person}:
+    get:
+      tags: [People]
+      operationId: getPerson
+      summary: A person's page
+      description: |
+        Someone's page: the person as the list shows them; their card's facts, for one-tap Call,
+        Message, FaceTime, Email and Directions, when the page is linked to a card; what Kumo knows,
+        from their People page; moments together, from journal days and day notes that mention them,
+        newest first; the places you share; and time together over the last 90 days.
+      parameters:
+        - name: person
+          in: path
+          required: true
+          schema: { $ref: "events.schema.json#/$defs/PersonId" }
+      responses:
+        "200":
+          description: Their page.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PersonPage" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v0/life/search:
+    get:
+      tags: [Life]
+      operationId: searchLife
+      summary: Search your life
+      description: |
+        The search at the top of Life. Kumo answers first, in a line or two written on the quick
+        model over what was found, such as "Orrin's, last Friday, 19:40 to 22:10. You wrote that
+        the fig thing was the best you'd had all month." Then what was found, grouped, best first:
+        days (journal days and day notes), places, people, what's going on, pages Kumo made and chat
+        messages, each with enough to show its row and open it. `answer` is absent when nothing was
+        found, when what was found doesn't answer it, or when Kumo can't write one now; the groups
+        still come. The answer is kept, so asking again is quick.
+      parameters:
+        - name: query
+          in: query
+          required: true
+          description: What you typed, such as "dinner with Omar".
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200":
+          description: Kumo's answer and what was found.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LifeSearch" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/life/days:
+    get:
+      tags: [Life]
+      operationId: getLifeDays
+      summary: The days of a week, month or year
+      description: |
+        For the Week, Month and Year sheets: every day of the range up to today, newest first, with
+        its journal line and, for a range of up to 31 days, its thread of places; for a range of 8
+        to 62 days, its weeks (Monday to Sunday, cut to the range), newest first, each with Kumo's
+        line; the chapters it overlaps, as spans, earliest first; its trips; and Kumo's line for the
+        range, such as "Home and the office, mostly. The gym four times, Leo's on Thursday." Kumo's
+        lines are written on the quick model and kept until what they're written from changes; a
+        line absent is one Kumo hasn't written (yet), never one made up.
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/Day" }
+        - name: to
+          in: query
+          required: true
+          description: The last day, at most 366 days after `from`.
+          schema: { $ref: "#/components/schemas/Day" }
+      responses:
+        "200":
+          description: The range's days.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LifeDays" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/life/going-on:
+    get:
+      tags: [Life]
+      operationId: getGoingOn
+      summary: What's going on
+      description: |
+        Going on: things in motion, projects and goals as threads beside time, Matters, then
+        Projects, then Goals; within each, louder first, then the latest marked. A page on the
+        projects or goals shelf that names a thing in motion (`motion:<id>`), or has its title, is
+        one thread with it. Each has its marks (the changes of the last 120 days), its steps, the
+        next thing, and whether Kumo is working on it right now: a turn or background work running
+        that has touched it.
+      responses:
+        "200":
+          description: The threads.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GoingOn" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/life/about-you:
+    get:
+      tags: [Life]
+      operationId: getAboutYou
+      summary: What Kumo knows about you
+      description: |
+        Behind Kumo on the Desk: your Portrait and How to help you, short; your tastes, from the topic
+        pages; what Kumo learnt lately; and Getting to know you, with how many questions wait. The
+        short versions are written on the quick model and kept until the pages change; each names the
+        page it comes from, so a tap can ask Kumo to put it right. One that's absent is one Kumo
+        hasn't written (yet). The whole pages are in `GET /v0/memory/in-mind`.
+      responses:
+        "200":
+          description: What Kumo knows about you.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AboutYou" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
   /v0/calendar/events:
     post:
       tags: [Desk]
@@ -1861,7 +2111,8 @@ paths:
         Send it when the app opens and whenever the time zone or the place changes, such as on a
         trip: its time zone, and when you allow it, roughly where it is. The box keeps only the
         latest one from any device, with the place rounded to about 10 km, and never anything more
-        precise.
+        precise. Where you've been, precisely, comes only from places, when you turn them on
+        (`uploadLocation`).
 
         The time zone is the one Kumo lives by: a repeating wake-up comes back at its time there,
         and moving to another zone wakes Kumo to move what should follow you. The place gives the
@@ -1881,6 +2132,347 @@ paths:
             Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
         "400": { $ref: "#/components/responses/InvalidRequest" }
         "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/location/batches:
+    post:
+      tags: [Places]
+      operationId: uploadLocation
+      summary: Upload where the phone has been
+      description: |
+        A batch of what the phone collected while places are on: live points (GPS while you're
+        moving, and the significant-change pings iOS sends) and visits (iOS's "arrived here at
+        08:58" and later "left at 18:12"). Send them as they queue, oldest first, whenever the box
+        is reachable; offline days upload later and nothing is lost.
+
+        Retrying is always safe. A batch id already taken answers as it did the first time, with
+        `repeated`. Within any batch, a point the box already has (the same `at` and `source`)
+        is skipped, and a visit is the same visit when it has the same `arrived_at`: sending it
+        again with its `departed_at` closes it. A visit iOS gives without an arrival closes the
+        open visit it belongs to.
+
+        Everything is kept on the box, forever, until you forget it (`forgetLocation`). Arriving
+        and leaving are events Kumo looks at, as with mail, when they're fresh; data that only
+        arrives hours later never wakes Kumo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/LocationBatch" }
+            example:
+              batch: 7d1c6c2e-batch-0001
+              time_zone: Europe/London
+              samples:
+                - {
+                    at: "2026-11-24T08:41:10.000Z",
+                    latitude: 55.9467,
+                    longitude: -3.2049,
+                    accuracy: 8,
+                    speed: 1.4,
+                    course: 92,
+                    altitude: 71,
+                  }
+              visits:
+                - {
+                    arrived_at: "2026-11-24T08:58:00.000Z",
+                    latitude: 55.9483,
+                    longitude: -3.1996,
+                    accuracy: 18,
+                    placemark: { name: Northwind, locality: Edinburgh, country: United Kingdom, country_code: GB },
+                  }
+      responses:
+        "200":
+          description: Kept.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocationBatchResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/location/photos:
+    post:
+      tags: [Places]
+      operationId: seedLocationFromPhotos
+      summary: Seed the past from photo locations
+      description: |
+        Where and when your photos were taken, read from their metadata on the phone (never the
+        images), to seed past places, the heat and trips from before places were on. Each is kept
+        as seeded, never as a live point: seeded days count in the heat only where the box has no
+        live data for that day, and seeded data never wakes Kumo or makes a place question. Retrying
+        is safe: a batch id already taken answers as it did, and a photo the box already has (the
+        same `taken_at`) is skipped. Geocode a few per day on the phone where you can, so trips
+        know their countries and cities.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PhotoSeeds" }
+            example:
+              batch: photos-2026-0001
+              photos:
+                - {
+                    taken_at: "2026-03-15T11:20:41.000Z",
+                    latitude: 38.7139,
+                    longitude: -9.1394,
+                    placemark: { locality: Lisbon, country: Portugal, country_code: PT },
+                  }
+      responses:
+        "200":
+          description: Kept, as seeded.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PhotoSeedsResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/location:
+    get:
+      tags: [Places]
+      operationId: getLocation
+      summary: What the box keeps of where you've been
+      description: How much the box holds, from when to when, and which place is home, for Settings.
+      responses:
+        "200":
+          description: What's kept.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/LocationHeld" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/location/forget:
+    post:
+      tags: [Places]
+      operationId: forgetLocation
+      summary: Forget where you've been
+      description: |
+        Deletes a day, a range of days (both ends included) or everything: the live points,
+        visits and seeded photo locations from those days, and with them what came from them.
+        Places with no visits left go, along with their questions; the rest, the heat, trips and
+        home are worked out again from what's left. Days are your local days, as each point's own
+        time zone had them. Forgetting what's already gone changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ForgetLocation" }
+            example: { from: "2026-11-20", to: "2026-11-22" }
+      responses:
+        "200":
+          description: Forgotten.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ForgetResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/location/heat:
+    get:
+      tags: [Places]
+      operationId: getHeat
+      summary: Where your time went, as heat
+      description: |
+        Your hours over a range of days, summed into map cells, for the lit map. Cells are
+        geohashes: `precision` picks their size, about 150 m at 7, 1 km at 6, 5 km at 5, 40 km at
+        4, 150 km at 3 and 1,250 km at 2. Pick the one that fits the map's span: a week of a city
+        at 6 or 7, a year of the world at 3.
+
+        Home is included. A day away from home counts as 14 hours, shared among that day's cells,
+        so a trip glows by its length. Each cell's `glow` is `(1 − e^(−3h/full)) / (1 − e^(−3))`,
+        capped at 1, where `full` is 10 h for a week, 40 h for a month and 500 h for a year;
+        another range scales between those by its length unless you give `full`. Cells come
+        brightest first.
+      parameters:
+        - {
+            name: from,
+            in: query,
+            required: true,
+            description: "The first day, included.",
+            schema: { $ref: "#/components/schemas/Day" },
+          }
+        - {
+            name: to,
+            in: query,
+            required: true,
+            description: "The last day, included.",
+            schema: { $ref: "#/components/schemas/Day" },
+          }
+        - name: precision
+          in: query
+          required: true
+          description: The geohash length of each cell, from 2 (continents) to 7 (streets).
+          schema: { type: integer, minimum: 2, maximum: 7 }
+        - name: full
+          in: query
+          required: false
+          description: The hours at which a cell is fully lit, instead of the range's own.
+          schema: { type: number, exclusiveMinimum: 0, maximum: 10000 }
+      responses:
+        "200":
+          description: The heat.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Heat" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/location/days/{day}:
+    get:
+      tags: [Places]
+      operationId: getDayThread
+      summary: A day's thread of places
+      description: |
+        The day as a thread: each place you stopped at, with when you arrived and left, and the
+        moves between them, with how far and how long. A stay that began the day before, such as a
+        night at home, starts the day; one still going ends it, marked `here`. A day known only
+        from photos is marked `from_photos`.
+      parameters:
+        - { name: day, in: path, required: true, schema: { $ref: "#/components/schemas/Day" } }
+      responses:
+        "200":
+          description: The day's thread.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DayThread" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/location/days/{day}/trail:
+    get:
+      tags: [Places]
+      operationId: getDayTrail
+      summary: A day's trail
+      description: |
+        The day's route as a simplified line for the map: the stops' centres and the live points
+        between them, with points closer than about 15 m to the line dropped. Empty for a day the
+        box has nothing for.
+      parameters:
+        - { name: day, in: path, required: true, schema: { $ref: "#/components/schemas/Day" } }
+      responses:
+        "200":
+          description: The trail.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trail" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/location/trips:
+    get:
+      tags: [Places]
+      operationId: listTrips
+      summary: Your trips
+      description: |
+        The stretches you spent away from home, at least 50 km from it and for at least a night,
+        with the countries and cities you were in, newest first. A trip's id is its first day, so a
+        journal entry can point at it. Give a range for the trips that touch it.
+      parameters:
+        - {
+            name: from,
+            in: query,
+            required: false,
+            description: "The first day, included.",
+            schema: { $ref: "#/components/schemas/Day" },
+          }
+        - {
+            name: to,
+            in: query,
+            required: false,
+            description: "The last day, included.",
+            schema: { $ref: "#/components/schemas/Day" },
+          }
+      responses:
+        "200":
+          description: The trips.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Trips" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/places:
+    get:
+      tags: [Places]
+      operationId: listPlaces
+      summary: Your places
+      description: |
+        The places your visits gathered into, ranked by true hours, most first. Give a range for
+        the hours and visits within it, leaving out places you weren't at; without one, all time.
+        Places you said aren't places are left out.
+      parameters:
+        - {
+            name: from,
+            in: query,
+            required: false,
+            description: "The first day, included.",
+            schema: { $ref: "#/components/schemas/Day" },
+          }
+        - {
+            name: to,
+            in: query,
+            required: false,
+            description: "The last day, included.",
+            schema: { $ref: "#/components/schemas/Day" },
+          }
+      responses:
+        "200":
+          description: The places.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Places" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+  /v0/places/{place}:
+    get:
+      tags: [Places]
+      operationId: getPlace
+      summary: A place, with every visit
+      parameters:
+        - $ref: "#/components/parameters/Place"
+      responses:
+        "200":
+          description: The place.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlacePage" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Places]
+      operationId: changePlace
+      summary: Rename a place, or say it isn't one
+      description: |
+        Names a place in your words, sets its kind, or says it isn't a place (a station you change
+        at, a traffic jam): it leaves your places and the questions, and later visits there stay
+        unnamed and unasked. Its open question, if any, is settled with what you said.
+      parameters:
+        - $ref: "#/components/parameters/Place"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaceChange" }
+            example: { name: "Omar's five-a-side", kind: outdoors }
+      responses:
+        "200":
+          description: Changed.
+          headers:
+            Ito-Protocol: { $ref: "#/components/headers/ItoProtocol" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlaceResult" }
+        "400": { $ref: "#/components/responses/InvalidRequest" }
+        "401": { $ref: "#/components/responses/TokenRejected" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v0/capabilities:
     get:
       tags: [Capabilities]
@@ -2845,6 +3437,12 @@ components:
         type: integer
         minimum: 0
   parameters:
+    Place:
+      name: place
+      in: path
+      required: true
+      description: The place's id, from its `Place`.
+      schema: { $ref: "events.schema.json#/$defs/PlaceId" }
     CalendarItem:
       name: item
       in: path
@@ -3235,6 +3833,12 @@ components:
             show its words instead.
           type: array
           items: { $ref: "#/components/schemas/MemoryPhoto" }
+        maps:
+          description: |
+            The maps the page shows, such as a journal day's route or a trip, in the order the
+            Markdown first shows them. Absent when it shows none.
+          type: array
+          items: { $ref: "#/components/schemas/MemoryMap" }
         chapter: { $ref: "#/components/schemas/ChapterFacts" }
     MemoryPhoto:
       description: A photo a page keeps with its story.
@@ -3869,11 +4473,475 @@ components:
         not_sure:
           description: You're not sure.
           type: boolean
+        not_in_contacts:
+          description: |
+            `contact` questions only: the person isn't in your Contacts at all, so Kumo stops looking
+            for their card. It doesn't go with `picked` or `none_fit`.
+          type: boolean
     QuestionResult:
       type: object
       required: [question]
       properties:
         question: { $ref: "events.schema.json#/$defs/Question" }
+    People:
+      type: object
+      required: [circles, count, linked]
+      properties:
+        circles:
+          type: array
+          items: { $ref: "#/components/schemas/PeopleCircle" }
+        count:
+          description: How many people have a People page.
+          type: integer
+          minimum: 0
+        linked:
+          description: How many of them are linked to a card in your Contacts.
+          type: integer
+          minimum: 0
+    PeopleCircle:
+      type: object
+      required: [name, people]
+      properties:
+        name:
+          description: The circle, as you named it, such as "Friends".
+          type: string
+          minLength: 1
+        others:
+          description: The catch-all, for anyone whose circle isn't in your list.
+          const: true
+        people:
+          type: array
+          items: { $ref: "#/components/schemas/PersonSummary" }
+    PersonSummary:
+      description: Someone as the People list shows them.
+      type: object
+      required: [id, name, circle, coming_up]
+      properties:
+        id: { $ref: "events.schema.json#/$defs/PersonId" }
+        name:
+          description: What Kumo calls them, from their People page.
+          type: string
+          minLength: 1
+        gist: { $ref: "#/components/schemas/Gist" }
+        circle:
+          description: The circle they're listed under, by its name in your order.
+          type: string
+          minLength: 1
+        contact:
+          $ref: "events.schema.json#/$defs/ContactUid"
+          description: The card their page is linked to, once it is.
+        photo:
+          $ref: "events.schema.json#/$defs/PhotoName"
+          description: Their card's photo, from `GET /v0/people/photos/{photo}`.
+        last_seen: { $ref: "#/components/schemas/LastSeen" }
+        coming_up:
+          description: What's coming up with them, soonest first, at most five.
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/PersonComingUp" }
+    LastSeen:
+      description: |
+        The latest evidence of time with them: a `calendar` event with them, a visit to a `place`
+        named after them, a `journal` day or a `day_note` that mentions them, or a `chat` where you
+        named them. On one day, an event says most and a chat least.
+      type: object
+      required: [day, kind]
+      properties:
+        day: { $ref: "#/components/schemas/Day" }
+        kind: { enum: [calendar, place, journal, day_note, chat] }
+        at:
+          $ref: "events.schema.json#/$defs/Timestamp"
+          description: When it began, when that's known, such as an event's start.
+        what:
+          description: What it was, in a few words, such as an event's title or a place's name.
+          type: string
+    PersonComingUp:
+      description: |
+        Something coming up with them: their `birthday`, from their card; an `event` on your
+        calendar with them; or a `wake_up` of Kumo's that names them.
+      type: object
+      required: [kind, day, title]
+      properties:
+        kind: { enum: [birthday, event, wake_up] }
+        day: { $ref: "#/components/schemas/Day" }
+        at:
+          $ref: "events.schema.json#/$defs/Timestamp"
+          description: When it starts, for an event at a time or a wake-up.
+        title:
+          type: string
+          minLength: 1
+        event:
+          description: An event's iCalendar UID, which finds it on the phone.
+          type: string
+        wake_up: { $ref: "events.schema.json#/$defs/WakeUpId" }
+    PersonPage:
+      description: Someone's page.
+      type: object
+      required: [person, page, markdown, moments, places, together]
+      properties:
+        person: { $ref: "#/components/schemas/PersonSummary" }
+        page: { $ref: "events.schema.json#/$defs/MemoryAddress" }
+        card: { $ref: "#/components/schemas/ContactCard" }
+        markdown:
+          description: What Kumo knows about them, from their People page, as Markdown.
+          type: string
+        moments:
+          description: Lines from journal days and day notes that mention them, newest first, at most ten.
+          type: array
+          items: { $ref: "#/components/schemas/PersonMoment" }
+        places:
+          type: array
+          items: { $ref: "#/components/schemas/SharedPlace" }
+        together: { $ref: "#/components/schemas/TimeTogether" }
+    ContactCard:
+      description: |
+        The facts on their card in your iCloud Contacts, for the one-tap actions. "Contact card"
+        opens Apple's own card on the phone: match it there once by name, phone and email, since the
+        phone's contact ids differ from these.
+      type: object
+      required: [uid, name, phones, emails, addresses]
+      properties:
+        uid: { $ref: "events.schema.json#/$defs/ContactUid" }
+        name: { type: string }
+        nickname: { type: string }
+        organisation: { type: string }
+        job_title: { type: string }
+        phones:
+          type: array
+          items: { $ref: "#/components/schemas/ContactValue" }
+        emails:
+          type: array
+          items: { $ref: "#/components/schemas/ContactValue" }
+        addresses:
+          type: array
+          items: { $ref: "#/components/schemas/ContactAddress" }
+        birthday:
+          description: Their birthday; `year` only when it's known.
+          type: object
+          required: [month, day]
+          properties:
+            month: { type: integer, minimum: 1, maximum: 12 }
+            day: { type: integer, minimum: 1, maximum: 31 }
+            year: { type: integer }
+        photo: { $ref: "events.schema.json#/$defs/PhotoName" }
+    ContactValue:
+      type: object
+      required: [value]
+      properties:
+        value: { type: string, minLength: 1 }
+        label:
+          description: As Contacts labels it, such as `mobile`, `work` or their own words.
+          type: string
+        preferred: { const: true }
+    ContactAddress:
+      type: object
+      required: [street, city, region, postcode, country]
+      properties:
+        label: { type: string }
+        street: { type: string }
+        city: { type: string }
+        region: { type: string }
+        postcode: { type: string }
+        country: { type: string }
+    PersonMoment:
+      type: object
+      required: [day, text, from]
+      properties:
+        day: { $ref: "#/components/schemas/Day" }
+        text:
+          description: The line that mentions them.
+          type: string
+          minLength: 1
+        from: { enum: [journal, day_note] }
+        page:
+          $ref: "events.schema.json#/$defs/MemoryAddress"
+          description: The journal day it's from.
+    SharedPlace:
+      description: |
+        A place you share with them. `place` is a reference to pass through: for now a place's page
+        in memory; once places have their own ids, a place's id, which the places API resolves.
+      type: object
+      required: [place, title]
+      properties:
+        place: { type: string, minLength: 1 }
+        title: { type: string, minLength: 1 }
+    TimeTogether:
+      description: Time together since `since` (the last 90 days), from evidence, a chat about them aside.
+      type: object
+      required: [since, days, hours]
+      properties:
+        since: { $ref: "#/components/schemas/Day" }
+        days:
+          description: The days with something together on them.
+          type: integer
+          minimum: 0
+        hours:
+          description: The hours known, from events with them and visits, to the half hour.
+          type: number
+          minimum: 0
+    CircleOrder:
+      type: object
+      required: [circles]
+      properties:
+        circles:
+          type: array
+          items:
+            type: object
+            required: [name, count]
+            properties:
+              name: { type: string, minLength: 1 }
+              count:
+                description: How many people are in it.
+                type: integer
+                minimum: 0
+              others:
+                description: The catch-all, for anyone whose circle isn't in your list.
+                const: true
+    CircleOrderChange:
+      type: object
+      additionalProperties: false
+      required: [circles]
+      properties:
+        circles:
+          description: Every circle, in the order you want, Others among them.
+          type: array
+          minItems: 1
+          maxItems: 30
+          items:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+              name: { type: string, minLength: 1, maxLength: 40 }
+              was:
+                description: Its name before, when you renamed it.
+                type: string
+                minLength: 1
+                maxLength: 40
+    LifeSearch:
+      type: object
+      required: [query, days, places, people, going_on, made, messages]
+      properties:
+        query: { description: "What was searched, as the server read it.", type: string }
+        answer:
+          description: Kumo's answer, in a line or two. Absent when there's none.
+          type: string
+          minLength: 1
+        days:
+          description: Journal days and days whose notes say it, best first, at most five.
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/SearchDay" }
+        places:
+          description: Places whose names say it, most hours first, then where the days it found happened, at most three.
+          type: array
+          maxItems: 3
+          items: { $ref: "#/components/schemas/Place" }
+        people:
+          description: People it names, or whose pages say it, at most five.
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/PersonSummary" }
+        going_on:
+          description: What's going on that it names, at most five.
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/GoingOnThread" }
+        made:
+          description: Pages Kumo made that it names, at most five.
+          type: array
+          maxItems: 5
+          items: { $ref: "events.schema.json#/$defs/Made" }
+        messages:
+          description: Messages in the chat or a side thread that say it, best first, at most five.
+          type: array
+          maxItems: 5
+          items: { $ref: "#/components/schemas/SearchMessage" }
+    SearchDay:
+      description: A day the search found, to open in Days.
+      type: object
+      required: [day, excerpt]
+      properties:
+        day: { $ref: "#/components/schemas/Day" }
+        gist: { description: "The day's journal line, once the dream has written the day.", type: string }
+        journal:
+          description: The day's journal page, once it has one.
+          $ref: "events.schema.json#/$defs/MemoryAddress"
+        excerpt: { description: "What it says that matched: from the journal or a day note.", type: string }
+        thread:
+          { $ref: "#/components/schemas/DayThread", description: "The day's thread of places, when it has stops." }
+    SearchMessage:
+      description: A message the search found; open it at its position, in its side thread if it has one.
+      type: object
+      required: [message, position, at, yours, excerpt]
+      properties:
+        message: { $ref: "events.schema.json#/$defs/MessageId" }
+        thread: { $ref: "events.schema.json#/$defs/ThreadId", description: Absent in the main chat. }
+        position: { $ref: "events.schema.json#/$defs/Position" }
+        at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        yours: { description: "You sent it; otherwise it's Kumo's.", type: boolean }
+        excerpt: { description: "Its words, up to 240 characters, without blocks.", type: string }
+    LifeDays:
+      type: object
+      required: [from, to, days, chapters, trips]
+      properties:
+        from: { $ref: "#/components/schemas/Day" }
+        to: { $ref: "#/components/schemas/Day" }
+        line:
+          description: Kumo's line for the range. Absent until Kumo has written one.
+          type: string
+          minLength: 1
+        days:
+          description: Every day of the range up to today, newest first.
+          type: array
+          items: { $ref: "#/components/schemas/LifeDay" }
+        weeks:
+          description: For a range of 8 to 62 days, its weeks, newest first.
+          type: array
+          items: { $ref: "#/components/schemas/LifeWeek" }
+        chapters:
+          description: The chapters it overlaps, earliest first, to draw as spans.
+          type: array
+          items: { $ref: "#/components/schemas/Chapter" }
+        trips:
+          description: The trips in it, from places.
+          type: array
+          items: { $ref: "#/components/schemas/Trip" }
+    LifeDay:
+      type: object
+      required: [day]
+      properties:
+        day: { $ref: "#/components/schemas/Day" }
+        gist: { description: "The day's journal line, once the dream has written the day.", type: string }
+        journal:
+          description: The day's journal page, once it has one.
+          $ref: "events.schema.json#/$defs/MemoryAddress"
+        notes:
+          description: How many notes Kumo keeps about the day, while it keeps them (30 days).
+          type: integer
+          minimum: 1
+        thread:
+          $ref: "#/components/schemas/DayThread"
+          description: For a range of up to 31 days, the day's thread of places, when it has stops.
+    LifeWeek:
+      type: object
+      required: [from, to]
+      properties:
+        from: { $ref: "#/components/schemas/Day" }
+        to: { $ref: "#/components/schemas/Day" }
+        line:
+          description: Kumo's line for the week, such as "The final, and a lot of the office."
+          type: string
+          minLength: 1
+    GoingOn:
+      type: object
+      required: [threads]
+      properties:
+        threads:
+          type: array
+          items: { $ref: "#/components/schemas/GoingOnThread" }
+    GoingOnGroup:
+      description: |
+        `matters`: a thing in motion with no shape of a project or a goal, such as a role or an
+        occasion. `projects`: a project or a trip, or a page on the projects shelf. `goals`: training
+        or learning, or a page on the goals shelf. Show a group you don't recognise under Matters.
+      enum: [matters, projects, goals]
+    GoingOnThread:
+      description: Something going on, as a thread beside time.
+      type: object
+      required: [id, group, title, began, marks, working]
+      properties:
+        id:
+          description: The thing in motion's `motion:<id>`, or else the page's address.
+          $ref: "events.schema.json#/$defs/MemoryAddress"
+        group: { $ref: "#/components/schemas/GoingOnGroup" }
+        title: { type: string, minLength: 1 }
+        status:
+          description: Where it stands, short, for the right of its row, such as "Final today" or "2 of 5 done".
+          type: string
+        line:
+          {
+            description: 'Kumo''s line on it, from its page, such as "Shelves up. The desk comes on Thursday."',
+            type: string,
+          }
+        began: { $ref: "#/components/schemas/Day", description: Where its thread starts. }
+        ends:
+          $ref: "#/components/schemas/Day"
+          description: Its end, for a goal's ringed end or a trip's last day. Absent when it has none.
+        marks:
+          description: Its moments, the changes of the last 120 days, oldest first, at most 12.
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            required: [at]
+            properties:
+              at: { $ref: "events.schema.json#/$defs/Timestamp" }
+              note: { description: 'What changed, such as "Booked the flights".', type: string }
+        steps:
+          description: A project's parts or a learning's steps, in order, filled when done.
+          type: array
+          items:
+            type: object
+            required: [title, status]
+            properties:
+              title: { type: string, minLength: 1 }
+              status: { enum: [done, doing, planned] }
+        next:
+          description: The next thing, and when, if it has a time.
+          type: object
+          required: [text]
+          properties:
+            text: { type: string, minLength: 1 }
+            at: { description: "Local time where it happens, such as 2026-12-04T19:30, or a day.", type: string }
+        working: { description: "Kumo is working on it right now.", type: boolean }
+        motion: { $ref: "events.schema.json#/$defs/MotionId", description: "The thing in motion, to open." }
+        kind: { description: "The thing in motion's kind, for its glyph.", type: string }
+        salience: { enum: [loud, normal, quiet] }
+        page:
+          description: The page on the projects or goals shelf, to open.
+          $ref: "events.schema.json#/$defs/MemoryAddress"
+    AboutYou:
+      type: object
+      required: [tastes, learnt, tracks, to_ask]
+      properties:
+        portrait:
+          description: Your Portrait, in two or three sentences. Absent until Kumo has written it.
+          type: object
+          required: [text, address]
+          properties:
+            text: { type: string, minLength: 1 }
+            address: { $ref: "events.schema.json#/$defs/MemoryAddress" }
+        helping:
+          description: How to help you, in a few short lines. Absent until Kumo has written them.
+          type: object
+          required: [lines, address]
+          properties:
+            lines:
+              type: array
+              minItems: 1
+              maxItems: 5
+              items: { type: string, minLength: 1 }
+            address: { $ref: "events.schema.json#/$defs/MemoryAddress" }
+        tastes:
+          description: Your tastes, from the topic pages, at most eight, each with its page.
+          type: array
+          maxItems: 8
+          items:
+            type: object
+            required: [text, address]
+            properties:
+              text: { description: 'Such as "Window seats" or "No musicals".', type: string, minLength: 1 }
+              address: { $ref: "events.schema.json#/$defs/MemoryAddress" }
+        learnt:
+          description: What Kumo learnt lately, newest first, as in `GET /v0/memory/learnt`.
+          type: array
+          items: { $ref: "#/components/schemas/LearntLine" }
+        tracks:
+          description: Getting to know you, as in `GET /v0/understanding`.
+          type: array
+          items: { $ref: "events.schema.json#/$defs/Track" }
+        to_ask: { description: "How many questions wait in Understanding you.", type: integer, minimum: 0 }
     CorrectDone:
       description: What was wrong, in your words; `{}` just says it was wrong.
       type: object
@@ -4658,6 +5726,382 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+    LocationBatch:
+      description: |
+        What the phone collected, under an id it chose for the batch. `time_zone` is where the
+        phone was when it collected them, which gives each point and visit its local day.
+      type: object
+      required: [batch]
+      additionalProperties: false
+      properties:
+        batch: { $ref: "#/components/schemas/LocationBatchId" }
+        time_zone:
+          description: An IANA name such as `Europe/London`; without one, the time zone Kumo lives by.
+          type: string
+          minLength: 1
+          maxLength: 64
+        samples:
+          type: array
+          maxItems: 5000
+          items: { $ref: "#/components/schemas/LocationSample" }
+        visits:
+          type: array
+          maxItems: 500
+          items: { $ref: "#/components/schemas/LocationVisit" }
+    LocationBatchId:
+      description: The app's id for a batch, such as a UUID; a retry sends the same one.
+      type: string
+      minLength: 1
+      maxLength: 64
+      pattern: "^[A-Za-z0-9_.:-]+$"
+    LocationSample:
+      description: |
+        One point, as Core Location gave it. Leave out `speed`, `course` and `altitude` when iOS
+        says it doesn't know (a negative value).
+      type: object
+      required: [at, latitude, longitude, accuracy]
+      additionalProperties: false
+      properties:
+        at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        accuracy: { description: Horizontal accuracy in metres., type: number, minimum: 0 }
+        speed: { description: Metres per second., type: number, minimum: 0 }
+        course: { description: Degrees from true north., type: number, minimum: 0, maximum: 360 }
+        altitude: { description: Metres above sea level., type: number }
+        source:
+          description: |
+            `live`, a live update while moving (the default); `change`, a significant-change ping,
+            hundreds of metres coarse.
+          enum: [live, change]
+    LocationVisit:
+      description: |
+        A visit as iOS gave it: an arrival with no departure while you're there, then the same
+        visit again with its departure. iOS sometimes gives one with no arrival, when the app
+        started mid-visit; send it with `departed_at` alone. A visit needs one or the other.
+      type: object
+      required: [latitude, longitude, accuracy]
+      additionalProperties: false
+      properties:
+        arrived_at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        departed_at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        accuracy: { description: Horizontal accuracy in metres., type: number, minimum: 0 }
+        placemark: { $ref: "#/components/schemas/Placemark" }
+    Placemark:
+      description: What Apple's map data on the phone says is at a spot (MapKit or the geocoder).
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          {
+            description: "Apple's name for it: a point of interest, such as a café, or an address.",
+            type: string,
+            minLength: 1,
+            maxLength: 120,
+          }
+        category:
+          description: Its MapKit point-of-interest category without the `MKPOICategory` prefix, such as `Restaurant` or `FitnessCenter`.
+          type: string
+          minLength: 1
+          maxLength: 64
+        street: { description: The street and number., type: string, minLength: 1, maxLength: 120 }
+        locality: { description: The town or city., type: string, minLength: 1, maxLength: 80 }
+        area: { description: "The region, such as Scotland.", type: string, minLength: 1, maxLength: 80 }
+        country: { type: string, minLength: 1, maxLength: 80 }
+        country_code: { description: ISO 3166-1 alpha-2., type: string, pattern: "^[A-Z]{2}$" }
+    LocationBatchResult:
+      type: object
+      required: [batch, repeated, samples, visits]
+      properties:
+        batch: { $ref: "#/components/schemas/LocationBatchId" }
+        repeated: { description: "This batch id was already taken; nothing changed.", type: boolean }
+        samples:
+          type: object
+          required: [taken, already]
+          properties:
+            taken: { description: New points kept., type: integer, minimum: 0 }
+            already: { description: Points the box already had., type: integer, minimum: 0 }
+        visits:
+          type: object
+          required: [taken, updated, already]
+          properties:
+            taken: { description: New visits kept., type: integer, minimum: 0 }
+            updated: { description: "Visits the box had, now with their departure.", type: integer, minimum: 0 }
+            already: { description: Visits the box already had as they are., type: integer, minimum: 0 }
+    PhotoSeeds:
+      description: Where and when photos were taken, from their metadata, under an id the app chose for the batch.
+      type: object
+      required: [batch, photos]
+      additionalProperties: false
+      properties:
+        batch: { $ref: "#/components/schemas/LocationBatchId" }
+        time_zone:
+          description: An IANA name for the photos' local days; without one, the time zone Kumo lives by.
+          type: string
+          minLength: 1
+          maxLength: 64
+        photos:
+          type: array
+          minItems: 1
+          maxItems: 5000
+          items: { $ref: "#/components/schemas/PhotoSeed" }
+    PhotoSeed:
+      type: object
+      required: [taken_at, latitude, longitude]
+      additionalProperties: false
+      properties:
+        taken_at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        placemark: { $ref: "#/components/schemas/Placemark" }
+    PhotoSeedsResult:
+      type: object
+      required: [batch, repeated, taken, already]
+      properties:
+        batch: { $ref: "#/components/schemas/LocationBatchId" }
+        repeated: { description: "This batch id was already taken; nothing changed.", type: boolean }
+        taken: { type: integer, minimum: 0 }
+        already: { type: integer, minimum: 0 }
+    LocationHeld:
+      description: What the box keeps of where you've been.
+      type: object
+      required: [samples, visits, photos, places]
+      properties:
+        samples: { description: Live points kept., type: integer, minimum: 0 }
+        visits: { type: integer, minimum: 0 }
+        photos: { description: Seeded photo locations kept., type: integer, minimum: 0 }
+        places: { type: integer, minimum: 0 }
+        first_day: { $ref: "#/components/schemas/Day" }
+        last_day: { $ref: "#/components/schemas/Day" }
+        uploaded_at: { $ref: "events.schema.json#/$defs/Timestamp", description: The last batch the box took. }
+        home: { $ref: "events.schema.json#/$defs/PlaceId", description: "Home, once the box has seen where you sleep." }
+    ForgetLocation:
+      description: A day, a range of days (both included), or everything.
+      oneOf:
+        - type: object
+          required: [day]
+          additionalProperties: false
+          properties:
+            day: { $ref: "#/components/schemas/Day" }
+        - type: object
+          required: [from, to]
+          additionalProperties: false
+          properties:
+            from: { $ref: "#/components/schemas/Day" }
+            to: { $ref: "#/components/schemas/Day" }
+        - type: object
+          required: [everything]
+          additionalProperties: false
+          properties:
+            everything: { const: true }
+    ForgetResult:
+      description: What was deleted.
+      type: object
+      required: [samples, visits, photos, places]
+      properties:
+        samples: { type: integer, minimum: 0 }
+        visits: { type: integer, minimum: 0 }
+        photos: { type: integer, minimum: 0 }
+        places: { description: Places that had no visits left., type: integer, minimum: 0 }
+    PlaceKind:
+      description: |
+        What sort of place it is: `unknown` until it's named. Treat a kind you don't recognise as
+        `other`.
+      enum:
+        [home, work, gym, friend, family, cafe, restaurant, bar, shop, school, health, outdoors, travel, other, unknown]
+    Place:
+      description: |
+        A spot your visits gathered at, within about 75 m. `name` is yours or Kumo's, once it has
+        one; `apple_name` is Apple's, as the phone gave it.
+      type: object
+      required: [id, kind, latitude, longitude, radius, hours, visits, first_visit, last_visit]
+      properties:
+        id: { $ref: "events.schema.json#/$defs/PlaceId" }
+        name: { type: string, minLength: 1, maxLength: 80 }
+        apple_name: { type: string, minLength: 1 }
+        kind: { $ref: "#/components/schemas/PlaceKind" }
+        latitude: { type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        radius: { description: "How far its visits spread, in metres.", type: integer, minimum: 0 }
+        hours:
+          { description: "True hours there, in the range asked or all time, to one decimal.", type: number, minimum: 0 }
+        visits: { description: "Visits there, in the range asked or all time.", type: integer, minimum: 0 }
+        first_visit: { $ref: "events.schema.json#/$defs/Timestamp", description: "When you first arrived, ever." }
+        last_visit: { $ref: "events.schema.json#/$defs/Timestamp", description: When you last arrived. }
+        here: { description: You're there now., const: true }
+        street: { type: string, minLength: 1 }
+        locality: { type: string, minLength: 1 }
+        country: { type: string, minLength: 1 }
+        country_code: { type: string, pattern: "^[A-Z]{2}$" }
+        from_photos: { description: Known only from where photos were taken., const: true }
+    PlaceVisit:
+      type: object
+      required: [minutes]
+      properties:
+        arrived_at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        departed_at: { $ref: "events.schema.json#/$defs/Timestamp", description: Absent while you're there. }
+        minutes: { type: integer, minimum: 0 }
+        from_photos: { description: "Seen in photos taken there, not a visit iOS recorded.", const: true }
+    Places:
+      type: object
+      required: [places]
+      properties:
+        places:
+          type: array
+          items: { $ref: "#/components/schemas/Place" }
+    PlacePage:
+      type: object
+      required: [place, visits]
+      properties:
+        place: { $ref: "#/components/schemas/Place" }
+        visits:
+          description: Every visit, newest first.
+          type: array
+          items: { $ref: "#/components/schemas/PlaceVisit" }
+    PlaceChange:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1, maxLength: 80 }
+        kind: { $ref: "#/components/schemas/PlaceKind", description: "Any kind but `unknown`." }
+        not_a_place: { const: true }
+    PlaceResult:
+      type: object
+      required: [place]
+      properties:
+        place: { $ref: "#/components/schemas/Place" }
+    Trip:
+      description: A stretch away from home, for the year's globe and its trip cards.
+      type: object
+      required: [id, from, to, days, countries, cities, latitude, longitude, kilometres]
+      properties:
+        id:
+          {
+            $ref: "#/components/schemas/Day",
+            description: "Its first day; a journal entry points at it as `trip:<id>`.",
+          }
+        from: { $ref: "#/components/schemas/Day" }
+        to: { $ref: "#/components/schemas/Day" }
+        days: { type: integer, minimum: 1 }
+        countries:
+          description: The countries you were in, most time first.
+          type: array
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string, minLength: 1 }
+              code: { type: string, pattern: "^[A-Z]{2}$" }
+        cities:
+          description: The towns and cities you were in, most time first.
+          type: array
+          items: { type: string, minLength: 1 }
+        latitude: { description: Where most of the time went., type: number, minimum: -90, maximum: 90 }
+        longitude: { type: number, minimum: -180, maximum: 180 }
+        kilometres: { description: How far that is from home., type: integer, minimum: 0 }
+        from_photos: { description: Known only from where photos were taken., const: true }
+    Trips:
+      type: object
+      required: [trips]
+      properties:
+        trips:
+          type: array
+          items: { $ref: "#/components/schemas/Trip" }
+    Heat:
+      type: object
+      required: [from, to, precision, full, cells]
+      properties:
+        from: { $ref: "#/components/schemas/Day" }
+        to: { $ref: "#/components/schemas/Day" }
+        precision: { type: integer, minimum: 2, maximum: 7 }
+        full: { description: The hours at which a cell is fully lit., type: number }
+        cells:
+          type: array
+          items: { $ref: "#/components/schemas/HeatCell" }
+    HeatCell:
+      type: object
+      required: [cell, latitude, longitude, south, west, north, east, hours, glow]
+      properties:
+        cell: { description: The geohash., type: string, minLength: 2, maxLength: 7 }
+        latitude: { description: Its centre., type: number }
+        longitude: { type: number }
+        south: { type: number }
+        west: { type: number }
+        north: { type: number }
+        east: { type: number }
+        hours: { description: "Hours there, to one decimal, with days away counted as 14 h.", type: number, minimum: 0 }
+        glow: { description: "How lit it is, from 0 to 1, to two decimals.", type: number, minimum: 0, maximum: 1 }
+    Trail:
+      type: object
+      required: [day, points]
+      properties:
+        day: { $ref: "#/components/schemas/Day" }
+        points:
+          type: array
+          items:
+            type: object
+            required: [at, latitude, longitude]
+            properties:
+              at: { $ref: "events.schema.json#/$defs/Timestamp" }
+              latitude: { type: number }
+              longitude: { type: number }
+    DayThread:
+      type: object
+      required: [day, items]
+      properties:
+        day: { $ref: "#/components/schemas/Day" }
+        items:
+          description: The stops and the moves between them, in order.
+          type: array
+          items:
+            oneOf:
+              - { $ref: "#/components/schemas/ThreadStop" }
+              - { $ref: "#/components/schemas/ThreadMove" }
+        from_photos: { description: The day is known only from where photos were taken., const: true }
+    ThreadStop:
+      description: A stay at a place. `arrived_at` may be the day before, and `departed_at` the day after.
+      type: object
+      required: [kind, place, place_kind, latitude, longitude, minutes]
+      properties:
+        kind: { const: stop }
+        place: { $ref: "events.schema.json#/$defs/PlaceId" }
+        name: { type: string, minLength: 1 }
+        apple_name: { type: string, minLength: 1 }
+        place_kind: { $ref: "#/components/schemas/PlaceKind" }
+        latitude: { type: number }
+        longitude: { type: number }
+        arrived_at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        departed_at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        minutes: { description: Minutes of it within the day., type: integer, minimum: 0 }
+        here: { description: You're still there., const: true }
+    ThreadMove:
+      description: |
+        The way from one stop to the next. `metres` follows the live points when there are any
+        (`traced`), or else is the straight line. `mode` is a guess from the speed.
+      type: object
+      required: [kind, started_at, ended_at, minutes, metres, traced, mode]
+      properties:
+        kind: { const: move }
+        started_at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        ended_at: { $ref: "events.schema.json#/$defs/Timestamp" }
+        minutes: { type: integer, minimum: 0 }
+        metres: { type: integer, minimum: 0 }
+        traced: { type: boolean }
+        mode: { enum: [walk, cycle, ride, flight] }
+    MemoryMap:
+      description: |
+        A map a page shows in its story, as a Markdown image whose source is `route:<day>` (that
+        day's trail and stops, from `getDayTrail` and `getDayThread`) or `trip:<id>` (a trip, from
+        `listTrips`). The image's words are its caption.
+      type: object
+      required: [source, kind, day]
+      properties:
+        source: { description: "The source as the Markdown has it, such as `route:2026-11-24`.", type: string }
+        kind: { enum: [route, trip] }
+        day: { $ref: "#/components/schemas/Day", description: "The route's day, or the trip's first day." }
     ErrorResult:
       type: object
       required: [error]

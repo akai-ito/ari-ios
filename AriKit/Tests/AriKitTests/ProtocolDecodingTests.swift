@@ -167,7 +167,41 @@ struct ProtocolDecodingTests {
                 case .answerQuestion(let question), .notNowQuestion(let question):
                     #expect(
                         try body.decode(QuestionResult.self).question.id == question, "\(place)")
-                case .speech, .callStream:
+                case .locationBatches, .locationPhotos:
+                    #expect(body["batch"]?.string != nil, "\(place)")
+                case .forgetLocation:
+                    #expect(body["samples"] != nil, "\(place)")
+                case .location:
+                    _ = try body.decode(LocationHeld.self)
+                case .places:
+                    _ = try body.decode(PlaceList.self)
+                case .place(let id):
+                    #expect(try body.decode(PlacePage.self).place.id == id, "\(place)")
+                case .changePlace(let id):
+                    #expect(try body.decode(PlaceResult.self).place.id == id, "\(place)")
+                case .heat:
+                    _ = try body.decode(Heat.self)
+                case .placeDay(let day):
+                    #expect(try body.decode(PlaceDay.self).day == day, "\(place)")
+                case .dayTrail(let day):
+                    #expect(try body.decode(DayTrail.self).day == day, "\(place)")
+                case .trips:
+                    _ = try body.decode(AwayTrips.self)
+                case .people:
+                    _ = try body.decode(People.self)
+                case .person(let id):
+                    #expect(try body.decode(PersonPage.self).person.id == id, "\(place)")
+                case .circles, .changeCircles:
+                    _ = try body.decode(CircleOrder.self)
+                case .lifeSearch:
+                    _ = try body.decode(SearchAnswer.self)
+                case .lifeDays:
+                    _ = try body.decode(LifeDays.self)
+                case .goingOn:
+                    _ = try body.decode(GoingOn.self)
+                case .aboutYou:
+                    _ = try body.decode(AboutYou.self)
+                case .speech, .callStream, .personPhoto:
                     continue
                 case .attachment, .events, .other:
                     Issue.record("\(place): an unexpected body")
@@ -274,6 +308,19 @@ struct ProtocolDecodingTests {
             case .answerQuestion:
                 #expect(
                     try JSONValue(encoding: body.decode(QuestionReply.self)) == body, "\(place)")
+            case .locationBatches:
+                #expect(try JSONValue(encoding: body.decode(TrailBatch.self)) == body, "\(place)")
+            case .locationPhotos:
+                #expect(try JSONValue(encoding: body.decode(PhotoSeeds.self)) == body, "\(place)")
+            case .forgetLocation:
+                #expect(
+                    try JSONValue(encoding: body.decode(ForgetLocation.self)) == body, "\(place)")
+            case .changePlace:
+                #expect(try JSONValue(encoding: body.decode(PlaceChange.self)) == body, "\(place)")
+            case .changeCircles:
+                #expect(
+                    try JSONValue(encoding: body.decode(CircleOrderChange.self)) == body, "\(place)"
+                )
             default:
                 Issue.record("\(place): an unexpected request body")
             }
@@ -294,7 +341,7 @@ struct ProtocolDecodingTests {
         for text in ["0.1.7", "1", "0.", ".1", "a.b", "0.-1", "\u{0660}.\u{0661}", ""] {
             #expect(ProtocolVersion(text) == nil, "\(text)")
         }
-        #expect(ProtocolVersion(major: 0, minor: 21) > .supported)
+        #expect(ProtocolVersion(major: 0, minor: 22) > .supported)
         // By number, not by text: 0.10 comes after 0.9.
         #expect(ProtocolVersion("0.10")! > ProtocolVersion("0.9")!)
     }

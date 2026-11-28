@@ -640,6 +640,203 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/v0/people": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your people, by circle
+     * @description Everyone with a People page, grouped by circle in your order (`PUT /v0/people/circles`),
+     *     every circle there even when it's empty, with Others last unless you moved it. Within a
+     *     circle, the person you saw most lately comes first. Each person has their Contacts photo
+     *     once their page is linked to a card, when you last saw them, and what's coming up, soonest
+     *     first. `count` is how many people there are, `linked` how many are linked to a card.
+     */
+    get: operations["listPeople"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/people/circles": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your circles, in your order
+     * @description The circles People groups by, in your order, with how many people are in each.
+     */
+    get: operations["getCircles"];
+    /**
+     * Reorder, add or rename circles
+     * @description Sends the whole list in the order you want. A new name adds a circle, which gathers everyone
+     *     whose page has that circle; `was` renames one, and every page in it follows; a circle you
+     *     leave out goes, and its people show under Others. Others stays in the list (anywhere) and
+     *     can't be renamed. Names match without case or a plural's s, so Friends gathers `friend` too.
+     */
+    put: operations["changeCircles"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/people/photos/{photo}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A Contacts photo
+     * @description The bytes of a photo on a card in your Contacts, as named in a person's `photo` or a contact
+     *     question's candidate. Its name is made from what's in it, so its bytes never change: keep it
+     *     once fetched, and a new photo on the card comes with a new name.
+     */
+    get: operations["getPersonPhoto"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/people/{person}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A person's page
+     * @description Someone's page: the person as the list shows them; their card's facts, for one-tap Call,
+     *     Message, FaceTime, Email and Directions, when the page is linked to a card; what Kumo knows,
+     *     from their People page; moments together, from journal days and day notes that mention them,
+     *     newest first; the places you share; and time together over the last 90 days.
+     */
+    get: operations["getPerson"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/life/search": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Search your life
+     * @description The search at the top of Life. Kumo answers first, in a line or two written on the quick
+     *     model over what was found, such as "Orrin's, last Friday, 19:40 to 22:10. You wrote that
+     *     the fig thing was the best you'd had all month." Then what was found, grouped, best first:
+     *     days (journal days and day notes), places, people, what's going on, pages Kumo made and chat
+     *     messages, each with enough to show its row and open it. `answer` is absent when nothing was
+     *     found, when what was found doesn't answer it, or when Kumo can't write one now; the groups
+     *     still come. The answer is kept, so asking again is quick.
+     */
+    get: operations["searchLife"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/life/days": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * The days of a week, month or year
+     * @description For the Week, Month and Year sheets: every day of the range up to today, newest first, with
+     *     its journal line and, for a range of up to 31 days, its thread of places; for a range of 8
+     *     to 62 days, its weeks (Monday to Sunday, cut to the range), newest first, each with Kumo's
+     *     line; the chapters it overlaps, as spans, earliest first; its trips; and Kumo's line for the
+     *     range, such as "Home and the office, mostly. The gym four times, Leo's on Thursday." Kumo's
+     *     lines are written on the quick model and kept until what they're written from changes; a
+     *     line absent is one Kumo hasn't written (yet), never one made up.
+     */
+    get: operations["getLifeDays"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/life/going-on": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What's going on
+     * @description Going on: things in motion, projects and goals as threads beside time, Matters, then
+     *     Projects, then Goals; within each, louder first, then the latest marked. A page on the
+     *     projects or goals shelf that names a thing in motion (`motion:<id>`), or has its title, is
+     *     one thread with it. Each has its marks (the changes of the last 120 days), its steps, the
+     *     next thing, and whether Kumo is working on it right now: a turn or background work running
+     *     that has touched it.
+     */
+    get: operations["getGoingOn"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/life/about-you": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What Kumo knows about you
+     * @description Behind Kumo on the Desk: your Portrait and How to help you, short; your tastes, from the topic
+     *     pages; what Kumo learnt lately; and Getting to know you, with how many questions wait. The
+     *     short versions are written on the quick model and kept until the pages change; each names the
+     *     page it comes from, so a tap can ask Kumo to put it right. One that's absent is one Kumo
+     *     hasn't written (yet). The whole pages are in `GET /v0/memory/in-mind`.
+     */
+    get: operations["getAboutYou"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/v0/calendar/events": {
     parameters: {
       query?: never;
@@ -1234,7 +1431,8 @@ export interface paths {
      * @description Send it when the app opens and whenever the time zone or the place changes, such as on a
      *     trip: its time zone, and when you allow it, roughly where it is. The box keeps only the
      *     latest one from any device, with the place rounded to about 10 km, and never anything more
-     *     precise.
+     *     precise. Where you've been, precisely, comes only from places, when you turn them on
+     *     (`uploadLocation`).
      *
      *     The time zone is the one Kumo lives by: a repeating wake-up comes back at its time there,
      *     and moving to another zone wakes Kumo to move what should follow you. The place gives the
@@ -1246,6 +1444,250 @@ export interface paths {
     options?: never;
     head?: never;
     patch?: never;
+    trace?: never;
+  };
+  "/v0/location/batches": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Upload where the phone has been
+     * @description A batch of what the phone collected while places are on: live points (GPS while you're
+     *     moving, and the significant-change pings iOS sends) and visits (iOS's "arrived here at
+     *     08:58" and later "left at 18:12"). Send them as they queue, oldest first, whenever the box
+     *     is reachable; offline days upload later and nothing is lost.
+     *
+     *     Retrying is always safe. A batch id already taken answers as it did the first time, with
+     *     `repeated`. Within any batch, a point the box already has (the same `at` and `source`)
+     *     is skipped, and a visit is the same visit when it has the same `arrived_at`: sending it
+     *     again with its `departed_at` closes it. A visit iOS gives without an arrival closes the
+     *     open visit it belongs to.
+     *
+     *     Everything is kept on the box, forever, until you forget it (`forgetLocation`). Arriving
+     *     and leaving are events Kumo looks at, as with mail, when they're fresh; data that only
+     *     arrives hours later never wakes Kumo.
+     */
+    post: operations["uploadLocation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/location/photos": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Seed the past from photo locations
+     * @description Where and when your photos were taken, read from their metadata on the phone (never the
+     *     images), to seed past places, the heat and trips from before places were on. Each is kept
+     *     as seeded, never as a live point: seeded days count in the heat only where the box has no
+     *     live data for that day, and seeded data never wakes Kumo or makes a place question. Retrying
+     *     is safe: a batch id already taken answers as it did, and a photo the box already has (the
+     *     same `taken_at`) is skipped. Geocode a few per day on the phone where you can, so trips
+     *     know their countries and cities.
+     */
+    post: operations["seedLocationFromPhotos"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/location": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * What the box keeps of where you've been
+     * @description How much the box holds, from when to when, and which place is home, for Settings.
+     */
+    get: operations["getLocation"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/location/forget": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Forget where you've been
+     * @description Deletes a day, a range of days (both ends included) or everything: the live points,
+     *     visits and seeded photo locations from those days, and with them what came from them.
+     *     Places with no visits left go, along with their questions; the rest, the heat, trips and
+     *     home are worked out again from what's left. Days are your local days, as each point's own
+     *     time zone had them. Forgetting what's already gone changes nothing.
+     */
+    post: operations["forgetLocation"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/location/heat": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Where your time went, as heat
+     * @description Your hours over a range of days, summed into map cells, for the lit map. Cells are
+     *     geohashes: `precision` picks their size, about 150 m at 7, 1 km at 6, 5 km at 5, 40 km at
+     *     4, 150 km at 3 and 1,250 km at 2. Pick the one that fits the map's span: a week of a city
+     *     at 6 or 7, a year of the world at 3.
+     *
+     *     Home is included. A day away from home counts as 14 hours, shared among that day's cells,
+     *     so a trip glows by its length. Each cell's `glow` is `(1 − e^(−3h/full)) / (1 − e^(−3))`,
+     *     capped at 1, where `full` is 10 h for a week, 40 h for a month and 500 h for a year;
+     *     another range scales between those by its length unless you give `full`. Cells come
+     *     brightest first.
+     */
+    get: operations["getHeat"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/location/days/{day}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A day's thread of places
+     * @description The day as a thread: each place you stopped at, with when you arrived and left, and the
+     *     moves between them, with how far and how long. A stay that began the day before, such as a
+     *     night at home, starts the day; one still going ends it, marked `here`. A day known only
+     *     from photos is marked `from_photos`.
+     */
+    get: operations["getDayThread"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/location/days/{day}/trail": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * A day's trail
+     * @description The day's route as a simplified line for the map: the stops' centres and the live points
+     *     between them, with points closer than about 15 m to the line dropped. Empty for a day the
+     *     box has nothing for.
+     */
+    get: operations["getDayTrail"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/location/trips": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your trips
+     * @description The stretches you spent away from home, at least 50 km from it and for at least a night,
+     *     with the countries and cities you were in, newest first. A trip's id is its first day, so a
+     *     journal entry can point at it. Give a range for the trips that touch it.
+     */
+    get: operations["listTrips"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/places": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Your places
+     * @description The places your visits gathered into, ranked by true hours, most first. Give a range for
+     *     the hours and visits within it, leaving out places you weren't at; without one, all time.
+     *     Places you said aren't places are left out.
+     */
+    get: operations["listPlaces"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/v0/places/{place}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A place, with every visit */
+    get: operations["getPlace"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /**
+     * Rename a place, or say it isn't one
+     * @description Names a place in your words, sets its kind, or says it isn't a place (a station you change
+     *     at, a traffic jam): it leaves your places and the questions, and later visits there stay
+     *     unnamed and unasked. Its open question, if any, is settled with what you said.
+     */
+    patch: operations["changePlace"];
     trace?: never;
   };
   "/v0/capabilities": {
@@ -2275,6 +2717,11 @@ export interface components {
        *     show its words instead.
        */
       photos?: components["schemas"]["MemoryPhoto"][];
+      /**
+       * @description The maps the page shows, such as a journal day's route or a trip, in the order the
+       *     Markdown first shows them. Absent when it shows none.
+       */
+      maps?: components["schemas"]["MemoryMap"][];
       chapter?: components["schemas"]["ChapterFacts"];
     };
     /** @description A photo a page keeps with its story. */
@@ -3240,9 +3687,320 @@ export interface components {
       none_fit?: boolean;
       /** @description You're not sure. */
       not_sure?: boolean;
+      /**
+       * @description `contact` questions only: the person isn't in your Contacts at all, so Kumo stops looking
+       *     for their card. It doesn't go with `picked` or `none_fit`.
+       */
+      not_in_contacts?: boolean;
     };
     QuestionResult: {
       question: components["schemas"]["Question"];
+    };
+    People: {
+      circles: components["schemas"]["PeopleCircle"][];
+      /** @description How many people have a People page. */
+      count: number;
+      /** @description How many of them are linked to a card in your Contacts. */
+      linked: number;
+    };
+    PeopleCircle: {
+      /** @description The circle, as you named it, such as "Friends". */
+      name: string;
+      /**
+       * @description The catch-all, for anyone whose circle isn't in your list.
+       * @constant
+       */
+      others?: true;
+      people: components["schemas"]["PersonSummary"][];
+    };
+    /** @description Someone as the People list shows them. */
+    PersonSummary: {
+      id: components["schemas"]["PersonId"];
+      /** @description What Kumo calls them, from their People page. */
+      name: string;
+      gist?: components["schemas"]["Gist"];
+      /** @description The circle they're listed under, by its name in your order. */
+      circle: string;
+      /** @description The card their page is linked to, once it is. */
+      contact?: components["schemas"]["ContactUid"];
+      /** @description Their card's photo, from `GET /v0/people/photos/{photo}`. */
+      photo?: components["schemas"]["PhotoName"];
+      last_seen?: components["schemas"]["LastSeen"];
+      /** @description What's coming up with them, soonest first, at most five. */
+      coming_up: components["schemas"]["PersonComingUp"][];
+    };
+    /**
+     * @description The latest evidence of time with them: a `calendar` event with them, a visit to a `place`
+     *     named after them, a `journal` day or a `day_note` that mentions them, or a `chat` where you
+     *     named them. On one day, an event says most and a chat least.
+     */
+    LastSeen: {
+      day: components["schemas"]["Day"];
+      /** @enum {unknown} */
+      kind: "calendar" | "place" | "journal" | "day_note" | "chat";
+      /** @description When it began, when that's known, such as an event's start. */
+      at?: components["schemas"]["Timestamp"];
+      /** @description What it was, in a few words, such as an event's title or a place's name. */
+      what?: string;
+    };
+    /**
+     * @description Something coming up with them: their `birthday`, from their card; an `event` on your
+     *     calendar with them; or a `wake_up` of Kumo's that names them.
+     */
+    PersonComingUp: {
+      /** @enum {unknown} */
+      kind: "birthday" | "event" | "wake_up";
+      day: components["schemas"]["Day"];
+      /** @description When it starts, for an event at a time or a wake-up. */
+      at?: components["schemas"]["Timestamp"];
+      title: string;
+      /** @description An event's iCalendar UID, which finds it on the phone. */
+      event?: string;
+      wake_up?: components["schemas"]["WakeUpId"];
+    };
+    /** @description Someone's page. */
+    PersonPage: {
+      person: components["schemas"]["PersonSummary"];
+      page: components["schemas"]["MemoryAddress"];
+      card?: components["schemas"]["ContactCard"];
+      /** @description What Kumo knows about them, from their People page, as Markdown. */
+      markdown: string;
+      /** @description Lines from journal days and day notes that mention them, newest first, at most ten. */
+      moments: components["schemas"]["PersonMoment"][];
+      places: components["schemas"]["SharedPlace"][];
+      together: components["schemas"]["TimeTogether"];
+    };
+    /**
+     * @description The facts on their card in your iCloud Contacts, for the one-tap actions. "Contact card"
+     *     opens Apple's own card on the phone: match it there once by name, phone and email, since the
+     *     phone's contact ids differ from these.
+     */
+    ContactCard: {
+      uid: components["schemas"]["ContactUid"];
+      name: string;
+      nickname?: string;
+      organisation?: string;
+      job_title?: string;
+      phones: components["schemas"]["ContactValue"][];
+      emails: components["schemas"]["ContactValue"][];
+      addresses: components["schemas"]["ContactAddress"][];
+      /** @description Their birthday; `year` only when it's known. */
+      birthday?: {
+        month: number;
+        day: number;
+        year?: number;
+      };
+      photo?: components["schemas"]["PhotoName"];
+    };
+    ContactValue: {
+      value: string;
+      /** @description As Contacts labels it, such as `mobile`, `work` or their own words. */
+      label?: string;
+      /** @constant */
+      preferred?: true;
+    };
+    ContactAddress: {
+      label?: string;
+      street: string;
+      city: string;
+      region: string;
+      postcode: string;
+      country: string;
+    };
+    PersonMoment: {
+      day: components["schemas"]["Day"];
+      /** @description The line that mentions them. */
+      text: string;
+      /** @enum {unknown} */
+      from: "journal" | "day_note";
+      /** @description The journal day it's from. */
+      page?: components["schemas"]["MemoryAddress"];
+    };
+    /**
+     * @description A place you share with them. `place` is a reference to pass through: for now a place's page
+     *     in memory; once places have their own ids, a place's id, which the places API resolves.
+     */
+    SharedPlace: {
+      place: string;
+      title: string;
+    };
+    /** @description Time together since `since` (the last 90 days), from evidence, a chat about them aside. */
+    TimeTogether: {
+      since: components["schemas"]["Day"];
+      /** @description The days with something together on them. */
+      days: number;
+      /** @description The hours known, from events with them and visits, to the half hour. */
+      hours: number;
+    };
+    CircleOrder: {
+      circles: {
+        name: string;
+        /** @description How many people are in it. */
+        count: number;
+        /**
+         * @description The catch-all, for anyone whose circle isn't in your list.
+         * @constant
+         */
+        others?: true;
+      }[];
+    };
+    CircleOrderChange: {
+      /** @description Every circle, in the order you want, Others among them. */
+      circles: {
+        name: string;
+        /** @description Its name before, when you renamed it. */
+        was?: string;
+      }[];
+    };
+    LifeSearch: {
+      /** @description What was searched, as the server read it. */
+      query: string;
+      /** @description Kumo's answer, in a line or two. Absent when there's none. */
+      answer?: string;
+      /** @description Journal days and days whose notes say it, best first, at most five. */
+      days: components["schemas"]["SearchDay"][];
+      /** @description Places whose names say it, most hours first, then where the days it found happened, at most three. */
+      places: components["schemas"]["Place"][];
+      /** @description People it names, or whose pages say it, at most five. */
+      people: components["schemas"]["PersonSummary"][];
+      /** @description What's going on that it names, at most five. */
+      going_on: components["schemas"]["GoingOnThread"][];
+      /** @description Pages Kumo made that it names, at most five. */
+      made: components["schemas"]["Made"][];
+      /** @description Messages in the chat or a side thread that say it, best first, at most five. */
+      messages: components["schemas"]["SearchMessage"][];
+    };
+    /** @description A day the search found, to open in Days. */
+    SearchDay: {
+      day: components["schemas"]["Day"];
+      /** @description The day's journal line, once the dream has written the day. */
+      gist?: string;
+      /** @description The day's journal page, once it has one. */
+      journal?: components["schemas"]["MemoryAddress"];
+      /** @description What it says that matched: from the journal or a day note. */
+      excerpt: string;
+      /** @description The day's thread of places, when it has stops. */
+      thread?: components["schemas"]["DayThread"];
+    };
+    /** @description A message the search found; open it at its position, in its side thread if it has one. */
+    SearchMessage: {
+      message: components["schemas"]["MessageId"];
+      /** @description Absent in the main chat. */
+      thread?: components["schemas"]["ThreadId"];
+      position: components["schemas"]["Position"];
+      at: components["schemas"]["Timestamp"];
+      /** @description You sent it; otherwise it's Kumo's. */
+      yours: boolean;
+      /** @description Its words, up to 240 characters, without blocks. */
+      excerpt: string;
+    };
+    LifeDays: {
+      from: components["schemas"]["Day"];
+      to: components["schemas"]["Day"];
+      /** @description Kumo's line for the range. Absent until Kumo has written one. */
+      line?: string;
+      /** @description Every day of the range up to today, newest first. */
+      days: components["schemas"]["LifeDay"][];
+      /** @description For a range of 8 to 62 days, its weeks, newest first. */
+      weeks?: components["schemas"]["LifeWeek"][];
+      /** @description The chapters it overlaps, earliest first, to draw as spans. */
+      chapters: components["schemas"]["Chapter"][];
+      /** @description The trips in it, from places. */
+      trips: components["schemas"]["Trip"][];
+    };
+    LifeDay: {
+      day: components["schemas"]["Day"];
+      /** @description The day's journal line, once the dream has written the day. */
+      gist?: string;
+      /** @description The day's journal page, once it has one. */
+      journal?: components["schemas"]["MemoryAddress"];
+      /** @description How many notes Kumo keeps about the day, while it keeps them (30 days). */
+      notes?: number;
+      /** @description For a range of up to 31 days, the day's thread of places, when it has stops. */
+      thread?: components["schemas"]["DayThread"];
+    };
+    LifeWeek: {
+      from: components["schemas"]["Day"];
+      to: components["schemas"]["Day"];
+      /** @description Kumo's line for the week, such as "The final, and a lot of the office." */
+      line?: string;
+    };
+    GoingOn: {
+      threads: components["schemas"]["GoingOnThread"][];
+    };
+    /**
+     * @description `matters`: a thing in motion with no shape of a project or a goal, such as a role or an
+     *     occasion. `projects`: a project or a trip, or a page on the projects shelf. `goals`: training
+     *     or learning, or a page on the goals shelf. Show a group you don't recognise under Matters.
+     * @enum {unknown}
+     */
+    GoingOnGroup: "matters" | "projects" | "goals";
+    /** @description Something going on, as a thread beside time. */
+    GoingOnThread: {
+      /** @description The thing in motion's `motion:<id>`, or else the page's address. */
+      id: components["schemas"]["MemoryAddress"];
+      group: components["schemas"]["GoingOnGroup"];
+      title: string;
+      /** @description Where it stands, short, for the right of its row, such as "Final today" or "2 of 5 done". */
+      status?: string;
+      /** @description Kumo's line on it, from its page, such as "Shelves up. The desk comes on Thursday." */
+      line?: string;
+      /** @description Where its thread starts. */
+      began: components["schemas"]["Day"];
+      /** @description Its end, for a goal's ringed end or a trip's last day. Absent when it has none. */
+      ends?: components["schemas"]["Day"];
+      /** @description Its moments, the changes of the last 120 days, oldest first, at most 12. */
+      marks: {
+        at: components["schemas"]["Timestamp"];
+        /** @description What changed, such as "Booked the flights". */
+        note?: string;
+      }[];
+      /** @description A project's parts or a learning's steps, in order, filled when done. */
+      steps?: {
+        title: string;
+        /** @enum {unknown} */
+        status: "done" | "doing" | "planned";
+      }[];
+      /** @description The next thing, and when, if it has a time. */
+      next?: {
+        text: string;
+        /** @description Local time where it happens, such as 2026-12-04T19:30, or a day. */
+        at?: string;
+      };
+      /** @description Kumo is working on it right now. */
+      working: boolean;
+      /** @description The thing in motion, to open. */
+      motion?: components["schemas"]["MotionId"];
+      /** @description The thing in motion's kind, for its glyph. */
+      kind?: string;
+      /** @enum {unknown} */
+      salience?: "loud" | "normal" | "quiet";
+      /** @description The page on the projects or goals shelf, to open. */
+      page?: components["schemas"]["MemoryAddress"];
+    };
+    AboutYou: {
+      /** @description Your Portrait, in two or three sentences. Absent until Kumo has written it. */
+      portrait?: {
+        text: string;
+        address: components["schemas"]["MemoryAddress"];
+      };
+      /** @description How to help you, in a few short lines. Absent until Kumo has written them. */
+      helping?: {
+        lines: string[];
+        address: components["schemas"]["MemoryAddress"];
+      };
+      /** @description Your tastes, from the topic pages, at most eight, each with its page. */
+      tastes: {
+        /** @description Such as "Window seats" or "No musicals". */
+        text: string;
+        address: components["schemas"]["MemoryAddress"];
+      }[];
+      /** @description What Kumo learnt lately, newest first, as in `GET /v0/memory/learnt`. */
+      learnt: components["schemas"]["LearntLine"][];
+      /** @description Getting to know you, as in `GET /v0/understanding`. */
+      tracks: components["schemas"]["Track"][];
+      /** @description How many questions wait in Understanding you. */
+      to_ask: number;
     };
     /** @description What was wrong, in your words; `{}` just says it was wrong. */
     CorrectDone: {
@@ -3728,6 +4486,350 @@ export interface components {
       longitude: number;
       /** @description The town or city, such as `Rome`, as the phone names it. */
       name?: string;
+    };
+    /**
+     * @description What the phone collected, under an id it chose for the batch. `time_zone` is where the
+     *     phone was when it collected them, which gives each point and visit its local day.
+     */
+    LocationBatch: {
+      batch: components["schemas"]["LocationBatchId"];
+      /** @description An IANA name such as `Europe/London`; without one, the time zone Kumo lives by. */
+      time_zone?: string;
+      samples?: components["schemas"]["LocationSample"][];
+      visits?: components["schemas"]["LocationVisit"][];
+    };
+    /** @description The app's id for a batch, such as a UUID; a retry sends the same one. */
+    LocationBatchId: string;
+    /**
+     * @description One point, as Core Location gave it. Leave out `speed`, `course` and `altitude` when iOS
+     *     says it doesn't know (a negative value).
+     */
+    LocationSample: {
+      at: components["schemas"]["Timestamp"];
+      latitude: number;
+      longitude: number;
+      /** @description Horizontal accuracy in metres. */
+      accuracy: number;
+      /** @description Metres per second. */
+      speed?: number;
+      /** @description Degrees from true north. */
+      course?: number;
+      /** @description Metres above sea level. */
+      altitude?: number;
+      /**
+       * @description `live`, a live update while moving (the default); `change`, a significant-change ping,
+       *     hundreds of metres coarse.
+       * @enum {unknown}
+       */
+      source?: "live" | "change";
+    };
+    /**
+     * @description A visit as iOS gave it: an arrival with no departure while you're there, then the same
+     *     visit again with its departure. iOS sometimes gives one with no arrival, when the app
+     *     started mid-visit; send it with `departed_at` alone. A visit needs one or the other.
+     */
+    LocationVisit: {
+      arrived_at?: components["schemas"]["Timestamp"];
+      departed_at?: components["schemas"]["Timestamp"];
+      latitude: number;
+      longitude: number;
+      /** @description Horizontal accuracy in metres. */
+      accuracy: number;
+      placemark?: components["schemas"]["Placemark"];
+    };
+    /** @description What Apple's map data on the phone says is at a spot (MapKit or the geocoder). */
+    Placemark: {
+      /** @description Apple's name for it: a point of interest, such as a café, or an address. */
+      name?: string;
+      /** @description Its MapKit point-of-interest category without the `MKPOICategory` prefix, such as `Restaurant` or `FitnessCenter`. */
+      category?: string;
+      /** @description The street and number. */
+      street?: string;
+      /** @description The town or city. */
+      locality?: string;
+      /** @description The region, such as Scotland. */
+      area?: string;
+      country?: string;
+      /** @description ISO 3166-1 alpha-2. */
+      country_code?: string;
+    };
+    LocationBatchResult: {
+      batch: components["schemas"]["LocationBatchId"];
+      /** @description This batch id was already taken; nothing changed. */
+      repeated: boolean;
+      samples: {
+        /** @description New points kept. */
+        taken: number;
+        /** @description Points the box already had. */
+        already: number;
+      };
+      visits: {
+        /** @description New visits kept. */
+        taken: number;
+        /** @description Visits the box had, now with their departure. */
+        updated: number;
+        /** @description Visits the box already had as they are. */
+        already: number;
+      };
+    };
+    /** @description Where and when photos were taken, from their metadata, under an id the app chose for the batch. */
+    PhotoSeeds: {
+      batch: components["schemas"]["LocationBatchId"];
+      /** @description An IANA name for the photos' local days; without one, the time zone Kumo lives by. */
+      time_zone?: string;
+      photos: components["schemas"]["PhotoSeed"][];
+    };
+    PhotoSeed: {
+      taken_at: components["schemas"]["Timestamp"];
+      latitude: number;
+      longitude: number;
+      placemark?: components["schemas"]["Placemark"];
+    };
+    PhotoSeedsResult: {
+      batch: components["schemas"]["LocationBatchId"];
+      /** @description This batch id was already taken; nothing changed. */
+      repeated: boolean;
+      taken: number;
+      already: number;
+    };
+    /** @description What the box keeps of where you've been. */
+    LocationHeld: {
+      /** @description Live points kept. */
+      samples: number;
+      visits: number;
+      /** @description Seeded photo locations kept. */
+      photos: number;
+      places: number;
+      first_day?: components["schemas"]["Day"];
+      last_day?: components["schemas"]["Day"];
+      /** @description The last batch the box took. */
+      uploaded_at?: components["schemas"]["Timestamp"];
+      /** @description Home, once the box has seen where you sleep. */
+      home?: components["schemas"]["PlaceId"];
+    };
+    /** @description A day, a range of days (both included), or everything. */
+    ForgetLocation:
+      | {
+          day: components["schemas"]["Day"];
+        }
+      | {
+          from: components["schemas"]["Day"];
+          to: components["schemas"]["Day"];
+        }
+      | {
+          /** @constant */
+          everything: true;
+        };
+    /** @description What was deleted. */
+    ForgetResult: {
+      samples: number;
+      visits: number;
+      photos: number;
+      /** @description Places that had no visits left. */
+      places: number;
+    };
+    /**
+     * @description What sort of place it is: `unknown` until it's named. Treat a kind you don't recognise as
+     *     `other`.
+     * @enum {unknown}
+     */
+    PlaceKind:
+      | "home"
+      | "work"
+      | "gym"
+      | "friend"
+      | "family"
+      | "cafe"
+      | "restaurant"
+      | "bar"
+      | "shop"
+      | "school"
+      | "health"
+      | "outdoors"
+      | "travel"
+      | "other"
+      | "unknown";
+    /**
+     * @description A spot your visits gathered at, within about 75 m. `name` is yours or Kumo's, once it has
+     *     one; `apple_name` is Apple's, as the phone gave it.
+     */
+    Place: {
+      id: components["schemas"]["PlaceId"];
+      name?: string;
+      apple_name?: string;
+      kind: components["schemas"]["PlaceKind"];
+      latitude: number;
+      longitude: number;
+      /** @description How far its visits spread, in metres. */
+      radius: number;
+      /** @description True hours there, in the range asked or all time, to one decimal. */
+      hours: number;
+      /** @description Visits there, in the range asked or all time. */
+      visits: number;
+      /** @description When you first arrived, ever. */
+      first_visit: components["schemas"]["Timestamp"];
+      /** @description When you last arrived. */
+      last_visit: components["schemas"]["Timestamp"];
+      /**
+       * @description You're there now.
+       * @constant
+       */
+      here?: true;
+      street?: string;
+      locality?: string;
+      country?: string;
+      country_code?: string;
+      /**
+       * @description Known only from where photos were taken.
+       * @constant
+       */
+      from_photos?: true;
+    };
+    PlaceVisit: {
+      arrived_at?: components["schemas"]["Timestamp"];
+      /** @description Absent while you're there. */
+      departed_at?: components["schemas"]["Timestamp"];
+      minutes: number;
+      /**
+       * @description Seen in photos taken there, not a visit iOS recorded.
+       * @constant
+       */
+      from_photos?: true;
+    };
+    Places: {
+      places: components["schemas"]["Place"][];
+    };
+    PlacePage: {
+      place: components["schemas"]["Place"];
+      /** @description Every visit, newest first. */
+      visits: components["schemas"]["PlaceVisit"][];
+    };
+    PlaceChange: {
+      name?: string;
+      /** @description Any kind but `unknown`. */
+      kind?: components["schemas"]["PlaceKind"];
+      /** @constant */
+      not_a_place?: true;
+    };
+    PlaceResult: {
+      place: components["schemas"]["Place"];
+    };
+    /** @description A stretch away from home, for the year's globe and its trip cards. */
+    Trip: {
+      /** @description Its first day; a journal entry points at it as `trip:<id>`. */
+      id: components["schemas"]["Day"];
+      from: components["schemas"]["Day"];
+      to: components["schemas"]["Day"];
+      days: number;
+      /** @description The countries you were in, most time first. */
+      countries: {
+        name: string;
+        code?: string;
+      }[];
+      /** @description The towns and cities you were in, most time first. */
+      cities: string[];
+      /** @description Where most of the time went. */
+      latitude: number;
+      longitude: number;
+      /** @description How far that is from home. */
+      kilometres: number;
+      /**
+       * @description Known only from where photos were taken.
+       * @constant
+       */
+      from_photos?: true;
+    };
+    Trips: {
+      trips: components["schemas"]["Trip"][];
+    };
+    Heat: {
+      from: components["schemas"]["Day"];
+      to: components["schemas"]["Day"];
+      precision: number;
+      /** @description The hours at which a cell is fully lit. */
+      full: number;
+      cells: components["schemas"]["HeatCell"][];
+    };
+    HeatCell: {
+      /** @description The geohash. */
+      cell: string;
+      /** @description Its centre. */
+      latitude: number;
+      longitude: number;
+      south: number;
+      west: number;
+      north: number;
+      east: number;
+      /** @description Hours there, to one decimal, with days away counted as 14 h. */
+      hours: number;
+      /** @description How lit it is, from 0 to 1, to two decimals. */
+      glow: number;
+    };
+    Trail: {
+      day: components["schemas"]["Day"];
+      points: {
+        at: components["schemas"]["Timestamp"];
+        latitude: number;
+        longitude: number;
+      }[];
+    };
+    DayThread: {
+      day: components["schemas"]["Day"];
+      /** @description The stops and the moves between them, in order. */
+      items: (components["schemas"]["ThreadStop"] | components["schemas"]["ThreadMove"])[];
+      /**
+       * @description The day is known only from where photos were taken.
+       * @constant
+       */
+      from_photos?: true;
+    };
+    /** @description A stay at a place. `arrived_at` may be the day before, and `departed_at` the day after. */
+    ThreadStop: {
+      /** @constant */
+      kind: "stop";
+      place: components["schemas"]["PlaceId"];
+      name?: string;
+      apple_name?: string;
+      place_kind: components["schemas"]["PlaceKind"];
+      latitude: number;
+      longitude: number;
+      arrived_at?: components["schemas"]["Timestamp"];
+      departed_at?: components["schemas"]["Timestamp"];
+      /** @description Minutes of it within the day. */
+      minutes: number;
+      /**
+       * @description You're still there.
+       * @constant
+       */
+      here?: true;
+    };
+    /**
+     * @description The way from one stop to the next. `metres` follows the live points when there are any
+     *     (`traced`), or else is the straight line. `mode` is a guess from the speed.
+     */
+    ThreadMove: {
+      /** @constant */
+      kind: "move";
+      started_at: components["schemas"]["Timestamp"];
+      ended_at: components["schemas"]["Timestamp"];
+      minutes: number;
+      metres: number;
+      traced: boolean;
+      /** @enum {unknown} */
+      mode: "walk" | "cycle" | "ride" | "flight";
+    };
+    /**
+     * @description A map a page shows in its story, as a Markdown image whose source is `route:<day>` (that
+     *     day's trail and stops, from `getDayTrail` and `getDayThread`) or `trip:<id>` (a trip, from
+     *     `listTrips`). The image's words are its caption.
+     */
+    MemoryMap: {
+      /** @description The source as the Markdown has it, such as `route:2026-11-24`. */
+      source: string;
+      /** @enum {unknown} */
+      kind: "route" | "trip";
+      /** @description The route's day, or the trip's first day. */
+      day: components["schemas"]["Day"];
     };
     ErrorResult: {
       error: components["schemas"]["Error"];
@@ -4396,6 +5498,58 @@ export interface components {
        * @constant
        */
       not_sure?: true;
+      /**
+       * @description `contact` questions only: the person isn't in your Contacts at all.
+       * @constant
+       */
+      not_in_contacts?: true;
+    };
+    /** @description A person, by their People page's name in memory, such as `omar` for memory:people/omar. */
+    PersonId: string;
+    /** @description A card's uid in your iCloud Contacts, as the server reads them over CardDAV. The phone's own contact ids differ, so match a card on the phone once by name, phone and email. */
+    ContactUid: string;
+    /** @description A Contacts photo, named by what's in it: a name always means the same bytes, so keep it once fetched. */
+    PhotoName: string;
+    /** @description A card in your Contacts that could be the person, with only what Contacts knows about it: never anything from your mail. */
+    ContactCandidate: {
+      uid: components["schemas"]["ContactUid"];
+      name: string;
+      /** @description What tells it apart, in a few words from the card, such as "mobile · Edinburgh · in Five-a-side" or "work · Halcyon". */
+      hint: string;
+      /** @description The card's photo, from `GET /v0/people/photos/{photo}`. */
+      photo?: components["schemas"]["PhotoName"];
+    };
+    /** @description "Is this Omar from your contacts?": a People page Kumo couldn't link to a card on its own, because two could fit or it has only a first name to go on, with up to three candidate cards. Tap a card to answer with its uid in `picked` (the question's `options` are the candidates' uids, in the same order), say `none_fit` for Neither, `not_in_contacts` when they aren't in your Contacts at all, or "Not now" to skip. Answering only links the page: nothing in Contacts changes. */
+    ContactQuestion: {
+      /** @description The person, as `GET /v0/people/{person}` finds them. */
+      person: components["schemas"]["PersonId"];
+      /** @description What Kumo calls them, from their People page, such as "Omar". */
+      name: string;
+      candidates: components["schemas"]["ContactCandidate"][];
+    };
+    /** @description Opaque. The server makes it when visits first gather at a spot. */
+    PlaceId: string;
+    /** @description The spot a place question asks about, for Kumo on the map: where it is, the stay that made Kumo ask, and how much time you've spent there in all. */
+    PlaceAsk: {
+      place: components["schemas"]["PlaceId"];
+      latitude: number;
+      longitude: number;
+      /** @description When the stay Kumo asks about began. */
+      arrived_at: components["schemas"]["Timestamp"];
+      /** @description When it ended; absent while you're still there. */
+      departed_at?: components["schemas"]["Timestamp"];
+      /** @description How long that stay lasted, or has lasted so far. */
+      minutes: number;
+      /** @description How many times you've been there. */
+      visits: number;
+      /** @description Your time there in all, in hours, to one decimal. */
+      hours: number;
+      /** @description Apple's name for the spot, as the phone gave it, such as a café's name or a street address. */
+      apple_name?: string;
+      /** @description The street, as the phone gave it, such as "12 Dalry Road". */
+      street?: string;
+      /** @description The town or city, such as "Edinburgh". */
+      locality?: string;
     };
     /** @description Something Kumo would like you to explain, in Understanding you, on one of its learning tracks: what it already understands, the missing piece and why it would help. It's optional and quiet: it has no due date, is never overdue, never waits on the Desk and never notifies you. Answer it with a tap on one or more of its `options`, in your own words, written or spoken, or say none fit or you're not sure; "Not now" leaves it open. An answer is enough: Kumo files what it learned in the background and asks nothing more about it. */
     Question: {
@@ -4423,6 +5577,54 @@ export interface components {
       filed?: string;
       /** @description `settled`: where Kumo learned the answer, such as "You said in the chat that sleep comes first." `dropped`: why Kumo let it go. */
       note?: string;
+      /**
+       * @description What sort of question it is, when it isn't a plain one: `contact` asks which card in your Contacts a person is, and carries `contact`; `place` is a spot Kumo can't name yet, with `place` saying where and when, drawn as Kumo on the map. Show a kind you don't recognise as a plain question.
+       * @enum {unknown}
+       */
+      kind?: "contact" | "place";
+      /** @description `contact` questions only: who it's about and the cards that could be them. */
+      contact?: components["schemas"]["ContactQuestion"];
+      /** @description `place` questions only: the spot, when you were there and for how long. Answering names the place; its options are Kumo's guesses at the name. */
+      place?: components["schemas"]["PlaceAsk"];
+    };
+    /** @description A made page's id: readable, chosen by Ari, unique on the server, such as `va-guide`. */
+    MadeId: string;
+    /** @description A picture Ari found on the web, kept on the server as an attachment so the app never contacts its host. Never generated. */
+    Picture: {
+      /** @description Fetch it with `GET /v0/attachments/{attachment}`. */
+      attachment: components["schemas"]["AttachmentId"];
+      alt: string;
+      /**
+       * Format: uri
+       * @description The page the picture came from.
+       */
+      source_url: string;
+      /** @description Who made it, as its source asks. */
+      credit: string;
+    };
+    /** @description A page Ari made: a rich, lasting answer, such as a gallery guide, that a reply shows as an `ari:made` card, and that sits on the Made shelf. Ari keeps it current. Its content and your ticks come from `GET /v0/made/{id}`. */
+    Made: {
+      id: components["schemas"]["MadeId"];
+      /** @description Such as "Your guide to the V&A". */
+      title: string;
+      /** @description What's in it, in one line, such as "4 rooms · 9 things to spot". */
+      summary: string;
+      /** @description The picture at its top and on its card. Absent when it has none. */
+      cover?: components["schemas"]["Picture"];
+      /**
+       * Format: date
+       * @description The day it's for, such as the visit, as `YYYY-MM-DD`: "Made for Saturday". Ari keeps it current until then. Absent when it isn't for a day.
+       */
+      for_day?: string;
+      /** @description How many times it has changed, counting its making as 1. */
+      version: number;
+      made_at: components["schemas"]["Timestamp"];
+      /** @description When Ari last changed it: "Updated 2h ago", with the latest change's note. */
+      changed_at: components["schemas"]["Timestamp"];
+      /** @description The position of your message Ari was answering when it made the page: "From your chat" links back to it. */
+      position: components["schemas"]["Position"];
+      /** @description The side thread it was made in: "From your thread" opens it, with its name. Absent when it was made in the main chat. */
+      thread?: components["schemas"]["ThreadId"];
     };
     /**
      * @description Coarse, for animating the agent's presence. Show the label of a kind you don't recognise.
@@ -4568,45 +5770,6 @@ export interface components {
       note: string;
       /** @description The position of your message Ari was answering when it made the change: link back to it. */
       position: components["schemas"]["Position"];
-    };
-    /** @description A made page's id: readable, chosen by Ari, unique on the server, such as `va-guide`. */
-    MadeId: string;
-    /** @description A picture Ari found on the web, kept on the server as an attachment so the app never contacts its host. Never generated. */
-    Picture: {
-      /** @description Fetch it with `GET /v0/attachments/{attachment}`. */
-      attachment: components["schemas"]["AttachmentId"];
-      alt: string;
-      /**
-       * Format: uri
-       * @description The page the picture came from.
-       */
-      source_url: string;
-      /** @description Who made it, as its source asks. */
-      credit: string;
-    };
-    /** @description A page Ari made: a rich, lasting answer, such as a gallery guide, that a reply shows as an `ari:made` card, and that sits on the Made shelf. Ari keeps it current. Its content and your ticks come from `GET /v0/made/{id}`. */
-    Made: {
-      id: components["schemas"]["MadeId"];
-      /** @description Such as "Your guide to the V&A". */
-      title: string;
-      /** @description What's in it, in one line, such as "4 rooms · 9 things to spot". */
-      summary: string;
-      /** @description The picture at its top and on its card. Absent when it has none. */
-      cover?: components["schemas"]["Picture"];
-      /**
-       * Format: date
-       * @description The day it's for, such as the visit, as `YYYY-MM-DD`: "Made for Saturday". Ari keeps it current until then. Absent when it isn't for a day.
-       */
-      for_day?: string;
-      /** @description How many times it has changed, counting its making as 1. */
-      version: number;
-      made_at: components["schemas"]["Timestamp"];
-      /** @description When Ari last changed it: "Updated 2h ago", with the latest change's note. */
-      changed_at: components["schemas"]["Timestamp"];
-      /** @description The position of your message Ari was answering when it made the page: "From your chat" links back to it. */
-      position: components["schemas"]["Position"];
-      /** @description The side thread it was made in: "From your thread" opens it, with its name. Absent when it was made in the main chat. */
-      thread?: components["schemas"]["ThreadId"];
     };
     /** @description Lowercase words and dashes, unique on the page, such as `trajans-column`. */
     MadeItemId: string;
@@ -5151,6 +6314,8 @@ export interface components {
     };
   };
   parameters: {
+    /** @description The place's id, from its `Place`. */
+    Place: components["schemas"]["PlaceId"];
     /** @description The item's id, from its `CalendarItem` in Coming up. */
     CalendarItem: components["schemas"]["CalendarItemId"];
     /** @description The page's id, from its `Made`. */
@@ -5273,6 +6438,30 @@ export type Work = components["schemas"]["Work"];
 export type Understanding = components["schemas"]["Understanding"];
 export type QuestionReply = components["schemas"]["QuestionReply"];
 export type QuestionResult = components["schemas"]["QuestionResult"];
+export type People = components["schemas"]["People"];
+export type PeopleCircle = components["schemas"]["PeopleCircle"];
+export type PersonSummary = components["schemas"]["PersonSummary"];
+export type LastSeen = components["schemas"]["LastSeen"];
+export type PersonComingUp = components["schemas"]["PersonComingUp"];
+export type PersonPage = components["schemas"]["PersonPage"];
+export type ContactCard = components["schemas"]["ContactCard"];
+export type ContactValue = components["schemas"]["ContactValue"];
+export type ContactAddress = components["schemas"]["ContactAddress"];
+export type PersonMoment = components["schemas"]["PersonMoment"];
+export type SharedPlace = components["schemas"]["SharedPlace"];
+export type TimeTogether = components["schemas"]["TimeTogether"];
+export type CircleOrder = components["schemas"]["CircleOrder"];
+export type CircleOrderChange = components["schemas"]["CircleOrderChange"];
+export type LifeSearch = components["schemas"]["LifeSearch"];
+export type SearchDay = components["schemas"]["SearchDay"];
+export type SearchMessage = components["schemas"]["SearchMessage"];
+export type LifeDays = components["schemas"]["LifeDays"];
+export type LifeDay = components["schemas"]["LifeDay"];
+export type LifeWeek = components["schemas"]["LifeWeek"];
+export type GoingOn = components["schemas"]["GoingOn"];
+export type GoingOnGroup = components["schemas"]["GoingOnGroup"];
+export type GoingOnThread = components["schemas"]["GoingOnThread"];
+export type AboutYou = components["schemas"]["AboutYou"];
 export type CorrectDone = components["schemas"]["CorrectDone"];
 export type NewEvent = components["schemas"]["NewEvent"];
 export type EventMove = components["schemas"]["EventMove"];
@@ -5331,6 +6520,34 @@ export type Device = components["schemas"]["Device"];
 export type DeviceResult = components["schemas"]["DeviceResult"];
 export type Whereabouts = components["schemas"]["Whereabouts"];
 export type Area = components["schemas"]["Area"];
+export type LocationBatch = components["schemas"]["LocationBatch"];
+export type LocationBatchId = components["schemas"]["LocationBatchId"];
+export type LocationSample = components["schemas"]["LocationSample"];
+export type LocationVisit = components["schemas"]["LocationVisit"];
+export type Placemark = components["schemas"]["Placemark"];
+export type LocationBatchResult = components["schemas"]["LocationBatchResult"];
+export type PhotoSeeds = components["schemas"]["PhotoSeeds"];
+export type PhotoSeed = components["schemas"]["PhotoSeed"];
+export type PhotoSeedsResult = components["schemas"]["PhotoSeedsResult"];
+export type LocationHeld = components["schemas"]["LocationHeld"];
+export type ForgetLocation = components["schemas"]["ForgetLocation"];
+export type ForgetResult = components["schemas"]["ForgetResult"];
+export type PlaceKind = components["schemas"]["PlaceKind"];
+export type Place = components["schemas"]["Place"];
+export type PlaceVisit = components["schemas"]["PlaceVisit"];
+export type Places = components["schemas"]["Places"];
+export type PlacePage = components["schemas"]["PlacePage"];
+export type PlaceChange = components["schemas"]["PlaceChange"];
+export type PlaceResult = components["schemas"]["PlaceResult"];
+export type Trip = components["schemas"]["Trip"];
+export type Trips = components["schemas"]["Trips"];
+export type Heat = components["schemas"]["Heat"];
+export type HeatCell = components["schemas"]["HeatCell"];
+export type Trail = components["schemas"]["Trail"];
+export type DayThread = components["schemas"]["DayThread"];
+export type ThreadStop = components["schemas"]["ThreadStop"];
+export type ThreadMove = components["schemas"]["ThreadMove"];
+export type MemoryMap = components["schemas"]["MemoryMap"];
 export type ErrorResult = components["schemas"]["ErrorResult"];
 export type Timestamp = components["schemas"]["Timestamp"];
 export type Problem = components["schemas"]["Problem"];
@@ -5400,7 +6617,17 @@ export type DreamLine = components["schemas"]["DreamLine"];
 export type Dream = components["schemas"]["Dream"];
 export type QuestionState = components["schemas"]["QuestionState"];
 export type QuestionAnswer = components["schemas"]["QuestionAnswer"];
+export type PersonId = components["schemas"]["PersonId"];
+export type ContactUid = components["schemas"]["ContactUid"];
+export type PhotoName = components["schemas"]["PhotoName"];
+export type ContactCandidate = components["schemas"]["ContactCandidate"];
+export type ContactQuestion = components["schemas"]["ContactQuestion"];
+export type PlaceId = components["schemas"]["PlaceId"];
+export type PlaceAsk = components["schemas"]["PlaceAsk"];
 export type Question = components["schemas"]["Question"];
+export type MadeId = components["schemas"]["MadeId"];
+export type Picture = components["schemas"]["Picture"];
+export type Made = components["schemas"]["Made"];
 export type StatusKind = components["schemas"]["StatusKind"];
 export type StatusLabel = components["schemas"]["StatusLabel"];
 export type StatusDetail = components["schemas"]["StatusDetail"];
@@ -5412,9 +6639,6 @@ export type BrowserState = components["schemas"]["BrowserState"];
 export type Browser = components["schemas"]["Browser"];
 export type Motion = components["schemas"]["Motion"];
 export type MotionChange = components["schemas"]["MotionChange"];
-export type MadeId = components["schemas"]["MadeId"];
-export type Picture = components["schemas"]["Picture"];
-export type Made = components["schemas"]["Made"];
 export type MadeItemId = components["schemas"]["MadeItemId"];
 export type MadeState = components["schemas"]["MadeState"];
 export type MadeChange = components["schemas"]["MadeChange"];
@@ -5463,6 +6687,7 @@ export type ResponseUploadIncomplete = components["responses"]["UploadIncomplete
 export type ResponseChecksumMismatch = components["responses"]["ChecksumMismatch"];
 export type ResponseSlowDown = components["responses"]["SlowDown"];
 export type ResponseUnavailable = components["responses"]["Unavailable"];
+export type ParameterPlace = components["parameters"]["Place"];
 export type ParameterCalendarItem = components["parameters"]["CalendarItem"];
 export type ParameterMade = components["parameters"]["Made"];
 export type ParameterMotion = components["parameters"]["Motion"];
@@ -6351,6 +7576,251 @@ export interface operations {
       400: components["responses"]["InvalidRequest"];
       401: components["responses"]["TokenRejected"];
       404: components["responses"]["NotFound"];
+    };
+  };
+  listPeople: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Your people. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["People"];
+        };
+      };
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getCircles: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Your circles. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CircleOrder"];
+        };
+      };
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  changeCircles: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "circles": [
+         *         {
+         *           "name": "Partner"
+         *         },
+         *         {
+         *           "name": "Family"
+         *         },
+         *         {
+         *           "name": "Friends"
+         *         },
+         *         {
+         *           "name": "Five-a-side"
+         *         },
+         *         {
+         *           "name": "Colleagues",
+         *           "was": "Work"
+         *         },
+         *         {
+         *           "name": "Others"
+         *         }
+         *       ]
+         *     }
+         */
+        "application/json": components["schemas"]["CircleOrderChange"];
+      };
+    };
+    responses: {
+      /** @description Your circles now. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CircleOrder"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getPersonPhoto: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        photo: components["schemas"]["PhotoName"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The photo. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "image/*": unknown;
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+      404: components["responses"]["NotFound"];
+    };
+  };
+  getPerson: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        person: components["schemas"]["PersonId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Their page. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PersonPage"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+      404: components["responses"]["NotFound"];
+    };
+  };
+  searchLife: {
+    parameters: {
+      query: {
+        /** @description What you typed, such as "dinner with Omar". */
+        query: string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Kumo's answer and what was found. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LifeSearch"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getLifeDays: {
+    parameters: {
+      query: {
+        from: components["schemas"]["Day"];
+        /** @description The last day, at most 366 days after `from`. */
+        to: components["schemas"]["Day"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The range's days. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LifeDays"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getGoingOn: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The threads. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["GoingOn"];
+        };
+      };
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getAboutYou: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What Kumo knows about you. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AboutYou"];
+        };
+      };
+      401: components["responses"]["TokenRejected"];
     };
   };
   addEvent: {
@@ -7497,6 +8967,364 @@ export interface operations {
       };
       400: components["responses"]["InvalidRequest"];
       401: components["responses"]["TokenRejected"];
+    };
+  };
+  uploadLocation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "batch": "7d1c6c2e-batch-0001",
+         *       "time_zone": "Europe/London",
+         *       "samples": [
+         *         {
+         *           "at": "2026-11-24T08:41:10.000Z",
+         *           "latitude": 55.9467,
+         *           "longitude": -3.2049,
+         *           "accuracy": 8,
+         *           "speed": 1.4,
+         *           "course": 92,
+         *           "altitude": 71
+         *         }
+         *       ],
+         *       "visits": [
+         *         {
+         *           "arrived_at": "2026-11-24T08:58:00.000Z",
+         *           "latitude": 55.9483,
+         *           "longitude": -3.1996,
+         *           "accuracy": 18,
+         *           "placemark": {
+         *             "name": "Northwind",
+         *             "locality": "Edinburgh",
+         *             "country": "United Kingdom",
+         *             "country_code": "GB"
+         *           }
+         *         }
+         *       ]
+         *     }
+         */
+        "application/json": components["schemas"]["LocationBatch"];
+      };
+    };
+    responses: {
+      /** @description Kept. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LocationBatchResult"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  seedLocationFromPhotos: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "batch": "photos-2026-0001",
+         *       "photos": [
+         *         {
+         *           "taken_at": "2026-03-15T11:20:41.000Z",
+         *           "latitude": 38.7139,
+         *           "longitude": -9.1394,
+         *           "placemark": {
+         *             "locality": "Lisbon",
+         *             "country": "Portugal",
+         *             "country_code": "PT"
+         *           }
+         *         }
+         *       ]
+         *     }
+         */
+        "application/json": components["schemas"]["PhotoSeeds"];
+      };
+    };
+    responses: {
+      /** @description Kept, as seeded. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PhotoSeedsResult"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getLocation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description What's kept. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["LocationHeld"];
+        };
+      };
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  forgetLocation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "from": "2026-11-20",
+         *       "to": "2026-11-22"
+         *     }
+         */
+        "application/json": components["schemas"]["ForgetLocation"];
+      };
+    };
+    responses: {
+      /** @description Forgotten. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ForgetResult"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getHeat: {
+    parameters: {
+      query: {
+        /** @description The first day, included. */
+        from: components["schemas"]["Day"];
+        /** @description The last day, included. */
+        to: components["schemas"]["Day"];
+        /** @description The geohash length of each cell, from 2 (continents) to 7 (streets). */
+        precision: number;
+        /** @description The hours at which a cell is fully lit, instead of the range's own. */
+        full?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The heat. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Heat"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getDayThread: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        day: components["schemas"]["Day"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The day's thread. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["DayThread"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getDayTrail: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        day: components["schemas"]["Day"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The trail. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Trail"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  listTrips: {
+    parameters: {
+      query?: {
+        /** @description The first day, included. */
+        from?: components["schemas"]["Day"];
+        /** @description The last day, included. */
+        to?: components["schemas"]["Day"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The trips. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Trips"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  listPlaces: {
+    parameters: {
+      query?: {
+        /** @description The first day, included. */
+        from?: components["schemas"]["Day"];
+        /** @description The last day, included. */
+        to?: components["schemas"]["Day"];
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The places. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Places"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+    };
+  };
+  getPlace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The place's id, from its `Place`. */
+        place: components["parameters"]["Place"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The place. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlacePage"];
+        };
+      };
+      401: components["responses"]["TokenRejected"];
+      404: components["responses"]["NotFound"];
+    };
+  };
+  changePlace: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The place's id, from its `Place`. */
+        place: components["parameters"]["Place"];
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        /**
+         * @example {
+         *       "name": "Omar's five-a-side",
+         *       "kind": "outdoors"
+         *     }
+         */
+        "application/json": components["schemas"]["PlaceChange"];
+      };
+    };
+    responses: {
+      /** @description Changed. */
+      200: {
+        headers: {
+          "Ito-Protocol": components["headers"]["ItoProtocol"];
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PlaceResult"];
+        };
+      };
+      400: components["responses"]["InvalidRequest"];
+      401: components["responses"]["TokenRejected"];
+      404: components["responses"]["NotFound"];
     };
   };
   listCapabilities: {

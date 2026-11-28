@@ -1,66 +1,6 @@
 import AriKit
 import SwiftUI
 
-/// The Library tab: what Ari knows about you, as Ari's notebook. Read-only: to change anything, you
-/// tell Ari.
-struct LibraryView: View {
-    let memory: Memory?
-    /// Where the Library is: kept by the app, so a search result can open a page in it.
-    @Binding var path: NavigationPath
-    let openSettings: () -> Void
-
-    var body: some View {
-        NavigationStack(path: $path) {
-            Group {
-                if let memory {
-                    LibraryHome(memory: memory)
-                } else {
-                    Text("Connect to your server to see what \(LeadName.current) knows.")
-                        .font(.ariBody)
-                        .foregroundStyle(.ariTertiary)
-                        .multilineTextAlignment(.center)
-                        .padding(40)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-            .background(.ariBackground)
-            .navigationTitle("Library")
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button("Settings", systemImage: "gearshape", action: openSettings)
-                }
-            }
-            .navigationDestination(for: PageAddress.self) { address in
-                PageView(memory: memory, address: address)
-            }
-            .navigationDestination(for: ShelfRoute.self) { route in
-                ShelfView(memory: memory, shelf: route.shelf)
-            }
-            .navigationDestination(for: ChaptersRoute.self) { _ in
-                ChapterListView(memory: memory)
-            }
-            .navigationDestination(for: MadeShelfRoute.self) { _ in MadeShelfView() }
-        }
-    }
-}
-
-extension LibraryView {
-    /// Where the Library opens: at the top, or, in debug builds, at the page `ARI_PAGE` names.
-    static var startingPath: NavigationPath {
-        var path = NavigationPath()
-        #if DEBUG
-            // The Made shelf is its own screen, not a shelf of pages the server keeps.
-            switch DebugScript.shelf {
-            case "made"?: path.append(MadeShelfRoute())
-            case let shelf?: path.append(ShelfRoute(shelf: shelf))
-            case nil: break
-            }
-            if let page = DebugScript.page { path.append(page) }
-        #endif
-        return path
-    }
-}
-
 /// A shelf, as a navigation value.
 struct ShelfRoute: Hashable {
     let shelf: String
