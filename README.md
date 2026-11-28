@@ -121,8 +121,9 @@ memory pages, in the iOS Simulator.</sub></p>
   even a ping as a lost connection. A reply whose pieces don't line up asks for a fresh snapshot
   rather than showing wrong text.
 - **Readable offline.** What you've loaded (the chat and its threads, the Desk, Life's days,
-  places, people and what's going on, memory and the pages Kumo made, with their photos) is kept on the device and shows at once when
-  Ari opens, with or without a connection, marked "Offline · updated 14:02" while it's the copy.
+  places, people and what's going on, memory and the pages Kumo made, with their photos) is kept
+  on the device and shows at once when Ari opens, with or without a connection, marked "Offline ·
+  updated 14:02" while it's the copy.
   When the server is back, its snapshot replaces the copy in place. What the server must answer at
   once, such as a card's answer or Undo, waits while offline; messages queue as ever. The copy is
   readable only once the phone has been unlocked, stays out of backups, and goes when you leave the

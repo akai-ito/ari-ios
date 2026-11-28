@@ -535,7 +535,7 @@
             (
                 "Work",
                 [
-                    ("clara-voss", "Clara Voss"), ("sam", "Sam"), ("ines", "Ines"),
+                    ("clara-voss", "Clara Voss"), ("sam", "Sam"), ("isla", "Isla"),
                     ("theo", "Theo"), ("maya", "Maya"), ("ravi", "Ravi"),
                 ]
             ),
