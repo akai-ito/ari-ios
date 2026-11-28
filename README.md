@@ -1,33 +1,43 @@
 # <img src="https://raw.githubusercontent.com/akai-ito/.github/main/profile/mark.svg" width="34" alt=""> Ito for iPhone
 
-**The iPhone app for Ito, a personal agent you run yourself: a Desk for what's waiting on you, and
-one continuous conversation with Kumo, the agent, live.**
+**The iPhone app for Ito, a companion you run yourself: Kumo on your Desk, one continuous
+conversation, and Life, where your days, places and people come together.**
 
 [![CI](https://github.com/akai-ito/ari-ios/actions/workflows/ci.yml/badge.svg)](https://github.com/akai-ito/ari-ios/actions/workflows/ci.yml)
 
 The app is a thin client for an Ito server, [ito-core](https://github.com/akai-ito/ito-core), which
-runs the agent, reads your mail and keeps your memory. The app renders what the server says, so the
-conversation is the same wherever you pick it up. The repository and its code still say Ari, the
-app's earlier name.
+runs the agent, reads your mail, keeps your memory and works out your places. The app renders what
+the server says, so the conversation is the same wherever you pick it up, and it keeps a copy of
+what you've loaded so you can read it offline. It has three tabs: **Desk**, **Chat** and **Life**.
+The repository and its code still say Ari, the app's earlier name.
 
 <p align="center">
-  <img width="200" alt="The Desk: Kumo, one thing waiting, and today as a dotted line"
+  <img width="200" alt="The Desk at 07:40: Kumo, the moon from last night's dream, and 2 for you"
     src="docs/images/desk.jpg">
-  <img width="200" alt="The chat: Kumo's trail, then a reply that opens a trip"
+  <img width="200" alt="The chat: a reply with Kumo's trail, two side threads and a table"
     src="docs/images/chat.jpg">
-  <img width="200" alt="Kumo asking before it acts: Go ahead or Not now"
-    src="docs/images/approval.jpg">
+  <img width="200" alt="Life, Going on: matters, projects and goals as threads beside time"
+    src="docs/images/going-on.jpg">
 </p>
 <p align="center">
-  <img width="200" alt="Your day: events, Kumo's plan and its marked guesses"
-    src="docs/images/your-day.jpg">
-  <img width="200" alt="A trip in motion: its to-dos and its days"
-    src="docs/images/in-motion.jpg">
-  <img width="200" alt="The Library: shelves of memory pages"
-    src="docs/images/library.jpg">
+  <img width="200" alt="The moon's page: last night's dream, replayed as a weave, line by line"
+    src="docs/images/last-night.jpg">
+  <img width="200" alt="Life, People: your circles in your order, and what's coming up"
+    src="docs/images/people.jpg">
+  <img width="200" alt="What I know about you: your portrait, how to help you, your tastes"
+    src="docs/images/what-i-know.jpg">
 </p>
-<p align="center"><sub>Every name and detail is fictional: ito-core's demo engine and a few made-up
-memory pages, in the iOS Simulator.</sub></p>
+<p align="center">
+  <img width="200" alt="Kumo asleep on the Desk at 04:06, dreaming, with a name drifting up as dots"
+    src="docs/images/dreaming.jpg">
+  <img width="200" alt="A side thread: Kumo made a gallery guide, a page kept on Life's Made shelf"
+    src="docs/images/side-thread.jpg">
+  <img width="200" alt="Life, Made: guides, comparisons and menus Kumo made"
+    src="docs/images/made.jpg">
+</p>
+<p align="center"><sub>Every name and detail is fictional: the app's own samples and ito-core's demo
+engine, in the iOS Simulator. Days and Places are drawn on Apple Maps, so their screenshots will
+come from a phone.</sub></p>
 
 > [!NOTE]
 > You build the app yourself in Xcode for now; TestFlight comes later. Still to come: a light mode
@@ -38,15 +48,15 @@ memory pages, in the iOS Simulator.</sub></p>
 - **The Desk.** Where the app opens. Kumo sits in its current mood, today as a dotted line at the
   foot, and three cues in the scene. "2 for you" shows only while something waits on you (drafts to
   send from Mail, invites, questions) and opens just that list. Over Kumo's shoulder hangs the moon
-  from the night's dream until you've seen it, then the sun, low and amber in the evening; either
-  opens one page: what the dream planned, tidied, noticed and saved for you, with its weave
-  replayed, then today's plans and what's done, each with its why, Undo and "That was wrong", and
-  Dream now. Kumo itself opens Getting to know you: the areas it's learning, and the few things it
-  would like you to explain, answered with a tap, your words or your voice. At night Kumo sleeps;
-  while it dreams its thoughts drift up as words, and a tap watches the day being woven, captioned
-  with each step the dream takes. Plans lists what Kumo will wake up for, each repeat once with how
-  it ends ("4 left"). Tapping the day opens it as a list, with Kumo's planned blocks and its
-  guesses marked as guesses.
+  from the night's dream until you've seen it, then the sun, low and amber in the evening. Kumo
+  itself opens what it knows about you. Tapping the day opens it as a list, with Kumo's planned
+  blocks and its guesses marked as guesses.
+- **The dream.** Each night, at the time you set, Kumo goes over the day while it sleeps on the
+  Desk: its thoughts drift up as words, and a tap watches the day being woven, captioned with each
+  step the dream takes. In the morning the moon opens one page: what the dream planned, tidied,
+  noticed and saved for you, with its weave replayed, then today's plans and what's done, each with
+  its why, Undo and "That was wrong", and Dream now at the foot. Plans lists what Kumo will wake up
+  for, each repeat once with how it ends ("4 left").
 - **Chat.** One conversation, streamed at a reading pace. Between your message and Kumo's answer,
   its trail shows what it did in plain words; tap a step for the specifics. Stop works at once.
   When Kumo needs your go-ahead or an answer, it asks on the trail and waits.
@@ -80,22 +90,30 @@ memory pages, in the iOS Simulator.</sub></p>
   time, with Kumo on the one it's working on. Made keeps the pages Kumo made you.
 - **What Kumo knows.** Tapping Kumo on the Desk opens what it knows about you in its own words:
   your portrait, how to help you, your tastes and what it learnt lately, each line yours to put
-  right, then Getting to know you, where it asks about places it can't name as Kumo on the map and
-  links people to your contacts. Everything it keeps, shelves and journal, is one tap further, and
-  in the phone's search.
+  right. Under it is Getting to know you: the areas Kumo is learning, the few things it would like
+  you to explain (answered with a tap, your words or your voice), places it can't name, asked with
+  Kumo standing on the map, and people it isn't sure match a contact. Everything it keeps, shelves
+  and journal, is one tap further, and in the phone's search.
 - **Talk.** A call with Kumo through CallKit: your voice goes to your server, and Kumo's comes back
   with captions as each line is heard.
+- **Kumo's browser.** When Kumo, browsing on your server, reaches a login, a code, a CAPTCHA or a
+  payment, the page streams to the phone at the phone's size and you take over; nothing is paid
+  without your tap.
 - **Places.** Once you allow Always with Precise Location, asked honestly a step at a time, the
   phone keeps a trail for your box: iOS's visits and significant changes all the time, and live
   GPS only while you're moving, or only the stops in Low Power Mode or under 20%. With less
   permission, places stay off and say so. The trail waits on the phone through any offline stretch
   and goes up in batches iOS carries in the background. Your photos' dates and places can seed the
   past, and Settings › Places pauses it or deletes a day, a range or everything.
+- **Offline.** Everything you've loaded reads without a connection, marked "Offline · updated
+  14:02". Messages wait to send, and what needs the server at once, such as a card's answer, waits
+  until it's back.
 - **Capabilities and setup.** Mail, calendar and the rest connect through the provider's own page
   where it can ("Connect Outlook") or guided steps where it can't, so keys go to your server and
   never come back. Getting started walks through it in five short steps. Settings sets when Kumo
-  dreams, and Full access, after Face ID, lets Kumo work outside its sandbox, marked in the chat's
-  header while it's on.
+  dreams; Full access, after Face ID, lets Kumo work outside its sandbox, marked in the chat's
+  header while it's on; and Hide Life puts the Life tab away while you show Ito to someone, until
+  Face ID or your passcode brings it back.
 - **Notifications.** Every message from Kumo notifies, decrypted on the phone: Apple's push service
   only carries ciphertext.
 
@@ -103,7 +121,7 @@ memory pages, in the iOS Simulator.</sub></p>
 
 | Path | What it is |
 | --- | --- |
-| [Ari](Ari) | The app, in SwiftUI for iOS 26: the Desk, Chat, Life, Talk and Settings |
+| [Ari](Ari) | The app, in SwiftUI for iOS 26: the Desk, Chat, Life, places, Talk and Settings |
 | [AriKit](AriKit) | Everything but the screens: the protocol's models, the conversation store, the session and its networking, the outbox, the reading pace |
 | [AriNotificationService](AriNotificationService), [AriShare](AriShare), [AriControls](AriControls) | Extensions: decrypting notifications, sharing into Ito, a Control Center control |
 | [AriUITests](AriUITests) | UI tests that drive the app against the demo engine |
@@ -152,18 +170,23 @@ open Ari.xcodeproj
 The app runs in the Simulator as it is. To try it without an agent or any accounts, run ito-core's
 demo engine on your Mac ([five-minute demo](https://github.com/akai-ito/ito-core#try-it-in-five-minutes))
 and connect to `http://127.0.0.1:8787` with the token it prints. A message with *trip* in it starts
-a sample trip, *busy* walks a trail of steps, *mail* puts a draft on the Desk, *plan* lays out a
-day, *approve* asks before acting, and *long*, *fail* and *silent* try Stop, a failure and a
-timeout.
+a sample trip, which shows in Life's Going on, *busy* walks a trail of steps, *mail* puts a draft
+on the Desk, *plan* lays out a day, *menu* answers with a table and picks, *guide* makes a page,
+*approve* asks before acting, and *long*, *fail* and *silent* try Stop, a failure and a timeout.
+The demo engine doesn't dream and has no places or people; the app's own samples, below, show
+those.
 
 In debug builds, environment variables drive the app without typing, which is how the screenshots
 above were taken: `ARI_SERVER` and `ARI_TOKEN` fill in the connect screen, `ARI_SAY` sends a message
-once Chat is open, `ARI_PLACE` opens a tab (`chat`, `motion` or `library`), `ARI_DESK` opens part of
-the Desk (`needs`, `sky`, `plans`, `know`, `question`, `weave`, `day`, `problems` or `wrong`), and
-`ARI_MOTION` opens a thing in motion. `ARI_STILL` (`morning`, `afternoon`, `evening`, `asleep`,
-`dreaming`, `dreamt` or `asked`) runs the Desk on made-up samples with no server, and `ARI_CLOCK`
-(such as `07:40`) sets the time it shows. `ARI_OFFLINE` takes the network away that many seconds
-after launch, to see Ari read from its copy.
+once Chat is open, `ARI_PLACE` opens a tab (`chat` or `life`), `ARI_OPEN_THREAD` opens a side
+thread, `ARI_DESK` opens part of the Desk (`needs`, `sky`, `lower`, `plans`, `know`, `knowyou`,
+`question`, `weave`, `day`, `problems` or `wrong`), and `ARI_MOTION` opens a thing in motion.
+`ARI_STILL` (`morning`, `afternoon`, `evening`, `asleep`, `dreaming`, `dreamt` or `asked`) runs the
+Desk and Life on made-up samples with no server, `ARI_CLOCK` (such as `07:40`) sets the time it
+shows, and `ARI_LIFE` opens a screen of Life on those samples (such as `day`, `week`, `year`,
+`search`, `places`, `people`, `orbits`, `person`, `going` or `made`; the rest are in
+[LifeStills.swift](Ari/Life/LifeStills.swift)). `ARI_OFFLINE` takes the network away that many
+seconds after launch, to see Ari read from its copy.
 [DebugScript.swift](Ari/DebugScript.swift) lists the rest. From `xcrun simctl launch`, prefix each
 with `SIMCTL_CHILD_`.
 
