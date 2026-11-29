@@ -58,8 +58,8 @@ come from a phone.</sub></p>
   Desk: its thoughts drift up as words, and a tap watches the day being woven, captioned with each
   step the dream takes. In the morning the moon opens one page: what the dream planned, tidied,
   noticed and saved for you, with its weave to replay whenever you open it, then what's done, each
-  with its why, Undo and "That was wrong", and Dream now at the foot. Plans lists what Kumo will wake up
-  for, each repeat once with how it ends ("4 left").
+  with its why, Undo and "That was wrong", and Dream now at the foot. Plans lists what Kumo will
+  wake up for, each repeat once with how it ends ("4 left").
 - **Chat.** One conversation, streamed at a reading pace. Between your message and Kumo's answer,
   its trail shows what it did in plain words; tap a step for the specifics. Stop works at once.
   When Kumo needs your go-ahead or an answer, it asks on the trail and waits.
@@ -91,12 +91,13 @@ come from a phone.</sub></p>
   your trips and chapters as spans; Day · Week · Month · Year stays at the top, arrows step a day
   at a time, and Days moves on to a new day at midnight. A day opens its journal entry, and the
   journal is a tap away. Every map pans and pinches. Places ranks where your time goes, each with
-  its own page and every visit; a place you haven't named reads as where it is ("A spot in Lisbon"),
-  with the phone's guess from the nearest point of interest to confirm. People lists your circles in your order, or as
-  orbits around you, each person with a quiet row of Call, Message, FaceTime, Email and Directions
-  and Apple's own Contact card. Going on is what's in motion, as In motion had it: six sections in a
-  fixed order, each kind with its own page (a role's pipeline, a block's coach view, trips), then
-  projects and goals Kumo keeps as pages, and History. Made keeps the pages Kumo made you.
+  its own page and every visit; a place you haven't named reads as where it is ("A spot in
+  Lisbon"), with the phone's guess from the nearest point of interest to confirm. People lists your
+  circles in your order, or as orbits around you, each person with a quiet row of Call, Message,
+  FaceTime, Email and Directions and Apple's own Contact card. Going on is what's in motion, as In
+  motion had it: six sections in a fixed order, each kind with its own page (a role's pipeline, a
+  block's coach view, trips), then projects and goals Kumo keeps as pages, and History. Made keeps
+  the pages Kumo made you.
 - **What Kumo knows.** Tapping Kumo on the Desk opens what it knows about you in its own words:
   your portrait, how to help you, your tastes and what it learnt lately, each line yours to put
   right. Under it is Getting to know you: the areas Kumo is learning, the few things it would like
