@@ -16,7 +16,9 @@ import SwiftUI
 /// only quick actions, such as what waits on you, come up as sheets.
 struct DeskScreen: View {
     let session: Session
-    let model: AppModel
+    #if os(iOS)
+        let model: AppModel
+    #endif
 
     @Environment(Dreams.self) private var dreams: Dreams?
     @Environment(UnderstandingYou.self) private var understanding: UnderstandingYou?
@@ -152,16 +154,23 @@ struct DeskScreen: View {
             OfflineLine(capsule: true)
         } else if let ambient = session.desk?.ambient {
             AmbientLine(ambient: ambient)
-        } else if offersWeather {
-            WeatherOffer(allow: model.whereabouts.ask, decline: model.declineWeather)
+        } else {
+            #if os(iOS)
+                if offersWeather {
+                    WeatherOffer(allow: model.whereabouts.ask, decline: model.declineWeather)
+                }
+            #endif
         }
     }
 
     /// Where the weather would sit, the first time it could: once the Desk is up, until you've
     /// answered, and never again after you closed it.
-    private var offersWeather: Bool {
-        session.desk != nil && model.whereabouts.permission == .notAsked && !model.declinedWeather
-    }
+    #if os(iOS)
+        private var offersWeather: Bool {
+            session.desk != nil && model.whereabouts.permission == .notAsked
+                && !model.declinedWeather
+        }
+    #endif
 
     // MARK: Kumo and its cues
 

@@ -147,28 +147,41 @@ struct MapPicture: View {
         options.region = MKCoordinateRegion(
             center: coordinate, latitudinalMeters: 700, longitudinalMeters: 700)
         options.size = size
-        options.scale = scale
-        options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
+        #if os(iOS)
+            options.scale = scale
+            options.traitCollection = UITraitCollection(userInterfaceStyle: .dark)
+        #else
+            options.appearance = NSAppearance(named: .darkAqua)
+        #endif
         options.pointOfInterestFilter = MKPointOfInterestFilter(
             including: [.restaurant, .museum, .publicTransport])
         guard let snapshot = try? await MKMapSnapshotter(options: options).start() else {
             return nil
         }
         let point = snapshot.point(for: coordinate)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = scale
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            snapshot.image.draw(at: .zero)
-            // The pin: a bone dot with a dark ring, as on a trip's map.
-            let ring = UIBezierPath(
-                ovalIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18))
-            UIColor(Color.ariBackground).setFill()
-            ring.fill()
-            let dot = UIBezierPath(
-                ovalIn: CGRect(x: point.x - 6.5, y: point.y - 6.5, width: 13, height: 13))
-            UIColor(Color.ariBone).setFill()
-            dot.fill()
-        }
+        // The pin: a bone dot with a dark ring, as on a trip's map.
+        let ring = CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18)
+        let dot = CGRect(x: point.x - 6.5, y: point.y - 6.5, width: 13, height: 13)
+        #if os(iOS)
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = scale
+            let image = UIGraphicsImageRenderer(size: size, format: format).image { _ in
+                snapshot.image.draw(at: .zero)
+                UIColor(Color.ariBackground).setFill()
+                UIBezierPath(ovalIn: ring).fill()
+                UIColor(Color.ariBone).setFill()
+                UIBezierPath(ovalIn: dot).fill()
+            }
+        #else
+            let image = NSImage(size: size, flipped: false) { bounds in
+                snapshot.image.draw(in: bounds)
+                NSColor(Color.ariBackground).setFill()
+                NSBezierPath(ovalIn: ring).fill()
+                NSColor(Color.ariBone).setFill()
+                NSBezierPath(ovalIn: dot).fill()
+                return true
+            }
+        #endif
         pictures.setObject(image, forKey: key)
         return image
     }

@@ -430,9 +430,11 @@ final class AnswerRecorder {
             return
         }
         do {
-            let audio = AVAudioSession.sharedInstance()
-            try audio.setCategory(.record, mode: .spokenAudio)
-            try audio.setActive(true)
+            #if os(iOS)
+                let audio = AVAudioSession.sharedInstance()
+                try audio.setCategory(.record, mode: .spokenAudio)
+                try audio.setActive(true)
+            #endif
             let recorder = try AVAudioRecorder(
                 url: file,
                 settings: [
@@ -456,7 +458,10 @@ final class AnswerRecorder {
         recorder?.stop()
         recorder = nil
         isRecording = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #if os(iOS)
+            try? AVAudioSession.sharedInstance().setActive(
+                false, options: .notifyOthersOnDeactivation)
+        #endif
         guard let bytes = try? Data(contentsOf: file), bytes.count > 1_000 else {
             problem = "That was too short to hear. Try again, or write it."
             return nil
@@ -469,10 +474,12 @@ final class AnswerRecorder {
         recorder?.stop()
         recorder?.deleteRecording()
         recorder = nil
-        if isRecording {
-            try? AVAudioSession.sharedInstance().setActive(
-                false, options: .notifyOthersOnDeactivation)
-        }
+        #if os(iOS)
+            if isRecording {
+                try? AVAudioSession.sharedInstance().setActive(
+                    false, options: .notifyOthersOnDeactivation)
+            }
+        #endif
         isRecording = false
     }
 }

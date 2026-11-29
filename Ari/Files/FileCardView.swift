@@ -340,11 +340,11 @@ struct DocumentViewer: View {
 }
 
 /// A PDF's pages, one under another, to scroll and pinch, saying which page is on screen.
-private struct PDFPages: UIViewRepresentable {
+private struct PDFPages {
     let document: PDFDocument
     @Binding var page: Int
 
-    func makeUIView(context: Context) -> PDFView {
+    func make(_ coordinator: Coordinator) -> PDFView {
         let view = PDFView()
         view.displayMode = .singlePageContinuous
         view.displayDirection = .vertical
@@ -352,11 +352,11 @@ private struct PDFPages: UIViewRepresentable {
         view.pageShadowsEnabled = true
         view.backgroundColor = UIColor(red: 0.09, green: 0.1, blue: 0.115, alpha: 1)
         view.document = document
-        context.coordinator.watch(view)
+        coordinator.watch(view)
         return view
     }
 
-    func updateUIView(_ view: PDFView, context: Context) {
+    func update(_ view: PDFView) {
         if view.document !== document {
             view.document = document
             view.autoScales = true
@@ -390,3 +390,15 @@ private struct PDFPages: UIViewRepresentable {
         }
     }
 }
+
+#if os(iOS)
+    extension PDFPages: UIViewRepresentable {
+        func makeUIView(context: Context) -> PDFView { make(context.coordinator) }
+        func updateUIView(_ view: PDFView, context: Context) { update(view) }
+    }
+#else
+    extension PDFPages: NSViewRepresentable {
+        func makeNSView(context: Context) -> PDFView { make(context.coordinator) }
+        func updateNSView(_ view: PDFView, context: Context) { update(view) }
+    }
+#endif

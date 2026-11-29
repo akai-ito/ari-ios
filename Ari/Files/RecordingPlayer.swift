@@ -64,8 +64,10 @@ final class RecordingPlayer {
         if isPlaying {
             player.pause()
         } else {
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-            try? AVAudioSession.sharedInstance().setActive(true)
+            #if os(iOS)
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+                try? AVAudioSession.sharedInstance().setActive(true)
+            #endif
             player.play()
         }
         isPlaying.toggle()

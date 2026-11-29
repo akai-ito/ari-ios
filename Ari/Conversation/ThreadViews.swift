@@ -1,6 +1,9 @@
 import AriKit
 import SwiftUI
-import UIKit
+
+#if os(iOS)
+    import UIKit
+#endif
 
 /// A thread open over the chat.
 struct OpenedThread: Identifiable, Equatable {

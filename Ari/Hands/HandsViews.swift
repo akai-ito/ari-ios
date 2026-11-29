@@ -1,6 +1,9 @@
 import AriKit
 import SwiftUI
-import UIKit
+
+#if os(iOS)
+    import UIKit
+#endif
 
 /// The end of a conversation while Kumo's hands are busy in it: its live line, and a one-tap card
 /// waiting that no reply of Kumo's holds yet. The times it needed you are in the trail.

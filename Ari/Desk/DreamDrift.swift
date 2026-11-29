@@ -1,7 +1,10 @@
 import AriKit
 import CoreText
 import SwiftUI
-import UIKit
+
+#if os(iOS)
+    import UIKit
+#endif
 
 /// Kumo asleep on its cushion, as the Desk shows it at night: dusky, sparse dots, eyes shut in two
 /// soft arcs, breathing slowly, with z's drifting off it until it dreams. While it dreams the top of
@@ -143,7 +146,7 @@ enum DotWord {
         let step = size * 0.068
         let base = UIFont.systemFont(ofSize: size, weight: .bold)
         let font =
-            base.fontDescriptor.withDesign(.serif).map { UIFont(descriptor: $0, size: size) }
+            base.fontDescriptor.withDesign(.serif).flatMap { UIFont(descriptor: $0, size: size) }
             ?? base
         let line = CTLineCreateWithAttributedString(
             NSAttributedString(string: word, attributes: [.font: font]))

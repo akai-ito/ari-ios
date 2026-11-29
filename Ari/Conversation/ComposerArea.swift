@@ -1,6 +1,13 @@
 import AriKit
 import SwiftUI
 
+#if os(macOS)
+    /// The Mac writes at length: its composer is roomier, and made in Mac/.
+    private typealias ComposerBox = RoomyComposer
+#else
+    private typealias ComposerBox = Composer
+#endif
+
 /// The composer with what you've attached. Its own view, holding the draft, so typing redraws only
 /// the composer and not the whole conversation above it; and equatable, so the conversation's
 /// changes (a step, each word of a reply) don't redraw the composer either. Its text field measures
@@ -35,7 +42,7 @@ struct ComposerArea: View, Equatable {
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        Composer(
+        ComposerBox(
             draft: $draft, role: role,
             prompt: asking.map(Self.takesTypedAnswer) == true
                 ? "Answer \(LeadName.current)" : (prompt ?? "Message \(LeadName.current)"),

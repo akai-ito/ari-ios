@@ -133,6 +133,7 @@ come from a phone.</sub></p>
 | Path | What it is |
 | --- | --- |
 | [Ari](Ari) | The app, in SwiftUI for iOS 26: the Desk, Chat, Life, places, Talk and Settings |
+| [Mac](Mac) | Kumo for the Mac: what only the Mac has, around the app's own views ([below](#kumo-for-the-mac)) |
 | [AriKit](AriKit) | Everything but the screens: the protocol's models, the conversation store, the session and its networking, the outbox, the reading pace |
 | [AriNotificationService](AriNotificationService), [AriShare](AriShare), [AriControls](AriControls) | Extensions: decrypting notifications, sharing into Ito, a Control Center control |
 | [AriUITests](AriUITests) | UI tests that drive the app against the demo engine |
@@ -206,6 +207,47 @@ To use your own server from your iPhone, reach it over your tailnet:
 run the app on your iPhone, copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`, which
 git ignores, and set your Apple team there. If you sign with your own team, choose your own bundle
 identifier there too.
+
+## Kumo for the Mac
+
+Kumo, a small native Mac app for macOS 26 on Apple silicon, is built from this project too: one
+window for the chat, with side threads by day in the sidebar and Life at its foot (Journal,
+Places, People, Made); **Reflect** (⇧⌘R), a calm page for writing at length in a side thread of
+its own; a quick window over any app on **⌥Space**; the Desk in the menu bar; Mac notifications
+you can answer in the banner; and a small Settings page. The iPhone keeps Talk, Siri, Share,
+Controls, the browser takeover, places capture, onboarding, the Mail desk and the box's settings.
+
+To build and run it on your Mac:
+
+1. `xcodegen generate`, then open `Ari.xcodeproj`.
+2. In `Config/Local.xcconfig` (see above), set `DEVELOPMENT_TEAM`. The Mac app's bundle identifier
+   is the iPhone's with `.mac` on the end, so a bundle identifier of your own covers both.
+3. Choose the **AriMac** scheme and **My Mac**, and Run (⌘R). Or from Terminal:
+   `xcodebuild -project Ari.xcodeproj -scheme AriMac -configuration Release -derivedDataPath build`,
+   then copy `build/Build/Products/Release/Kumo.app` to `/Applications`.
+4. Connect with your box's address and a token or a fresh code from `ito pair`, as on the phone.
+   Clicking an `ito://pair` link on the Mac fills both in.
+
+⌘↩ sends and Return makes a new line (Settings can swap them); in the quick window Return sends.
+⌘N starts a thread, ⌘1 is Kumo and ⌘2 to ⌘5 open Life. If another app already has ⌥Space,
+Settings offers ⌃⌥Space. Kumo keeps its stream open while it runs, in the menu bar or its window,
+and notifies from it, so the Mac needs no push set up; closing the window leaves Kumo in the menu
+bar.
+
+**How it's shared.** The Mac target compiles the phone's views from `Ari/` in place, less the
+iPhone-only folders listed in `project.yml`, so a fix to the chat, a card or a Life page lands on
+both. Where the Mac differs, the shared file has a small `#if os(iOS)` guard;
+`Mac/Platform/PhoneShims.swift` stands in for the few UIKit names and iPhone-only modifiers the
+views use (`UIImage`, `fullScreenCover`, a navigation bar's title mode). `Mac/` holds only what's
+the Mac's own: the window and sidebar, Reflect, the quick window and its hot key, the menu bar
+Desk, notifications and Settings. Build (Mac) in CI keeps it building: when a phone change breaks
+it, guard the iPhone-only part or add a stand-in. A new screen lands on the phone first; the Mac
+gains one only for reading or writing that's clearly better on a big screen.
+
+In debug builds, `ARI_STILL` and `ARI_CLOCK` run the Mac on the phone's samples too, `ARI_PANE`
+opens `journal`, `places`, `people`, `made`, `reflect`, `desk` or `settings`, `ARI_QUICK` asks the
+quick window a question, and `ARI_SERVER`, `ARI_TOKEN`, `ARI_SAY` and `ARI_DRAFT` work as on the
+phone.
 
 ## Tests
 
@@ -300,7 +342,7 @@ CI checks the Swift with the swift-format that comes with Xcode, configured in
 [.swift-format](.swift-format). To format everything:
 
 ```sh
-swift format format --in-place --recursive Ari AriKit
+swift format format --in-place --recursive Ari Mac AriKit
 ```
 
 ## Licence

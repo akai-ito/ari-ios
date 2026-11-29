@@ -1,7 +1,10 @@
 import AriKit
 import EventKit
-import EventKitUI
 import SwiftUI
+
+#if os(iOS)
+    import EventKitUI
+#endif
 
 /// An event from Coming up, opened in Apple's own event view: details, the map, editing. The box
 /// owns the calendar; the phone finds the same event by its iCal UID, since iCloud syncs it here.
@@ -15,18 +18,29 @@ struct CalendarEventView: View {
     private static let store = EKEventStore()
 
     var body: some View {
-        Group {
-            if let event {
-                EventViewController(event: event, store: Self.store) { dismiss() }
-                    .ignoresSafeArea()
-            } else if looked {
-                details
-            } else {
-                ProgressView().tint(.ariSecondary)
-            }
-        }
-        .task { await find() }
+        #if os(iOS)
+            phone
+        #else
+            // The Mac shows what the box knows; the event itself is in its Calendar.
+            details
+        #endif
     }
+
+    #if os(iOS)
+        private var phone: some View {
+            Group {
+                if let event {
+                    EventViewController(event: event, store: Self.store) { dismiss() }
+                        .ignoresSafeArea()
+                } else if looked {
+                    details
+                } else {
+                    ProgressView().tint(.ariSecondary)
+                }
+            }
+            .task { await find() }
+        }
+    #endif
 
     /// When the phone can't see it (calendar access refused, or iCloud hasn't synced it yet): what
     /// the box knows, plainly.
@@ -38,7 +52,9 @@ struct CalendarEventView: View {
                     if let location = item.location { LabeledContent("Where", value: location) }
                     LabeledContent("Calendar", value: item.calendar.name)
                 } footer: {
-                    Text("Allow calendar access in Settings to open it in Calendar.")
+                    #if os(iOS)
+                        Text("Allow calendar access in Settings to open it in Calendar.")
+                    #endif
                 }
                 .listRowBackground(Color.ariSurface)
             }
@@ -76,31 +92,33 @@ struct CalendarEventView: View {
     }
 }
 
-private struct EventViewController: UIViewControllerRepresentable {
-    let event: EKEvent
-    let store: EKEventStore
-    let done: () -> Void
-
-    func makeUIViewController(context: Context) -> UINavigationController {
-        let controller = EKEventViewController()
-        controller.event = event
-        controller.allowsEditing = true
-        controller.delegate = context.coordinator
-        return UINavigationController(rootViewController: controller)
-    }
-
-    func updateUIViewController(_ controller: UINavigationController, context: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
-
-    final class Coordinator: NSObject, EKEventViewDelegate {
+#if os(iOS)
+    private struct EventViewController: UIViewControllerRepresentable {
+        let event: EKEvent
+        let store: EKEventStore
         let done: () -> Void
-        init(done: @escaping () -> Void) { self.done = done }
 
-        func eventViewController(
-            _ controller: EKEventViewController, didCompleteWith action: EKEventViewAction
-        ) {
-            done()
+        func makeUIViewController(context: Context) -> UINavigationController {
+            let controller = EKEventViewController()
+            controller.event = event
+            controller.allowsEditing = true
+            controller.delegate = context.coordinator
+            return UINavigationController(rootViewController: controller)
+        }
+
+        func updateUIViewController(_ controller: UINavigationController, context: Context) {}
+
+        func makeCoordinator() -> Coordinator { Coordinator(done: done) }
+
+        final class Coordinator: NSObject, EKEventViewDelegate {
+            let done: () -> Void
+            init(done: @escaping () -> Void) { self.done = done }
+
+            func eventViewController(
+                _ controller: EKEventViewController, didCompleteWith action: EKEventViewAction
+            ) {
+                done()
+            }
         }
     }
-}
+#endif

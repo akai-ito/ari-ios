@@ -53,7 +53,9 @@ struct ConnectView: View {
                         .focused($focus, equals: .address)
                         .submitLabel(.next)
                         .onSubmit { focus = .token }
-                        .keyboardType(.URL)
+                        #if os(iOS)
+                            .keyboardType(.URL)
+                        #endif
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }
@@ -82,14 +84,16 @@ struct ConnectView: View {
             .buttonStyle(.plain)
             .disabled(connecting || address.isEmpty || token.isEmpty)
             .opacity(address.isEmpty || token.isEmpty ? 0.5 : 1)
-            if CodeScanner.isAvailable {
-                Button("Scan the code from ito pair", systemImage: "qrcode.viewfinder") {
-                    scanning = true
+            #if os(iOS)
+                if CodeScanner.isAvailable {
+                    Button("Scan the code from ito pair", systemImage: "qrcode.viewfinder") {
+                        scanning = true
+                    }
+                    .font(.subheadline)
+                    .foregroundStyle(.ariSecondary)
+                    .buttonStyle(.plain)
                 }
-                .font(.subheadline)
-                .foregroundStyle(.ariSecondary)
-                .buttonStyle(.plain)
-            }
+            #endif
             if let cancel {
                 Button("Not now", action: cancel)
                     .font(.subheadline)
@@ -116,15 +120,17 @@ struct ConnectView: View {
         .task {
             if let pairing { use(pairing) }
         }
-        .sheet(isPresented: $scanning) {
-            ScanSheet { text in
-                guard let link = URL(string: text), let pairing = Connector.pairing(from: link)
-                else { return false }
-                scanning = false
-                use(PairingLink(address: pairing.address, code: pairing.code))
-                return true
+        #if os(iOS)
+            .sheet(isPresented: $scanning) {
+                ScanSheet { text in
+                    guard let link = URL(string: text), let pairing = Connector.pairing(from: link)
+                    else { return false }
+                    scanning = false
+                    use(PairingLink(address: pairing.address, code: pairing.code))
+                    return true
+                }
             }
-        }
+        #endif
         #if DEBUG
             .task {
                 guard let debug = DebugScript.connection else { return }
@@ -210,7 +216,11 @@ struct ConnectView: View {
 extension ConnectView {
     /// What the server calls this device in its list of paired devices.
     fileprivate static var deviceName: String {
-        UIDevice.current.name
+        #if os(iOS)
+            UIDevice.current.name
+        #else
+            Host.current().localizedName ?? "Mac"
+        #endif
     }
 }
 
