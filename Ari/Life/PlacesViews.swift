@@ -648,7 +648,8 @@ enum TripFrame {
         // The places that hold the time, so a day trip far out doesn't shrink the rest.
         let points = [centre] + places.prefix(12).map(CLLocationCoordinate2D.init)
         return .around(points, pad: 1.5, least: 0.06)
-            ?? MKCoordinateRegion(center: centre, span: .init(latitudeDelta: 1, longitudeDelta: 1.4))
+            ?? MKCoordinateRegion(
+                center: centre, span: .init(latitudeDelta: 1, longitudeDelta: 1.4))
     }
 }
 

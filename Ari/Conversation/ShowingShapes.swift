@@ -57,7 +57,8 @@ enum InlineWords {
             return AttributedString(source)
         }
         let options = AttributedString.MarkdownParsingOptions(
-            interpretedSyntax: .inlineOnlyPreservingWhitespace, failurePolicy: .returnPartiallyParsedIfPossible)
+            interpretedSyntax: .inlineOnlyPreservingWhitespace,
+            failurePolicy: .returnPartiallyParsedIfPossible)
         guard var parsed = try? AttributedString(markdown: source, options: options) else {
             return AttributedString(source)
         }
@@ -67,10 +68,12 @@ enum InlineWords {
         }
         // A bare address reads as a link too.
         if !parsed.runs.contains(where: { $0.link != nil }),
-            let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
+            let detector = try? NSDataDetector(
+                types: NSTextCheckingResult.CheckingType.link.rawValue)
         {
             let plain = String(parsed.characters)
-            for match in detector.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
+            for match in detector.matches(in: plain, range: NSRange(plain.startIndex..., in: plain))
+            {
                 guard let url = match.url, let range = Range(match.range, in: plain),
                     let lower = AttributedString.Index(range.lowerBound, within: parsed),
                     let upper = AttributedString.Index(range.upperBound, within: parsed)

@@ -99,7 +99,8 @@ struct PlaceTitleTests {
         let month = LifeCalendar.range(.month, around: "2026-11-24")
         await places.refresh(month)
         #expect(await places.all.filter(\.wantsGuess).map(\.id) == ["p1"])
-        try await places.guess("p1", PlaceGuess(name: "Orrin's", category: "Restaurant", metres: 18))
+        try await places.guess(
+            "p1", PlaceGuess(name: "Orrin's", category: "Restaurant", metres: 18))
         let sent = try #require(await server.asked.last)
         #expect(sent.method == .put && sent.path == "/v0/places/p1/guess")
         let body = try JSONSerialization.jsonObject(with: sent.body ?? Data()) as? [String: Any]
@@ -126,10 +127,13 @@ struct MovesAndTripsTests {
         #expect(LifeReading.move(via) == "36\u{00A0}min via Haymarket · 8.2\u{00A0}km")
         #expect(LifeReading.move(try Self.move("")) == "36\u{00A0}min · 8.2\u{00A0}km")
         #expect(
-            LifeReading.move(try Self.move(#","mode":"walk""#)) == "36\u{00A0}min walk · 8.2\u{00A0}km")
+            LifeReading.move(try Self.move(#","mode":"walk""#))
+                == "36\u{00A0}min walk · 8.2\u{00A0}km")
         // An older server's guesses from the speed say nothing they can't be sure of.
-        #expect(LifeReading.move(try Self.move(#","mode":"ride""#)) == "36\u{00A0}min · 8.2\u{00A0}km")
-        #expect(LifeReading.move(try Self.move(#","mode":"cycle""#)) == "36\u{00A0}min · 8.2\u{00A0}km")
+        #expect(
+            LifeReading.move(try Self.move(#","mode":"ride""#)) == "36\u{00A0}min · 8.2\u{00A0}km")
+        #expect(
+            LifeReading.move(try Self.move(#","mode":"cycle""#)) == "36\u{00A0}min · 8.2\u{00A0}km")
         let changes = try Self.move(
             #","via":[{"place":"a","title":"Haymarket","latitude":0,"longitude":0,"minutes":2},{"place":"b","title":"Waverley","latitude":0,"longitude":0,"minutes":3},{"place":"c","title":"Leith Walk","latitude":0,"longitude":0,"minutes":2}]"#
         )
@@ -145,7 +149,8 @@ struct MovesAndTripsTests {
         let trip = try decode(
             AwayTrip.self,
             #"{\#(fields),"bounds":{"south":31.58,"west":-8.05,"north":31.68,"east":-7.93}}"#)
-        #expect(trip.bounds == AwayTrip.Bounds(south: 31.58, west: -8.05, north: 31.68, east: -7.93))
+        #expect(
+            trip.bounds == AwayTrip.Bounds(south: 31.58, west: -8.05, north: 31.68, east: -7.93))
         #expect(try decode(AwayTrip.self, "{\(fields)}").bounds == nil)
     }
 }
@@ -178,7 +183,8 @@ struct DaysFollowTodayTests {
         }
         let now = try #require(ISO8601DateFormatter().date(from: "2026-11-29T12:00:00Z"))
         let plans = [
-            try plan("late", "2026-11-30T09:00:00.000Z"), try plan("gone", "2026-11-29T08:00:00.000Z"),
+            try plan("late", "2026-11-30T09:00:00.000Z"),
+            try plan("gone", "2026-11-29T08:00:00.000Z"),
             try plan("soon", "2026-11-29T18:00:00.000Z"),
         ]
         #expect(PlanReading.next(plans, now: now)?.id == "soon")

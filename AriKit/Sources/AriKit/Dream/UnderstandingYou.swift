@@ -122,7 +122,8 @@ public final class UnderstandingYou {
             askAgain(question, because: error)
             throw error
         }
-        return try await answer(question, QuestionReply(audio: uploaded.attachment.id), saying: "Aloud")
+        return try await answer(
+            question, QuestionReply(audio: uploaded.attachment.id), saying: "Aloud")
     }
 
     /// Confirms an answer on its card at once, and moves it on after the beat.

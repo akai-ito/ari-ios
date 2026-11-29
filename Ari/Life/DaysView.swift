@@ -152,7 +152,9 @@ private struct DayZoom: View {
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.ariTertiary)
                 }
                 .padding(14)
-                .background(Color.ariSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .background(
+                    Color.ariSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                )
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

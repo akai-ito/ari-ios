@@ -42,7 +42,8 @@
                 path.wrappedValue = NavigationPath([.journal] as [LifeRoute])
             case "visits":
                 finder.section = .places
-                path.wrappedValue = NavigationPath([.place("orrins"), .visits("orrins")] as [LifeRoute])
+                path.wrappedValue = NavigationPath(
+                    [.place("orrins"), .visits("orrins")] as [LifeRoute])
             case "trip":
                 finder.section = .places
                 if let trip = trips.first(where: { $0.title == "Japan" }) {

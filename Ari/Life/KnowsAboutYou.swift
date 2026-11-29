@@ -17,26 +17,26 @@ struct KnowsAboutYouPage: View {
 
     var body: some View {
         ScrollView {
-                VStack(alignment: .leading, spacing: 15) {
-                    header
-                    OfflineLine()
-                    if hidesYou {
-                        LifeQuiet(
-                            text:
-                                "Life is hidden on this iPhone, and what I know about you with it.")
-                    } else if let about = summaries?.aboutYou {
-                        known(about)
-                    } else {
-                        ProgressView().frame(maxWidth: .infinity)
-                    }
-                    knowYou
-                    if !hidesYou { everything }
+            VStack(alignment: .leading, spacing: 15) {
+                header
+                OfflineLine()
+                if hidesYou {
+                    LifeQuiet(
+                        text:
+                            "Life is hidden on this iPhone, and what I know about you with it.")
+                } else if let about = summaries?.aboutYou {
+                    known(about)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity)
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 40)
-                .frame(maxWidth: Rhythm.column, alignment: .leading)
-                .frame(maxWidth: .infinity)
+                knowYou
+                if !hidesYou { everything }
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 40)
+            .frame(maxWidth: Rhythm.column, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
         .background(.ariBackground)

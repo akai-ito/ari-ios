@@ -119,7 +119,9 @@ struct DeskScreen: View {
                 switch DebugScript.desk {
                 case "needs", "upto": opened = .needsYou
                 case "sky", "line", "done", "today", "wrong", "lower":
-                    path = NavigationPath([.sky(DreamReading.sky(now: DeskClock.now(), state: dreams?.state))] as [DeskRoute])
+                    path = NavigationPath(
+                        [.sky(DreamReading.sky(now: DeskClock.now(), state: dreams?.state))]
+                            as [DeskRoute])
                 case "plans", "plan": path = NavigationPath([.plans] as [DeskRoute])
                 case "know", "tracks": path = NavigationPath([.know] as [DeskRoute])
                 case "knowyou", "question": path = NavigationPath([.know, .knowYou] as [DeskRoute])
@@ -196,7 +198,8 @@ struct DeskScreen: View {
         .accessibilityHint(
             isDreaming
                 ? "Watch the dream"
-                : asking > 0 ? (asking == 1 ? "1 question waiting" : "\(asking) questions waiting") : ""
+                : asking > 0
+                    ? (asking == 1 ? "1 question waiting" : "\(asking) questions waiting") : ""
         )
         .overlay(alignment: .topTrailing) {
             if asking > 0, !asleep {
@@ -489,9 +492,10 @@ struct PlansCue: View {
         let calendar = Calendar.current
         let time = date.formatted(DeskTime.time)
         if calendar.isDate(date, inSameDayAs: now) { return time }
-        let days = calendar.dateComponents(
-            [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)
-        ).day ?? 0
+        let days =
+            calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)
+            ).day ?? 0
         if days < 7 { return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)" }
         return date.formatted(.dateTime.day().month(.abbreviated))
     }

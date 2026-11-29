@@ -70,7 +70,8 @@ final class PlaceGuesser {
         let category = nearest.item.pointOfInterestCategory?.rawValue
             .replacingOccurrences(of: "MKPOICategory", with: "")
         return PlaceGuess(
-            name: String(nearest.name.prefix(120)), category: category.map { String($0.prefix(64)) },
+            name: String(nearest.name.prefix(120)),
+            category: category.map { String($0.prefix(64)) },
             metres: Int(nearest.metres.rounded()))
     }
 

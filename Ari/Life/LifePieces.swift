@@ -82,7 +82,8 @@ struct ZoomScale: View {
                                 .weight(level == zoom ? .semibold : .regular)
                         )
                         .foregroundStyle(
-                            level == zoom ? Color.ariBackground : wide ? .ariSecondary : .ariTertiary
+                            level == zoom
+                                ? Color.ariBackground : wide ? .ariSecondary : .ariTertiary
                         )
                         .padding(.horizontal, wide ? 6 : 9)
                         .padding(.vertical, wide ? 7 : 5)
