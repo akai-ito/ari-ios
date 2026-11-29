@@ -153,13 +153,13 @@ struct MotionTests {
         #expect(
             TripReading.heading(of: .init(id: "fri", date: "2026-11-06"), locale: english)
                 == "Friday 6 November")
-        #expect(TripReading.move(.init(mode: .walk, minutes: 6)) == "6 min walk")
-        #expect(TripReading.move(.init(mode: .tram, minutes: 25)) == "25 min by tram")
+        #expect(TripReading.move(.init(mode: .walk, minutes: 6)) == "6\u{00A0}min walk")
+        #expect(TripReading.move(.init(mode: .tram, minutes: 25)) == "25\u{00A0}min by tram")
         #expect(
             TripReading.move(
                 .init(mode: .train, minutes: 60, detail: "Firenze SMN → Pisa Centrale"))
-                == "1 h by train · Firenze SMN → Pisa Centrale")
-        #expect(TripReading.duration(80) == "1 h 20 min")
+                == "1\u{00A0}h by train · Firenze SMN → Pisa Centrale")
+        #expect(TripReading.duration(80) == "1\u{00A0}h\u{00A0}20\u{00A0}min")
         #expect(TripReading.when("2026-11-08T09:12", locale: english) == "Sun 8 Nov, 09:12")
         #expect(TripReading.leftText(3) == "3 to do" && TripReading.leftText(0) == "All done")
     }
@@ -186,7 +186,7 @@ struct MotionTests {
                 .init(id: "boboli", text: "Fit in the Boboli Gardens", about: ["boboli"]),
             ])
         let leg = try #require(TripReading.next(trip, state: [:], locale: english))
-        #expect(leg.detail == "Sun 8 Nov, 09:12 · Firenze SMN → Pisa Centrale · 1 h")
+        #expect(leg.detail == "Sun 8 Nov, 09:12 · Firenze SMN → Pisa Centrale · 1\u{00A0}h")
         #expect(leg.booking == tickets && leg.mode == .train && leg.isTimed)
         let ticked: MotionState = [TripReading.todoList: ["book-pisa": .init(done: true)]]
         let place = try #require(TripReading.next(trip, state: ticked, locale: english))

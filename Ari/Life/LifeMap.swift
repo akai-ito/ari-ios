@@ -104,75 +104,108 @@ extension MKCoordinateRegion {
     }
 }
 
-/// A muted, dark MapKit map with Life's marks over it. The year turns it into a globe.
+extension EnvironmentValues {
+    /// Where a full-screen map's names can go, top to bottom, in global coordinates: under the
+    /// controls floating at the top and above the sheet. `nil` lets them use the whole map.
+    @Entry var lifeMapClear: ClosedRange<CGFloat>? = nil
+}
+
+/// Where the map is looking, for the names to follow it as it moves. Only the names read it, so
+/// the rest of the map isn't drawn again for every frame of a pan.
+@Observable
+private final class MapLook {
+    var region: MKCoordinateRegion?
+}
+
+/// A muted, dark MapKit map with Life's marks over it. The year turns it into a globe. The names
+/// float over it, placed by `MapLabelLayout` so none covers Kumo, another name or a control.
 struct LifeMapView: View {
     let scene: MapScene
     var interactive = true
 
+    @Environment(\.lifeMapClear) private var clearBand
     @State private var position: MapCameraPosition = .automatic
     @State private var lonSpan: Double = 0.1
+    @State private var look = MapLook()
 
     var body: some View {
         GeometryReader { geometry in
             let perDegree = geometry.size.width / max(lonSpan, 0.000_01)
-            Map(position: $position, interactionModes: interactive ? .all : []) {
-                ForEach(scene.glows) { glow in
-                    Annotation("", coordinate: glow.coordinate, anchor: .center) {
-                        GlowSpot(weight: glow.weight, side: side(glow, perDegree))
+            MapReader { proxy in
+                map(perDegree)
+                    .coordinateSpace(.named(MapNames.space))
+                    .overlay {
+                        MapNames(
+                            scene: scene, proxy: proxy, look: look,
+                            clear: clear(geometry.frame(in: .global)))
                     }
-                    .annotationTitles(.hidden)
-                }
-                ForEach(Array(scene.faint.enumerated()), id: \.offset) { _, way in
-                    MapPolyline(coordinates: way, contourStyle: scene.globe ? .geodesic : .straight)
-                        .stroke(
-                            Color.ariBone.opacity(scene.globe ? 0.7 : 0.4),
-                            style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 5]))
-                }
-                if scene.trail.count > 1 {
-                    MapPolyline(coordinates: scene.trail)
-                        .stroke(
-                            Color.ariBone.opacity(0.85),
-                            style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.1, 5.5]))
-                }
-                ForEach(Array(scene.stops.enumerated()), id: \.offset) { _, stop in
-                    Annotation("", coordinate: stop, anchor: .center) { StopRing() }
-                        .annotationTitles(.hidden)
-                }
-                if let selected = scene.selected {
-                    Annotation("", coordinate: selected, anchor: .center) { SelectedRing() }
-                        .annotationTitles(.hidden)
-                }
-                ForEach(scene.labels) { label in
-                    Annotation("", coordinate: label.coordinate, anchor: .center) {
-                        MapTag(label: label)
-                    }
-                    .annotationTitles(.hidden)
-                }
-                if let kumo = scene.kumo {
-                    Annotation("", coordinate: kumo, anchor: .bottom) {
-                        KumoOnMap(size: scene.kumoSize, mood: scene.kumoMood)
-                    }
-                    .annotationTitles(.hidden)
-                }
             }
-            .mapStyle(
-                .standard(
-                    elevation: scene.globe ? .realistic : .flat, emphasis: .muted,
-                    pointsOfInterest: .excludingAll, showsTraffic: false)
-            )
-            .mapControlVisibility(.hidden)
-            .overlay {
-                // The globe's land comes in colour at that height: dimmed to sit with the rest.
-                if scene.globe { Color.black.opacity(0.42).allowsHitTesting(false) }
-            }
-            .environment(\.colorScheme, .dark)
-            .onMapCameraChange(frequency: .continuous) { context in
-                lonSpan = context.region.span.longitudeDelta
-            }
-            .onAppear { place(scene) }
-            .onChange(of: scene) { _, scene in withAnimation(.smooth) { place(scene) } }
         }
         .background(Color(red: 0.11, green: 0.115, blue: 0.13))
+    }
+
+    /// Where names can go, in the map's own space: within the clear band when it's under
+    /// controls, and a little in from its edges.
+    private func clear(_ frame: CGRect) -> CGRect {
+        let top = max(6, (clearBand?.lowerBound ?? frame.minY) - frame.minY)
+        let bottom = min(frame.height - 6, (clearBand?.upperBound ?? frame.maxY) - frame.minY)
+        return CGRect(x: 6, y: top, width: max(frame.width - 12, 0), height: max(bottom - top, 0))
+    }
+
+    private func map(_ perDegree: Double) -> some View {
+        Map(position: $position, interactionModes: interactive ? .all : []) {
+            ForEach(scene.glows) { glow in
+                Annotation("", coordinate: glow.coordinate, anchor: .center) {
+                    GlowSpot(weight: glow.weight, side: side(glow, perDegree))
+                }
+                .annotationTitles(.hidden)
+            }
+            ForEach(Array(scene.faint.enumerated()), id: \.offset) { _, way in
+                MapPolyline(coordinates: way, contourStyle: scene.globe ? .geodesic : .straight)
+                    .stroke(
+                        Color.ariBone.opacity(scene.globe ? 0.7 : 0.4),
+                        style: StrokeStyle(lineWidth: 2, lineCap: .round, dash: [0.1, 5]))
+            }
+            if scene.trail.count > 1 {
+                MapPolyline(coordinates: scene.trail)
+                    .stroke(
+                        Color.ariBone.opacity(0.85),
+                        style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [0.1, 5.5]))
+            }
+            ForEach(Array(scene.stops.enumerated()), id: \.offset) { _, stop in
+                Annotation("", coordinate: stop, anchor: .center) { StopRing() }
+                    .annotationTitles(.hidden)
+            }
+            if let selected = scene.selected {
+                Annotation("", coordinate: selected, anchor: .center) { SelectedRing() }
+                    .annotationTitles(.hidden)
+            }
+            if let kumo = scene.kumo {
+                Annotation("", coordinate: kumo, anchor: .bottom) {
+                    KumoOnMap(size: scene.kumoSize, mood: scene.kumoMood)
+                }
+                .annotationTitles(.hidden)
+            }
+        }
+        .mapStyle(
+            .standard(
+                elevation: scene.globe ? .realistic : .flat, emphasis: .muted,
+                pointsOfInterest: .excludingAll, showsTraffic: false)
+        )
+        .mapControlVisibility(.hidden)
+        .overlay {
+            // The globe's land comes in colour at that height: dimmed to sit with the rest.
+            if scene.globe { Color.black.opacity(0.42).allowsHitTesting(false) }
+        }
+        .environment(\.colorScheme, .dark)
+        .onMapCameraChange(frequency: .continuous) { context in
+            if context.region.span.longitudeDelta != lonSpan {
+                lonSpan = context.region.span.longitudeDelta
+            }
+            look.region = context.region
+        }
+        .onAppear { place(scene) }
+        .onChange(of: scene) { _, scene in withAnimation(.smooth) { place(scene) } }
     }
 
     private func place(_ scene: MapScene) {
@@ -237,6 +270,42 @@ struct SelectedRing: View {
     }
 }
 
+/// The map's names, over it: the most important first, each beside its place where it fits, and
+/// left off where it doesn't.
+private struct MapNames: View {
+    static let space = "lifeMap"
+
+    let scene: MapScene
+    let proxy: MapProxy
+    let look: MapLook
+    let clear: CGRect
+
+    var body: some View {
+        // Read so the names follow the map as it moves.
+        let _ = look.region
+        let space = NamedCoordinateSpace.named(Self.space)
+        let points = scene.labels.map { proxy.convert($0.coordinate, to: space) }
+        let shown = scene.labels.indices.filter { points[$0] != nil }
+        let kumo = scene.kumo.flatMap { proxy.convert($0, to: space) }.map {
+            MapLabelLayout.kumo(at: $0, size: scene.kumoSize)
+        }
+        let logo = CGRect(x: 0, y: clear.maxY - 24, width: 108, height: 30)
+        let centres = MapLabelLayout.place(
+            shown.map { index in
+                let label = scene.labels[index]
+                return MapLabelLayout.Item(
+                    point: points[index] ?? .zero, size: MapTag.size(label), below: label.below)
+            }, clear: clear, avoiding: [kumo, logo].compactMap(\.self))
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(zip(shown, centres)), id: \.0) { index, centre in
+                if let centre { MapTag(label: scene.labels[index]).position(centre) }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .allowsHitTesting(false)
+    }
+}
+
 /// A name on the map, small, on a dark pill.
 struct MapTag: View {
     let label: MapScene.Label
@@ -249,7 +318,17 @@ struct MapTag: View {
             .padding(.vertical, 2)
             .background(Color.ariBackground.opacity(0.72), in: Capsule())
             .fixedSize()
-            .offset(y: label.below ? 15 : -15)
+    }
+
+    /// The pill's size, as drawn, for placing it.
+    static func size(_ label: MapScene.Label) -> CGSize {
+        let font =
+            label.strong
+            ? UIFont.systemFont(
+                ofSize: UIFont.preferredFont(forTextStyle: .caption1).pointSize, weight: .semibold)
+            : UIFont.preferredFont(forTextStyle: .caption2)
+        let text = (label.text as NSString).size(withAttributes: [.font: font])
+        return CGSize(width: ceil(text.width) + 12, height: ceil(font.lineHeight) + 4)
     }
 }
 

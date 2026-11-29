@@ -4,24 +4,32 @@ import Foundation
 public enum LifeReading {
     // MARK: - Durations and distances
 
-    /// Minutes as the thread says them: "50 min", "4 h 05", "2 h".
+    /// The space inside a duration or a distance, so "2 h 30" never breaks across lines.
+    public static let hardSpace = "\u{00A0}"
+
+    /// Minutes as the thread says them: "50 min", "4 h 05", "2 h", with hard spaces.
     public static func duration(minutes: Int) -> String {
-        if minutes < 60 { return "\(max(minutes, 1)) min" }
+        if minutes < 60 { return "\(max(minutes, 1))\(hardSpace)min" }
         let hours = minutes / 60
         let rest = minutes % 60
-        return rest == 0 ? "\(hours) h" : String(format: "%d h %02d", hours, rest)
+        return rest == 0
+            ? "\(hours)\(hardSpace)h"
+            : "\(hours)\(hardSpace)h\(hardSpace)\(String(format: "%02d", rest))"
     }
 
-    /// Hours in a ranked list: "160 h", "22 h", "45 min".
+    /// Hours in a ranked list: "160 h", "22 h", "45 min", with hard spaces.
     public static func hours(_ hours: Double) -> String {
-        hours < 1 ? "\(Int((hours * 60).rounded())) min" : "\(Int(hours.rounded())) h"
+        hours < 1
+            ? "\(Int((hours * 60).rounded()))\(hardSpace)min"
+            : "\(Int(hours.rounded()))\(hardSpace)h"
     }
 
     public static func distance(metres: Int) -> String {
         metres < 1000
-            ? "\(metres) m"
+            ? "\(metres)\(hardSpace)m"
             : metres < 10_000
-                ? String(format: "%.1f km", Double(metres) / 1000) : "\(metres / 1000) km"
+                ? String(format: "%.1f", Double(metres) / 1000) + "\(hardSpace)km"
+                : "\(metres / 1000)\(hardSpace)km"
     }
 
     // MARK: - A day of places
@@ -78,12 +86,45 @@ public enum LifeReading {
         {
             let name = LifeCalendar.calendar.weekdaySymbols[usual.key - 1]
             let minutes = usual.value.map(\.1).reduce(0, +) / max(usual.value.count, 1)
-            line += " · \(name)s, about \(duration(minutes: minutes))"
+            line += " · \(name)s, about\(hardSpace)\(duration(minutes: minutes))"
         } else if count >= 2 {
             let minutes = page.visits.map(\.minutes).reduce(0, +) / max(count, 1)
-            line += " · about \(duration(minutes: minutes)) each"
+            line += " · about\(hardSpace)\(duration(minutes: minutes)) each"
         }
         return line
+    }
+
+    /// Who you went with: "Omar twice, Leo once · Mira tonight", or `nil` when no one's known.
+    public static func companions(_ page: PlacePage, today: String) -> String? {
+        let together = page.companions.filter { $0.visits > 0 }.prefix(3).map {
+            "\($0.name) \(times($0.visits))"
+        }
+        let next = page.companions.compactMap { companion in
+            companion.next.map { (companion.name, $0) }
+        }
+        .sorted { $0.1.day < $1.1.day }
+        .first.map { name, next in "\(name) \(soonWords(next.day, at: next.at, today: today))" }
+        let parts = [together.isEmpty ? nil : together.joined(separator: ", "), next]
+            .compactMap(\.self)
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    /// "once", "twice", "3 times".
+    public static func times(_ count: Int) -> String {
+        count == 1 ? "once" : count == 2 ? "twice" : "\(count) times"
+    }
+
+    /// When something soon is: "tonight", "today", "tomorrow", "on Thursday", "on 3 Dec".
+    static func soonWords(_ day: String, at: Timestamp?, today: String) -> String {
+        let days = LifeCalendar.distance(from: today, to: day)
+        let evening =
+            at.map { LifeCalendar.calendar.component(.hour, from: $0.date) >= 17 } ?? false
+        switch days {
+        case ...0: return evening ? "tonight" : "today"
+        case 1: return "tomorrow"
+        case 2...6: return "on \(LifeCalendar.format(day, "EEEE"))"
+        default: return "on \(LifeCalendar.format(day, "d MMM"))"
+        }
     }
 
     /// Under a place's name in a list: its street or Apple's name, and the town.
@@ -133,13 +174,31 @@ public enum LifeReading {
         return LifeCalendar.distance(from: seen.day, to: today) >= 60
     }
 
-    /// What's coming up, short: "Birthday · Fri 4", "Run tonight", "Here 19 Dec".
-    public static func comingUp(_ item: PersonComingUp, today: String) -> String {
+    /// What's coming up, in two parts so the date is never the part cut short: the title, without
+    /// the person's own name when it's theirs ("Run with Leo" on Leo's row is "Run"), and when,
+    /// with what goes between them.
+    public struct ComingUpWords: Sendable, Equatable {
+        public let title: String
+        public let when: String
+        /// " " before "tonight", "today" and "tomorrow"; " · " before a date.
+        public let separator: String
+
+        public var text: String { title + separator + when }
+    }
+
+    public static func comingUpWords(_ item: PersonComingUp, today: String, name: String? = nil)
+        -> ComingUpWords
+    {
         let days = LifeCalendar.distance(from: today, to: item.day)
         let evening =
             item.at.map { LifeCalendar.calendar.component(.hour, from: $0.date) >= 17 } ?? false
+        let title =
+            item.kind == .birthday
+            ? "Birthday" : name.map { without(name: $0, in: item.title) } ?? item.title
         if item.kind != .birthday, days == 0 || days == 1 {
-            return "\(item.title) \(days == 0 ? (evening ? "tonight" : "today") : "tomorrow")"
+            return ComingUpWords(
+                title: title, when: days == 0 ? (evening ? "tonight" : "today") : "tomorrow",
+                separator: " ")
         }
         let when =
             days == 0
@@ -149,10 +208,56 @@ public enum LifeReading {
                 : days <= 14
                     ? LifeCalendar.format(item.day, "EEE d")
                     : LifeCalendar.format(item.day, "d MMM")
-        switch item.kind {
-        case .birthday: return "Birthday · \(when)"
-        default: return "\(item.title) · \(when)"
+        return ComingUpWords(title: title, when: when, separator: " · ")
+    }
+
+    /// What's coming up, short: "Birthday · Fri 4", "Run tonight", "Here for Christmas · 23 Dec".
+    public static func comingUp(_ item: PersonComingUp, today: String, name: String? = nil)
+        -> String
+    {
+        comingUpWords(item, today: today, name: name).text
+    }
+
+    /// A title without someone's own name, for their row: "Run with Leo" is "Run", "Tilly's back
+    /// in town" is "Back in town", "Dinner with Omar and Leo" on Omar's row is "Dinner with Leo".
+    /// A title that's nothing but their name stays as it is.
+    public static func without(name: String, in title: String) -> String {
+        let first = name.split(separator: " ").first.map(String.init)
+        let names = [name, first].compactMap(\.self).filter { $0.count >= 2 }
+        var text = title
+        for name in Set(names).sorted(by: { $0.count > $1.count }) {
+            let n = NSRegularExpression.escapedPattern(for: name)
+            for pattern in [
+                #"\b\#(n)['’]s\s+(?:and|&)\s+"#, #"\b\#(n)\s+(?:and|&)\s+"#,
+                #"\s*(?:,|\band\b|&)\s*\b\#(n)(?:['’]s)?\b"#,
+                #"\s*\b(?:with|for|to|and|at)\s+\#(n)(?:['’]s)?\b"#, #"\b\#(n)['’]s\s*"#,
+                #"\b\#(n)\b\s*"#,
+            ] {
+                text = text.replacingOccurrences(
+                    of: pattern, with: "", options: [.regularExpression, .caseInsensitive])
+            }
         }
+        text = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ,;:·-–—"))
+        guard let head = text.first else { return title }
+        return head.uppercased() + text.dropFirst()
+    }
+
+    /// Kumo's line about who's drifting, from when you last saw them and what's next: "Tilly's
+    /// drifted: not since August. Back in town on Mon 7." `nil` when no one has.
+    public static func drift(_ people: [PersonSummary], today: String) -> String? {
+        let drifting = people.filter { drifted($0.lastSeen, today: today) }
+        guard let first = drifting.first, let seen = first.lastSeen else { return nil }
+        var line = "\(first.name)'s drifted: not since \(LifeCalendar.format(seen.day, "MMMM"))."
+        if let next = first.comingUp.first {
+            let words = comingUpWords(next, today: today, name: first.name)
+            let on = words.separator == " " || words.when == "today" || words.when == "tomorrow"
+            line += " \(words.title)\(on ? " " : " on ")\(words.when)."
+        }
+        if drifting.count > 1, let other = drifting.dropFirst().first, let since = other.lastSeen {
+            line += " \(other.name) too, not since \(LifeCalendar.format(since.day, "MMMM"))."
+        }
+        return line
     }
 
     /// Soon enough to light in amber: within two weeks.

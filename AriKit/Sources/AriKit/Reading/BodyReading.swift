@@ -155,8 +155,8 @@ public enum BodyReading {
         if session.kind.plain == .lift, !result.sets.isEmpty {
             parts.append(result.sets.map(setsLine).joined(separator: " · "))
         } else {
-            if let minutes = result.minutes { parts.append("\(Int(minutes.rounded())) min") }
-            if let km = result.distanceKm { parts.append("\(decimal(km)) km") }
+            if let minutes = result.minutes { parts.append("\(Int(minutes.rounded()))\u{00A0}min") }
+            if let km = result.distanceKm { parts.append("\(decimal(km))\u{00A0}km") }
             if let pace = result.pace { parts.append("\(Pace.text(pace))/km") }
             if let heart = result.heartAvg { parts.append("\(heart) bpm") }
             if parts.isEmpty, !result.sets.isEmpty {
@@ -227,7 +227,8 @@ public enum BodyReading {
         if planned?.minutes != nil || result?.minutes != nil {
             rows.append(
                 Comparison(
-                    label: "Time", planned: planned?.minutes.map { "\(Int($0.rounded())) min" },
+                    label: "Time",
+                    planned: planned?.minutes.map { "\(Int($0.rounded()))\u{00A0}min" },
                     done: result?.minutes.map(clock),
                     verdict: within(result?.minutes, of: planned?.minutes)))
         }
@@ -369,7 +370,7 @@ public enum BodyReading {
     public static func duration(_ minutes: Double) -> String {
         let total = Int(minutes.rounded())
         return total >= 60
-            ? "\(total / 60)h \(String(format: "%02d", total % 60))m" : "\(total)m"
+            ? "\(total / 60)h\u{00A0}\(String(format: "%02d", total % 60))m" : "\(total)m"
     }
 
     /// 31.2 minutes as "31:12".

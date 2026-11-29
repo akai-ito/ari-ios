@@ -87,8 +87,9 @@ public enum TrainingReading {
         guard isTime(training.goal.target) else { return nil }
         let seconds = Int(gap.rounded())
         return seconds < 60
-            ? "\(seconds) s to go"
-            : "\(seconds / 60) min" + (seconds % 60 == 0 ? "" : " \(seconds % 60) s") + " to go"
+            ? "\(seconds)\u{00A0}s to go"
+            : "\(seconds / 60)\u{00A0}min"
+                + (seconds % 60 == 0 ? "" : "\u{00A0}\(seconds % 60)\u{00A0}s") + " to go"
     }
 
     /// A result as a number: a time such as "20:41" or "1:02:03" in seconds, or a plain number.

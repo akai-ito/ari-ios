@@ -213,9 +213,16 @@ struct LifeOverMap<Ground: View, Under: View, Sheet: View>: View {
     @ViewBuilder var under: Under
     @ViewBuilder var sheet: Sheet
 
+    /// The bottom of the controls at the top and the top of the sheet, in global coordinates, so
+    /// the map's names stay between them.
+    @State private var controlsBottom: CGFloat?
+    @State private var sheetTop: CGFloat?
+
     var body: some View {
         ZStack(alignment: .top) {
-            ground.ignoresSafeArea()
+            ground
+                .ignoresSafeArea()
+                .environment(\.lifeMapClear, clear)
             LinearGradient(
                 stops: [
                     .init(color: Color.ariBackground.opacity(0.96), location: 0),
@@ -230,11 +237,23 @@ struct LifeOverMap<Ground: View, Under: View, Sheet: View>: View {
                 LifeTop()
                 under
             }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).maxY
+            } action: {
+                controlsBottom = $0
+            }
             .padding(.horizontal, 20)
             .padding(.top, 8)
-            RestingSheet(height: sheetHeight) { sheet }
+            RestingSheet(height: sheetHeight, onTop: { sheetTop = $0 }) { sheet }
         }
         .background(Color.ariBackground)
+    }
+
+    /// Between the controls and the sheet, with a little room each side.
+    private var clear: ClosedRange<CGFloat>? {
+        guard let top = controlsBottom, let bottom = sheetTop else { return nil }
+        let (lower, upper) = (top + 6, bottom - 6)
+        return lower < upper ? lower...upper : nil
     }
 }
 

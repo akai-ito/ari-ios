@@ -238,7 +238,9 @@ enum PlacesWords {
         guard let day = log?.day(.now) else { return "None" }
         guard day.runs > 0 else { return "None" }
         let minutes = Int((day.live / 60).rounded())
-        let time = minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
+        let time =
+            minutes < 60
+            ? "\(minutes)\u{00A0}min" : "\(minutes / 60)\u{00A0}h\u{00A0}\(minutes % 60)\u{00A0}min"
         return "\(time) · \(day.runs) \(day.runs == 1 ? "run" : "runs")"
     }
 

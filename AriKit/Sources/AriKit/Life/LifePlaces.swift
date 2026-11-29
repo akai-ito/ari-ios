@@ -112,7 +112,7 @@ public final class LifePlaces {
             places[range] = list.map { $0.id == place.id ? place : $0 }
         }
         if let page = pages[place.id] {
-            pages[place.id] = PlacePage(place: place, visits: page.visits)
+            pages[place.id] = page.with(place)
         }
     }
 

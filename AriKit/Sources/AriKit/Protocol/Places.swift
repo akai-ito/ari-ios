@@ -129,10 +129,73 @@ public struct PlaceList: Sendable, Equatable, Decodable {
     public let places: [Place]
 }
 
-/// The answer to `GET /v0/places/{place}`: the place and every visit, newest first.
+/// The answer to `GET /v0/places/{place}`: the place and every visit, newest first, then who you
+/// went with, a moment from the journal there and Kumo's line about it.
 public struct PlacePage: Sendable, Equatable, Decodable {
     public let place: Place
     public let visits: [PlaceVisit]
+    /// Most visits together first, then whoever's on the calendar there with you soon.
+    public let companions: [PlaceCompanion]
+    /// The newest journal line, on a day you were there, that names the place.
+    public let moment: PlaceMoment?
+    /// Kumo's line about the place; absent when it has nothing to go on or couldn't write it.
+    public let line: String?
+
+    public init(
+        place: Place, visits: [PlaceVisit], companions: [PlaceCompanion] = [],
+        moment: PlaceMoment? = nil, line: String? = nil
+    ) {
+        self.place = place
+        self.visits = visits
+        self.companions = companions
+        self.moment = moment
+        self.line = line
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        place = try c.decode(Place.self, forKey: .place)
+        visits = try c.decode([PlaceVisit].self, forKey: .visits)
+        companions = try c.decodeIfPresent([PlaceCompanion].self, forKey: .companions) ?? []
+        moment = try c.decodeIfPresent(PlaceMoment.self, forKey: .moment)
+        line = try c.decodeIfPresent(String.self, forKey: .line)
+    }
+
+    /// The same page with the place as it is now, such as after a rename.
+    public func with(_ place: Place) -> PlacePage {
+        PlacePage(place: place, visits: visits, companions: companions, moment: moment, line: line)
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case place, visits, companions, moment, line
+    }
+}
+
+/// Someone you went to a place with, from what's written and the calendar, never from tracking.
+public struct PlaceCompanion: Sendable, Equatable, Hashable, Identifiable, Decodable {
+    public struct Next: Sendable, Equatable, Hashable, Decodable {
+        public let day: String
+        public let at: Timestamp?
+    }
+
+    public var id: PersonID { person }
+    public let person: PersonID
+    public let name: String
+    public let photo: PhotoName?
+    /// The days you were there together.
+    public let visits: Int
+    /// The last day you were there together.
+    public let last: String?
+    /// The next time you're on the calendar there together.
+    public let next: Next?
+}
+
+/// A line from the journal that names a place.
+public struct PlaceMoment: Sendable, Equatable, Hashable, Decodable {
+    public let day: String
+    public let text: String
+    /// The journal page it's from.
+    public let journal: PageAddress
 }
 
 /// The body of `PATCH /v0/places/{place}`: a new name, a kind, or "not a place".

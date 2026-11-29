@@ -245,6 +245,8 @@ struct SheetTitle: View {
 /// A sheet resting over the map at a height, Maps-like but in Ito's surface. It scrolls inside.
 struct RestingSheet<Content: View>: View {
     let height: CGFloat
+    /// Hears where the sheet's top is, in global coordinates, such as for the map's names.
+    var onTop: ((CGFloat) -> Void)?
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -268,6 +270,11 @@ struct RestingSheet<Content: View>: View {
             }
             .frame(height: height, alignment: .top)
             .frame(maxWidth: .infinity)
+            .onGeometryChange(for: CGFloat.self) {
+                $0.frame(in: .global).minY
+            } action: {
+                onTop?($0)
+            }
             .background(
                 UnevenRoundedRectangle(
                     topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous

@@ -37,13 +37,29 @@ struct PersonPhoto: View {
 
 /// A few faces, overlapping.
 struct PhotoStack: View {
-    let people: [PersonSummary]
+    struct Face: Identifiable {
+        let id: PersonID
+        let name: String
+        let photo: PhotoName?
+    }
+
+    let faces: [Face]
     var side: CGFloat = 26
+
+    init(people: [PersonSummary], side: CGFloat = 26) {
+        faces = people.map { Face(id: $0.id, name: $0.name, photo: $0.photo) }
+        self.side = side
+    }
+
+    init(companions: [PlaceCompanion], side: CGFloat = 26) {
+        faces = companions.map { Face(id: $0.person, name: $0.name, photo: $0.photo) }
+        self.side = side
+    }
 
     var body: some View {
         HStack(spacing: -side * 0.32) {
-            ForEach(people) { person in
-                PersonPhoto(name: person.name, photo: person.photo, side: side)
+            ForEach(faces) { face in
+                PersonPhoto(name: face.name, photo: face.photo, side: side)
                     .overlay { Circle().stroke(Color.ariSurface, lineWidth: 2) }
             }
         }
@@ -205,16 +221,21 @@ struct PersonRow: View {
                 Text(LifeReading.lastSeen(person.lastSeen, today: today))
                     .font(.caption).foregroundStyle(.ariTertiary).lineLimit(1)
             }
+            .layoutPriority(1)
             Spacer(minLength: 8)
             if let next = person.comingUp.first {
                 let soon = LifeReading.soon(next, today: today)
-                HStack(spacing: 6) {
-                    if soon { Circle().fill(lampColor).frame(width: 6, height: 6) }
-                    Text(LifeReading.comingUp(next, today: today))
-                        .font(.caption)
-                        .foregroundStyle(soon ? Color.ariText : .ariTertiary)
-                        .lineLimit(1)
+                // Their own name left out, and the date kept whole: only the title is cut short.
+                let words = LifeReading.comingUpWords(next, today: today, name: person.name)
+                HStack(spacing: 0) {
+                    if soon {
+                        Circle().fill(lampColor).frame(width: 6, height: 6).padding(.trailing, 6)
+                    }
+                    Text(words.title).lineLimit(1).truncationMode(.tail)
+                    Text(words.separator + words.when).lineLimit(1).fixedSize()
                 }
+                .font(.caption)
+                .foregroundStyle(soon ? Color.ariText : .ariTertiary)
             }
         }
         .contentShape(Rectangle())
@@ -234,26 +255,14 @@ private struct OrbitsView: View {
     var body: some View {
         let rings = Array(circles.filter { !$0.others }.prefix(4))
         let everyone = circles.flatMap(\.people)
-        let drifting = rings.prefix(2).flatMap(\.people).filter {
-            LifeReading.drifted($0.lastSeen, today: today)
-        }
         let coming = everyone.flatMap { person in person.comingUp.map { (person, $0) } }
             .filter { LifeReading.soon($0.1, today: today) }
             .sorted { $0.1.day < $1.1.day }
         VStack(alignment: .leading, spacing: 16) {
             OrbitRings(rings: rings, today: today).frame(height: 360)
-            if !drifting.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionHead(text: "Drifting")
-                    ForEach(drifting.prefix(3)) { person in
-                        NavigationLink(value: LifeRoute.person(person.id)) {
-                            Moment(
-                                when: person.name,
-                                text: LifeReading.lastSeen(person.lastSeen, today: today))
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
+            // Who's drifting, in Kumo's words, from when you last saw them: the closest circles.
+            if let drift = LifeReading.drift(rings.prefix(2).flatMap(\.people), today: today) {
+                KumoSays(mood: .calm, text: drift, size: 30)
             }
             if !coming.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
@@ -282,14 +291,19 @@ private struct OrbitRings: View {
     let rings: [PeopleCircle]
     let today: String
 
+    /// Where each ring's name sits on it: up and to the right.
+    private static let labelAngle = -62.0 * .pi / 180
+    private static let nameFont = UIFont.systemFont(ofSize: 10)
+
     var body: some View {
         GeometryReader { geometry in
             let c = CGPoint(x: geometry.size.width / 2, y: geometry.size.height / 2)
             let outer = min(geometry.size.width, geometry.size.height) / 2 - 18
             let radii = (0..<max(rings.count, 1)).map {
                 outer * CGFloat($0 + 1) / CGFloat(max(rings.count, 1)) * 0.95
-                    + (rings.count == 1 ? 0 : 0)
             }
+            let shown = rings.map { Array($0.people.prefix(8)) }
+            let placed = angles(shown, radii: radii, centre: c, size: geometry.size)
             ZStack {
                 Canvas { context, _ in
                     for (i, r) in radii.enumerated() {
@@ -309,18 +323,17 @@ private struct OrbitRings: View {
                 Text("you").font(.caption2).foregroundStyle(.ariTertiary).position(
                     x: c.x, y: c.y + 15)
                 ForEach(Array(rings.enumerated()), id: \.offset) { i, ring in
-                    let a = -62.0 * .pi / 180
                     Text(ring.name.lowercased())
                         .font(.caption2)
                         .foregroundStyle(.ariTertiary)
                         .padding(.horizontal, 4)
                         .background(Color.ariBackground)
-                        .position(x: c.x + cos(a) * radii[i], y: c.y + sin(a) * radii[i])
-                    ForEach(Array(ring.people.prefix(8).enumerated()), id: \.element.id) {
-                        k, person in
-                        let angle = Self.angle(person, k, ring.people.count, ring: i)
+                        .position(Self.labelPoint(ring: i, radii: radii, centre: c))
+                    ForEach(Array(shown[i].enumerated()), id: \.element.id) { k, person in
+                        let spot = placed[i][k]
                         let p = CGPoint(
-                            x: c.x + cos(angle) * radii[i], y: c.y + sin(angle) * radii[i])
+                            x: c.x + cos(spot.angle) * radii[i],
+                            y: c.y + sin(spot.angle) * radii[i])
                         let recent = !LifeReading.drifted(person.lastSeen, today: today)
                         NavigationLink(value: LifeRoute.person(person.id)) {
                             OrbitFace(
@@ -331,27 +344,60 @@ private struct OrbitRings: View {
                         }
                         .buttonStyle(.plain)
                         .position(p)
-                        Text(
-                            person.name.split(separator: " ").first.map(String.init) ?? person.name
-                        )
-                        .font(.system(size: 10))
-                        .foregroundStyle(recent ? Color.ariSecondary : .ariTertiary)
-                        .padding(.horizontal, 3)
-                        .background(Color.ariBackground.opacity(0.8), in: Capsule())
-                        .position(x: p.x, y: p.y + (recent ? 26 : 22))
-                        .allowsHitTesting(false)
+                        Text(Self.firstName(person))
+                            .font(.system(size: 10))
+                            .foregroundStyle(recent ? Color.ariSecondary : .ariTertiary)
+                            .padding(.horizontal, 3)
+                            .background(Color.ariBackground.opacity(0.8), in: Capsule())
+                            .position(
+                                x: p.x,
+                                y: p.y + Self.face(person, recent).nameOffset(above: spot.nameAbove)
+                            )
+                            .allowsHitTesting(false)
                     }
                 }
             }
         }
     }
 
-    /// Spread evenly round the ring, each ring turned a little so faces don't line up.
-    private static func angle(_ person: PersonSummary, _ index: Int, _ count: Int, ring: Int)
-        -> Double
-    {
-        let shown = Double(min(count, 8))
-        return (Double(index) / shown + Double(ring) * 0.13 + 0.05) * 2 * .pi
+    private static func firstName(_ person: PersonSummary) -> String {
+        person.name.split(separator: " ").first.map(String.init) ?? person.name
+    }
+
+    /// A face's size and its name's, for laying them out.
+    private static func face(_ person: PersonSummary, _ recent: Bool) -> OrbitLayout.Face {
+        let name = (firstName(person) as NSString).size(withAttributes: [.font: nameFont])
+        return OrbitLayout.Face(
+            side: recent ? 36 : 28,
+            name: CGSize(width: ceil(name.width) + 8, height: ceil(name.height) + 2))
+    }
+
+    private static func labelPoint(ring: Int, radii: [CGFloat], centre c: CGPoint) -> CGPoint {
+        CGPoint(x: c.x + cos(labelAngle) * radii[ring], y: c.y + sin(labelAngle) * radii[ring])
+    }
+
+    /// Each face's angle, every ring turned so faces and names keep off each other, the rings'
+    /// names, you in the middle and the edges.
+    private func angles(
+        _ shown: [[PersonSummary]], radii: [CGFloat], centre c: CGPoint, size: CGSize
+    ) -> [[OrbitLayout.Spot]] {
+        let faces = shown.map { people in
+            people.map { Self.face($0, !LifeReading.drifted($0.lastSeen, today: today)) }
+        }
+        let caption = UIFont.preferredFont(forTextStyle: .caption2)
+        let labels = rings.indices.map { i in
+            let text = (rings[i].name.lowercased() as NSString).size(withAttributes: [
+                .font: caption
+            ])
+            let p = Self.labelPoint(ring: i, radii: radii, centre: c)
+            return CGRect(
+                x: p.x - text.width / 2 - 6, y: p.y - text.height / 2 - 2, width: text.width + 12,
+                height: text.height + 4)
+        }
+        let you = CGRect(x: c.x - 16, y: c.y - 9, width: 32, height: 34)
+        return OrbitLayout.spots(
+            rings: faces, radii: radii, centre: c, bounds: CGRect(origin: .zero, size: size),
+            avoiding: labels + [you])
     }
 }
 
@@ -613,7 +659,7 @@ struct PersonPageView: View {
                     let soon = LifeReading.soon(item, today: finder.today)
                     HStack(spacing: 6) {
                         if soon { Circle().fill(lampColor).frame(width: 6, height: 6) }
-                        Text(LifeReading.comingUp(item, today: finder.today))
+                        Text(LifeReading.comingUp(item, today: finder.today, name: person.name))
                             .font(.footnote)
                             .foregroundStyle(soon ? Color.ariText : .ariSecondary)
                     }

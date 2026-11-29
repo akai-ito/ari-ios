@@ -20,9 +20,9 @@ public enum StillWorking {
     /// "1 min", "59 min", "1 hr", "1 hr 5 min": whole minutes, as a glance needs.
     public static func words(_ duration: TimeInterval) -> String {
         let minutes = max(1, Int(duration / 60))
-        guard minutes >= 60 else { return "\(minutes) min" }
+        guard minutes >= 60 else { return "\(minutes)\u{00A0}min" }
         let hours = minutes / 60
         let rest = minutes % 60
-        return rest == 0 ? "\(hours) hr" : "\(hours) hr \(rest) min"
+        return rest == 0 ? "\(hours)\u{00A0}hr" : "\(hours)\u{00A0}hr\u{00A0}\(rest)\u{00A0}min"
     }
 }

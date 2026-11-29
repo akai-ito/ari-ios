@@ -269,6 +269,32 @@ struct PlacePageView: View {
             }
             Text(LifeReading.visits(page)).font(.subheadline).foregroundStyle(.ariSecondary)
             VisitThread(visits: page.visits, first: place.firstVisit.date, today: finder.today)
+            if let together = LifeReading.companions(page, today: finder.today) {
+                HStack(spacing: 10) {
+                    PhotoStack(companions: Array(page.companions.prefix(3)), side: 26)
+                    Text(together)
+                        .font(.footnote)
+                        .foregroundStyle(.ariSecondary)
+                        .lineLimit(2)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel("With \(together)")
+            }
+            if let line = page.line {
+                Text(line)
+                    .font(.ariBody)
+                    .foregroundStyle(.ariText)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let moment = page.moment {
+                NavigationLink(value: LifeRoute.page(moment.journal)) {
+                    Moment(
+                        when: LifeCalendar.format(moment.day, "EEE d MMM"),
+                        text: "\u{201C}\(moment.text)\u{201D}")
+                }
+                .buttonStyle(.plain)
+            }
             if let problem {
                 Text(problem).font(.footnote).foregroundStyle(.ariSecondary)
             }
