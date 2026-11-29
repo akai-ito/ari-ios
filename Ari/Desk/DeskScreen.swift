@@ -8,15 +8,22 @@ import SwiftUI
 /// - over Kumo's shoulder, the moon from the night's dream until you've seen it, then the sun by
 ///   day, low and amber in the evening, and nothing from midnight until the dream; either opens one
 ///   page, last night above today's plans and what's done;
-/// - Kumo itself, which opens Getting to know you.
+/// - Kumo itself, which opens what it knows about you, or, with a soft count on it while questions
+///   wait, goes straight to them;
+/// - under Kumo, Plans: what Kumo will wake up for, with the next one's time.
 /// At night Kumo sleeps; while it dreams, its thoughts drift up and form words, and a tap watches
-/// the dream as a weave. The thread opens your day.
+/// the dream as a weave. The thread opens your day. Pages push as full pages with a back button;
+/// only quick actions, such as what waits on you, come up as sheets.
 struct DeskScreen: View {
     let session: Session
     let model: AppModel
 
     @Environment(Dreams.self) private var dreams: Dreams?
+    @Environment(UnderstandingYou.self) private var understanding: UnderstandingYou?
+    @Environment(Memory.self) private var memory: Memory?
     @State private var opened: Opened?
+    /// Where the Desk is. Any value pushes, so the pages what Kumo keeps links to open too.
+    @State private var path = NavigationPath()
     /// What's wrong on the server, opened from "Something's wrong ›" to see how to fix it.
     @State private var showsProblems = false
     @Environment(\.offline) private var offline
@@ -24,23 +31,41 @@ struct DeskScreen: View {
     /// The words that drift up while Kumo dreams: the day's subjects.
     @State private var dreamWords: [String] = []
 
+    /// What comes up over the Desk as a sheet: quick things only.
     enum Opened: Identifiable, Equatable {
         case needsYou
-        case sky(Sky)
-        case knowYou
         case day
 
         var id: String {
             switch self {
             case .needsYou: "needs"
-            case .sky: "sky"
-            case .knowYou: "know"
             case .day: "day"
             }
         }
     }
 
     var body: some View {
+        NavigationStack(path: $path) {
+            scene
+                .toolbar(.hidden, for: .navigationBar)
+                .navigationDestination(for: DeskRoute.self) { route in
+                    destination(route)
+                }
+                .modifier(KeptDestinations(memory: memory))
+        }
+        // For the soft count on Kumo: the questions waiting, as soon as the Desk is up.
+        .task(id: understanding == nil) { await understanding?.refresh() }
+    }
+
+    private var opensQuestion: Bool {
+        #if DEBUG
+            DebugScript.desk == "question"
+        #else
+            false
+        #endif
+    }
+
+    private var scene: some View {
         TimelineView(.everyMinute) { context in
             let now = DeskClock.now(context.date)
             GeometryReader { geometry in
@@ -93,9 +118,14 @@ struct DeskScreen: View {
                 try? await Task.sleep(for: .seconds(1))
                 switch DebugScript.desk {
                 case "needs", "upto": opened = .needsYou
-                case "sky", "line", "done", "today", "plans", "plan", "wrong", "lower":
-                    opened = .sky(DreamReading.sky(now: DeskClock.now(), state: dreams?.state))
-                case "know", "knowyou", "tracks", "question": opened = .knowYou
+                case "sky", "line", "done", "today", "wrong", "lower":
+                    path = NavigationPath(
+                        [.sky(DreamReading.sky(now: DeskClock.now(), state: dreams?.state))]
+                            as [DeskRoute])
+                case "plans", "plan": path = NavigationPath([.plans] as [DeskRoute])
+                case "know", "tracks": path = NavigationPath([.know] as [DeskRoute])
+                case "knowyou", "question": path = NavigationPath([.know, .knowYou] as [DeskRoute])
+                case "everything": path = NavigationPath([.know, .everything] as [DeskRoute])
                 case "day": opened = .day
                 case "problems": showsProblems = true
                 case "weave": watching = true
@@ -108,6 +138,9 @@ struct DeskScreen: View {
     private var mood: FaceMood { FaceMood(session.desk?.line?.mood) }
 
     private var waiting: Int { session.desk?.waiting.count ?? 0 }
+
+    /// The questions Kumo would like you to explain, waiting.
+    private var asking: Int { understanding?.waiting ?? 0 }
 
     private var isDreaming: Bool { dreams?.dreaming != nil }
 
@@ -138,7 +171,12 @@ struct DeskScreen: View {
         let asleep = DreamReading.asleep(now: now, state: dreams?.state)
         let sky = DreamReading.sky(now: now, state: dreams?.state)
         return Button {
-            if isDreaming { watching = true } else { opened = .knowYou }
+            if isDreaming {
+                watching = true
+            } else {
+                // Questions waiting: straight to them, with what Kumo knows one step back.
+                path = NavigationPath(asking > 0 ? [DeskRoute.know, .knowYou] : [.know])
+            }
         } label: {
             Group {
                 if asleep {
@@ -153,11 +191,25 @@ struct DeskScreen: View {
             .transition(.opacity)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isDreaming ? "\(LeadName.current), dreaming" : "Getting to know you")
+        .accessibilityLabel(isDreaming ? "\(LeadName.current), dreaming" : "What I know about you")
         .accessibilityValue(
             asleep ? "\(LeadName.current) is asleep" : "\(LeadName.current) looks \(mood.spoken)"
         )
-        .accessibilityHint(isDreaming ? "Watch the dream" : "")
+        .accessibilityHint(
+            isDreaming
+                ? "Watch the dream"
+                : asking > 0
+                    ? (asking == 1 ? "1 question waiting" : "\(asking) questions waiting") : ""
+        )
+        .overlay(alignment: .topTrailing) {
+            if asking > 0, !asleep {
+                QuestionsCount(count: asking)
+                    // On Kumo's crown, clear of the bubble at its eyes.
+                    .offset(x: -14, y: -4)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+            }
+        }
         .overlay(alignment: .bottom) {
             if isDreaming {
                 // Thoughts drift up off Kumo into the space above it, and form words there: from
@@ -202,7 +254,7 @@ struct DeskScreen: View {
         .overlay(alignment: .topLeading) {
             if sky != .none {
                 Button {
-                    opened = .sky(sky)
+                    path = NavigationPath([.sky(sky)] as [DeskRoute])
                 } label: {
                     SkyGlyph(sky: sky, side: 62)
                         .padding(8)
@@ -215,9 +267,24 @@ struct DeskScreen: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.85)))
                 .accessibilityLabel(sky.spoken)
                 .accessibilityHint(
-                    sky == .moon
-                        ? "What \(LeadName.current) did overnight" : "Today's plans and what's done"
+                    sky == .moon ? "What \(LeadName.current) did overnight" : "What's done today"
                 )
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if let next = PlanReading.next(session.desk?.plans ?? [], now: now), !asleep {
+                Button {
+                    path = NavigationPath([.plans] as [DeskRoute])
+                } label: {
+                    PlansCue(next: next, now: now)
+                }
+                .buttonStyle(.plain)
+                // By Kumo's cushion, on the side away from the bubble.
+                .offset(x: -84, y: 18)
+                .transition(.opacity)
+                .accessibilityLabel("Plans")
+                .accessibilityValue(
+                    "Next \(PlansCue.when(next.at.date, now: now)): \(next.shownTitle)")
             }
         }
     }
@@ -302,21 +369,6 @@ struct DeskScreen: View {
             switch opened {
             case .needsYou:
                 NeedsYouSheet(session: session, mood: mood)
-            case .sky(let sky):
-                #if DEBUG
-                    SkyPage(session: session, sky: sky, opensAtFirst: DebugScript.desk)
-                #else
-                    SkyPage(session: session, sky: sky)
-                #endif
-            case .knowYou:
-                #if DEBUG
-                    KnowsAboutYouPage(
-                        session: session, mood: mood,
-                        opensKnowYou: ["knowyou", "question"].contains(DebugScript.desk),
-                        opensQuestion: DebugScript.desk == "question")
-                #else
-                    KnowsAboutYouPage(session: session, mood: mood)
-                #endif
             case .day:
                 day
             }
@@ -325,6 +377,37 @@ struct DeskScreen: View {
         .presentationDetents(opened == .needsYou ? [.medium, .large] : [.large])
         .presentationDragIndicator(.visible)
         .environment(dreams)
+    }
+
+    /// A page the Desk pushes.
+    @ViewBuilder
+    private func destination(_ route: DeskRoute) -> some View {
+        switch route {
+        case .sky(let sky):
+            #if DEBUG
+                SkyPage(session: session, sky: sky, opensAtFirst: DebugScript.desk)
+            #else
+                SkyPage(session: session, sky: sky)
+            #endif
+        case .plans:
+            PlansPage(session: session)
+        case .know:
+            KnowsAboutYouPage(session: session, mood: mood)
+        case .knowYou:
+            KnowYouPage(session: session, mood: mood, opensQuestion: opensQuestion)
+        case .track(let id):
+            if let track = understanding?.current?.tracks.first(where: { $0.id == id }) {
+                TrackView(track: track)
+            }
+        case .everything:
+            if let memory {
+                LibraryHome(memory: memory)
+                    .background(.ariBackground)
+                    .navigationTitle("Everything I keep")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+            }
+        }
     }
 
     private var day: some View {
@@ -337,5 +420,116 @@ struct DeskScreen: View {
         #else
             DayView(session: session)
         #endif
+    }
+}
+
+/// Where the Desk goes, each a full page with a back button.
+enum DeskRoute: Hashable {
+    /// The moon's or the sun's page: last night and what's done.
+    case sky(Sky)
+    case plans
+    /// What Kumo knows about you.
+    case know
+    /// Getting to know you.
+    case knowYou
+    case track(TrackID)
+    /// Everything Kumo keeps: its shelves, chapters and journal.
+    case everything
+}
+
+/// Where what Kumo keeps goes, wherever it's shown: a page, a shelf, the chapters, and what Kumo
+/// made.
+struct KeptDestinations: ViewModifier {
+    let memory: Memory?
+
+    func body(content: Content) -> some View {
+        content
+            .navigationDestination(for: PageAddress.self) { PageView(memory: memory, address: $0) }
+            .navigationDestination(for: ShelfRoute.self) { route in
+                ShelfView(memory: memory, shelf: route.shelf)
+            }
+            .navigationDestination(for: ChaptersRoute.self) { _ in ChapterListView(memory: memory) }
+            .navigationDestination(for: MadeShelfRoute.self) { _ in MadeShelfView() }
+    }
+}
+
+/// The questions waiting, as a soft count on Kumo: a small quiet number, never a red badge.
+struct QuestionsCount: View {
+    let count: Int
+
+    var body: some View {
+        Text("\(count)")
+            .font(.caption.weight(.semibold).monospacedDigit())
+            .foregroundStyle(.ariBone.opacity(0.85))
+            .frame(minWidth: 22, minHeight: 22)
+            .padding(.horizontal, count > 9 ? 4 : 0)
+            .background(Circle().fill(Color.ariBone.opacity(0.13)))
+            .overlay(Circle().strokeBorder(Color.ariBone.opacity(0.3), lineWidth: 0.6))
+            .accessibilityHidden(true)
+    }
+}
+
+/// Plans, by Kumo's cushion: a clock in Kumo's bone dots, its hands at the next plan's time, and
+/// that time under it.
+struct PlansCue: View {
+    let next: WakeUp
+    let now: Date
+
+    var body: some View {
+        VStack(spacing: 3) {
+            PlansClock(at: next.at.date).frame(width: 40, height: 40)
+            Text(Self.when(next.at.date, now: now))
+                .font(.caption2.weight(.medium).monospacedDigit())
+                .foregroundStyle(.ariSecondary)
+                .fixedSize()
+        }
+        .padding(6)
+        .contentShape(Rectangle())
+    }
+
+    /// "18:00" today, "Tue 09:00" within the week, "3 Dec" beyond.
+    static func when(_ date: Date, now: Date) -> String {
+        let calendar = Calendar.current
+        let time = date.formatted(DeskTime.time)
+        if calendar.isDate(date, inSameDayAs: now) { return time }
+        let days =
+            calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)
+            ).day ?? 0
+        if days < 7 { return "\(date.formatted(.dateTime.weekday(.abbreviated))) \(time)" }
+        return date.formatted(.dateTime.day().month(.abbreviated))
+    }
+}
+
+/// A clock face of dots: twelve marks round a ring, and two hands of dots.
+private struct PlansClock: View {
+    let at: Date
+
+    var body: some View {
+        Canvas { context, size in
+            let c = CGPoint(x: size.width / 2, y: size.height / 2)
+            let r = min(size.width, size.height) / 2 - 2
+            var marks = Path()
+            for i in 0..<12 {
+                let a = Double(i) / 12 * 2 * .pi - .pi / 2
+                let s: CGFloat = i % 3 == 0 ? 1.6 : 1.05
+                let p = CGPoint(x: c.x + cos(a) * r, y: c.y + sin(a) * r)
+                marks.addEllipse(in: CGRect(x: p.x - s, y: p.y - s, width: s * 2, height: s * 2))
+            }
+            context.fill(marks, with: .color(.ariBone.opacity(0.75)))
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: at)
+            let minute = Double(parts.minute ?? 0)
+            let hour = Double((parts.hour ?? 0) % 12) + minute / 60
+            var hands = Path()
+            for (turn, length) in [(hour / 12, r * 0.5), (minute / 60, r * 0.74)] {
+                let a = turn * 2 * .pi - .pi / 2
+                for step in stride(from: 0.0, through: Double(length), by: 3.4) {
+                    let p = CGPoint(x: c.x + cos(a) * step, y: c.y + sin(a) * step)
+                    hands.addEllipse(in: CGRect(x: p.x - 1.5, y: p.y - 1.5, width: 3, height: 3))
+                }
+            }
+            context.fill(hands, with: .color(.ariBone))
+        }
+        .accessibilityHidden(true)
     }
 }

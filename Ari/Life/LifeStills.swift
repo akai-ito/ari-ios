@@ -8,7 +8,8 @@
     /// autumn in Edinburgh with trips to Morocco, Portugal, India and Japan, and made-up people.
     /// `ARI_LIFE` opens a screen:
     ///
-    /// `day`, `week`, `month`, `year` (Days), `search`, `places`, `place` (Orrin's), `visits`,
+    /// `day`, `week`, `month`, `year` (Days), `journal`, `search`, `places`, `place` (Orrin's),
+    /// `unnamed` (a spot in Leith with the phone's guess), `visits`,
     /// `trip` (Japan), `chapter`, `people`, `orbits`, `order`, `person` (Omar), `card` (Omar's
     /// Contact card), `contacts`, `going`, `made`. On the Desk, `ARI_DESK=know` opens What I know
     /// about you and `knowyou` Getting to know you, with places to name and people to link.
@@ -20,7 +21,7 @@
         static var on: Bool { ProcessInfo.processInfo.environment["ARI_STILL"] != nil }
 
         @MainActor
-        static func open(_ finder: LifeFinder, path: Binding<[LifeRoute]>) {
+        static func open(_ finder: LifeFinder, path: Binding<NavigationPath>) {
             guard let screen else { return }
             switch screen {
             case "week": finder.zoom = .week
@@ -33,18 +34,24 @@
             case "places": finder.section = .places
             case "place":
                 finder.section = .places
-                path.wrappedValue = [.place("orrins")]
+                path.wrappedValue = NavigationPath([.place("orrins")] as [LifeRoute])
+            case "unnamed":
+                finder.section = .places
+                path.wrappedValue = NavigationPath([.place("market")] as [LifeRoute])
+            case "journal":
+                path.wrappedValue = NavigationPath([.journal] as [LifeRoute])
             case "visits":
                 finder.section = .places
-                path.wrappedValue = [.place("orrins"), .visits("orrins")]
+                path.wrappedValue = NavigationPath(
+                    [.place("orrins"), .visits("orrins")] as [LifeRoute])
             case "trip":
                 finder.section = .places
                 if let trip = trips.first(where: { $0.title == "Japan" }) {
-                    path.wrappedValue = [.trip(trip)]
+                    path.wrappedValue = NavigationPath([.trip(trip)] as [LifeRoute])
                 }
             case "chapter":
                 finder.zoom = .year
-                path.wrappedValue = [.chapter(chapters.last!)]
+                path.wrappedValue = NavigationPath([.chapter(chapters.last!)] as [LifeRoute])
             case "people": finder.section = .people
             case "orbits":
                 UserDefaults.standard.set(true, forKey: "peopleAsOrbits")
@@ -53,10 +60,10 @@
                 finder.section = .people
             case "person", "card":
                 finder.section = .people
-                path.wrappedValue = [.person("omar")]
+                path.wrappedValue = NavigationPath([.person("omar")] as [LifeRoute])
             case "contacts":
                 finder.section = .people
-                path.wrappedValue = [.contacts]
+                path.wrappedValue = NavigationPath([.contacts] as [LifeRoute])
             case "going": finder.section = .goingOn
             case "made": finder.section = .made
             default: break
@@ -214,8 +221,19 @@
             ]
             if let name = spot.name { fields.append(#""name":"\#(name)""#) }
             if let apple = spot.apple { fields.append(#""apple_name":"\#(apple)""#) }
+            // As the server titles it: never "Somewhere unnamed".
+            fields.append(#""title":"\#(title(spot))""#)
+            if spot.id == "market" {
+                // The phone's guess at it, from the nearest point of interest.
+                fields.append(#""guess":{"name":"Leith Market","category":"Store","metres":24}"#)
+            }
             if spot.id == "office" { fields.append(#""here":true"#) }
             return "{" + fields.joined(separator: ",") + "}"
+        }
+
+        /// What the server calls a spot: its name, Apple's, or where it is.
+        static func title(_ spot: Spot) -> String {
+            spot.name ?? spot.apple ?? "A spot in Leith"
         }
 
         static func places(_ query: [String: String]) -> [String] {
@@ -338,13 +356,19 @@
                 let place = spot(stop.0)
                 let distance = Int(
                     hypot((place.lat - last.lat) * 111_000, (place.lon - last.lon) * 62_000))
-                let mode = distance < 1800 ? "walk" : "ride"
+                // A mode word only when sure; a longer way names the station it went through.
+                let how =
+                    distance < 1800
+                    ? #","mode":"walk""#
+                    : #","via":[{"place":"haymarket","title":"Haymarket","latitude":55.9457,"longitude":-3.2184,"minutes":4}]"#
                 items.append(
-                    #"{"kind":"move","started_at":"\#(time(previous))","ended_at":"\#(time(stop.1))","minutes":\#(stop.1 - previous),"metres":\#(distance),"traced":true,"mode":"\#(mode)"}"#
+                    #"{"kind":"move","started_at":"\#(time(previous))","ended_at":"\#(time(stop.1))","minutes":\#(stop.1 - previous),"metres":\#(distance),"traced":true\#(how)}"#
                 )
                 let here = stop.3 != nil
                 let name = place.name.map { #""name":"\#($0)","# } ?? ""
-                let apple = place.apple.map { #""apple_name":"\#($0)","# } ?? ""
+                let apple =
+                    (place.apple.map { #""apple_name":"\#($0)","# } ?? "")
+                    + #""title":"\#(title(place))","#
                 let departed = here ? "" : #""departed_at":"\#(time(stop.1 + stop.2))","#
                 items.append(
                     #"{"kind":"stop","place":"\#(place.id)",\#(name)\#(apple)"place_kind":"\#(place.kind)","latitude":\#(place.lat),"longitude":\#(place.lon),"arrived_at":"\#(time(stop.1))",\#(departed)"minutes":\#(stop.2)\#(here ? #","here":true"# : "")}"#
@@ -385,7 +409,12 @@
                 ("05-12", "05-19", 8, "Portugal", "PT", #"["Lisbon"]"#, 38.72, -9.14, 1800),
                 ("02-14", "02-19", 6, "Morocco", "MA", #"["Marrakech"]"#, 31.63, -7.99, 2700),
             ].map { trip in
-                #"{"id":"\#(year)-\#(trip.0)","from":"\#(year)-\#(trip.0)","to":"\#(year)-\#(trip.1)","days":\#(trip.2),"countries":[{"name":"\#(trip.3)","code":"\#(trip.4)"}],"cities":\#(trip.5),"latitude":\#(trip.6),"longitude":\#(trip.7),"kilometres":\#(trip.8)}"#
+                // Where the trip went, around its towns as `places` spreads them.
+                let towns = Double(trip.5.filter { $0 == "," }.count)
+                let bounds =
+                    #"{"south":\#(trip.6 - 0.1),"west":\#(trip.7 - 0.15),"north":\#(trip.6 + towns * 0.6 + 0.1),"east":\#(trip.7 + towns * 1.1 + 0.15)}"#
+                return
+                    #"{"id":"\#(year)-\#(trip.0)","from":"\#(year)-\#(trip.0)","to":"\#(year)-\#(trip.1)","days":\#(trip.2),"countries":[{"name":"\#(trip.3)","code":"\#(trip.4)"}],"cities":\#(trip.5),"latitude":\#(trip.6),"longitude":\#(trip.7),"kilometres":\#(trip.8),"bounds":\#(bounds)}"#
             }
         }
 

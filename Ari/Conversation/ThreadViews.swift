@@ -424,7 +424,7 @@ struct MoveSheet: View {
 
 /// What replaces Topics: every thread, open ones first, then by day, for finding things again.
 /// Each with its result in a line, its picture when it has one and a page mark when Kumo made one.
-/// Days with nothing in them don't show.
+/// Days with nothing in them don't show. Older days load as you scroll down to them.
 struct ThreadsSheet: View {
     let session: Session
     let open: (ThreadID) -> Void
@@ -433,6 +433,9 @@ struct ThreadsSheet: View {
     @State private var query = ""
     @State private var listed: ThreadList?
     @State private var failed = false
+    /// Older days are on their way.
+    @State private var loadingOlder = false
+    @State private var olderFailed = false
 
     var body: some View {
         NavigationStack {
@@ -444,6 +447,7 @@ struct ThreadsSheet: View {
                         ForEach(days(listed.threads), id: \.title) { day in
                             section(day.title, day.threads, isOpen: false)
                         }
+                        if listed.hasMore { older(listed) }
                         if listed.open.isEmpty, listed.threads.isEmpty {
                             Text(
                                 query.isEmpty
@@ -490,8 +494,51 @@ struct ThreadsSheet: View {
         do {
             listed = try await session.threads(matching: query)
             failed = false
+            olderFailed = false
         } catch {
             failed = listed == nil
+        }
+    }
+
+    /// The foot of the list while there's more: it asks for the days before as it comes into view.
+    private func older(_ listed: ThreadList) -> some View {
+        HStack {
+            Spacer()
+            if olderFailed {
+                Button("Couldn't load older days. Try again") {
+                    Task { await loadOlder() }
+                }
+                .font(.footnote)
+                .foregroundStyle(.ariTertiary)
+            } else {
+                ProgressView().tint(.ariSecondary)
+            }
+            Spacer()
+        }
+        .padding(.vertical, 12)
+        .onAppear { Task { await loadOlder() } }
+        .id(listed.threads.last?.id)
+    }
+
+    /// The days before the oldest shown, added under it.
+    private func loadOlder() async {
+        guard !loadingOlder, let current = listed, current.hasMore,
+            let oldest = current.threads.last
+        else { return }
+        loadingOlder = true
+        defer { loadingOlder = false }
+        do {
+            let page = try await session.threads(matching: query, before: oldest.id)
+            // A search changed meanwhile: this page is for the old one.
+            guard listed?.threads.last?.id == oldest.id else { return }
+            let known = Set(current.threads.map(\.id))
+            listed = ThreadList(
+                open: current.open,
+                threads: current.threads + page.threads.filter { !known.contains($0.id) },
+                hasMore: page.hasMore && !page.threads.isEmpty)
+            olderFailed = false
+        } catch {
+            olderFailed = true
         }
     }
 

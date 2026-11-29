@@ -44,6 +44,44 @@ final class PhoneContacts {
         return .success(contact)
     }
 
+    /// The phone's own photo of someone, when the box has none: only once Contacts is allowed,
+    /// never asking for it. Their card's pairing first, then a contact that alone has their name.
+    static func photo(card: ContactUID?, name: String) async -> Data? {
+        let key = "\(card?.rawValue ?? "")|\(name)" as NSString
+        if let kept = photos.object(forKey: key) { return kept.length == 0 ? nil : kept as Data }
+        switch CNContactStore.authorizationStatus(for: .contacts) {
+        case .authorized, .limited: break
+        default: return nil
+        }
+        let paired = card.flatMap {
+            (UserDefaults.standard.dictionary(forKey: "contactPairs") as? [String: String])?[
+                $0.rawValue]
+        }
+        let data = await Task.detached(priority: .utility) {
+            let store = CNContactStore()
+            let keys = [
+                CNContactThumbnailImageDataKey as any CNKeyDescriptor,
+                CNContactImageDataAvailableKey as any CNKeyDescriptor,
+            ]
+            if let paired,
+                let contact = try? store.unifiedContact(withIdentifier: paired, keysToFetch: keys)
+            {
+                return contact.thumbnailImageData
+            }
+            let named =
+                (try? store.unifiedContacts(
+                    matching: CNContact.predicateForContacts(matchingName: name), keysToFetch: keys))
+                ?? []
+            // Two with the name could be either: better no face than the wrong one.
+            guard named.count == 1 else { return nil }
+            return named.first?.thumbnailImageData
+        }.value
+        photos.setObject((data ?? Data()) as NSData, forKey: key)
+        return data
+    }
+
+    private static let photos = NSCache<NSString, NSData>()
+
     /// Asks for Contacts once; limited access counts, for the contacts you shared.
     private func allowed() async -> Bool {
         switch CNContactStore.authorizationStatus(for: .contacts) {

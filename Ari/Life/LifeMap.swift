@@ -11,10 +11,13 @@ struct MapScene: Equatable {
         let coordinate: CLLocationCoordinate2D
         var below = true
         var strong = false
+        /// How far out it shows, as the map's width in degrees of longitude: a country's name on
+        /// the globe, a place's once you've zoomed in. `nil` shows at every zoom.
+        var within: ClosedRange<Double>?
 
         static func == (a: Label, b: Label) -> Bool {
             a.text == b.text && MapScene.same(a.coordinate, b.coordinate) && a.below == b.below
-                && a.strong == b.strong
+                && a.strong == b.strong && a.within == b.within
         }
     }
 
@@ -117,8 +120,9 @@ private final class MapLook {
     var region: MKCoordinateRegion?
 }
 
-/// A muted, dark MapKit map with Life's marks over it. The year turns it into a globe. The names
-/// float over it, placed by `MapLabelLayout` so none covers Kumo, another name or a control.
+/// A muted, dark MapKit map with Life's marks over it, yours to pan and pinch. The year turns it
+/// into a globe. The names float over it, placed by `MapLabelLayout` so none covers Kumo, another
+/// name or a control. Once you've moved it, a small button puts it back.
 struct LifeMapView: View {
     let scene: MapScene
     var interactive = true
@@ -127,19 +131,40 @@ struct LifeMapView: View {
     @State private var position: MapCameraPosition = .automatic
     @State private var lonSpan: Double = 0.1
     @State private var look = MapLook()
+    /// You've moved the map away from where it was put.
+    @State private var wandered = false
 
     var body: some View {
         GeometryReader { geometry in
             let perDegree = geometry.size.width / max(lonSpan, 0.000_01)
+            let clear = clear(geometry.frame(in: .global))
             MapReader { proxy in
                 map(perDegree)
                     .coordinateSpace(.named(MapNames.space))
                     .overlay {
-                        MapNames(
-                            scene: scene, proxy: proxy, look: look,
-                            clear: clear(geometry.frame(in: .global)))
+                        MapNames(scene: scene, proxy: proxy, look: look, clear: clear)
                     }
             }
+            .overlay(alignment: .topTrailing) {
+                if wandered, interactive {
+                    Button {
+                        withAnimation(.smooth) { place(scene) }
+                        wandered = false
+                    } label: {
+                        Image(systemName: "scope")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.ariText)
+                            .frame(width: 36, height: 36)
+                            .glassEffect(.regular.interactive(), in: Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.trailing, 10)
+                    .padding(.top, clear.minY + 4)
+                    .transition(.opacity.combined(with: .scale(scale: 0.8)))
+                    .accessibilityLabel("Back to where it was")
+                }
+            }
+            .animation(.smooth(duration: 0.25), value: wandered)
         }
         .background(Color(red: 0.11, green: 0.115, blue: 0.13))
     }
@@ -204,8 +229,53 @@ struct LifeMapView: View {
             }
             look.region = context.region
         }
+        .onMapCameraChange(frequency: .onEnd) { context in
+            if interactive {
+                wandered = Self.away(context.region, from: scene.region, globe: scene.globe)
+            }
+        }
         .onAppear { place(scene) }
-        .onChange(of: scene) { _, scene in withAnimation(.smooth) { place(scene) } }
+        // Only where it looks: new heat or names over the same place leave a pan where it is.
+        .onChange(of: Look(scene)) { _, _ in
+            wandered = false
+            withAnimation(.smooth) { place(scene) }
+        }
+    }
+
+    /// Where a scene looks, so the camera moves only when that changes.
+    private struct Look: Equatable {
+        let latitude: Double
+        let longitude: Double
+        let span: Double
+        let globe: Bool
+
+        init(_ scene: MapScene) {
+            latitude = (scene.region.center.latitude * 10_000).rounded()
+            longitude = (scene.region.center.longitude * 10_000).rounded()
+            span = (scene.region.span.longitudeDelta * 10_000).rounded()
+            globe = scene.globe
+        }
+    }
+
+    /// Whether the camera has been moved well away from where the scene put it. MapKit fits the
+    /// region asked for to the view's shape, widening one side, so the map shows at least it:
+    /// less of it either way is a zoom in, a lot more both ways a zoom out.
+    static func away(_ region: MKCoordinateRegion, from home: MKCoordinateRegion, globe: Bool)
+        -> Bool
+    {
+        if globe {
+            // On the globe, only a real turn or zoom counts.
+            return abs(region.center.latitude - home.center.latitude) > 25
+                || abs(region.center.longitude - home.center.longitude) > 25
+                || region.span.longitudeDelta < 40
+        }
+        let (lat, lon) = (region.span.latitudeDelta, region.span.longitudeDelta)
+        let zoomedIn = lat < home.span.latitudeDelta * 0.7 || lon < home.span.longitudeDelta * 0.7
+        let zoomedOut = lat > home.span.latitudeDelta * 1.8 && lon > home.span.longitudeDelta * 1.8
+        let moved =
+            abs(region.center.latitude - home.center.latitude) > lat * 0.25
+            || abs(region.center.longitude - home.center.longitude) > lon * 0.25
+        return zoomedIn || zoomedOut || moved
     }
 
     private func place(_ scene: MapScene) {
@@ -281,21 +351,28 @@ private struct MapNames: View {
     let clear: CGRect
 
     var body: some View {
-        // Read so the names follow the map as it moves.
-        let _ = look.region
+        // Read so the names follow the map as it moves, and change with how far out it is.
+        let span = look.region?.span.longitudeDelta ?? scene.region.span.longitudeDelta
         let space = NamedCoordinateSpace.named(Self.space)
-        let points = scene.labels.map { proxy.convert($0.coordinate, to: space) }
+        let points = scene.labels.map { label in
+            label.within.map { $0.contains(span) } ?? true
+                ? proxy.convert(label.coordinate, to: space) : nil
+        }
         let shown = scene.labels.indices.filter { points[$0] != nil }
         let kumo = scene.kumo.flatMap { proxy.convert($0, to: space) }.map {
             MapLabelLayout.kumo(at: $0, size: scene.kumoSize)
         }
         let logo = CGRect(x: 0, y: clear.maxY - 24, width: 108, height: 30)
+        // A name never sits over another's spot.
+        let spots = shown.compactMap { points[$0] }.map {
+            CGRect(x: $0.x - 5, y: $0.y - 5, width: 10, height: 10)
+        }
         let centres = MapLabelLayout.place(
             shown.map { index in
                 let label = scene.labels[index]
                 return MapLabelLayout.Item(
                     point: points[index] ?? .zero, size: MapTag.size(label), below: label.below)
-            }, clear: clear, avoiding: [kumo, logo].compactMap(\.self))
+            }, clear: clear, avoiding: [kumo, logo].compactMap(\.self) + spots)
         ZStack(alignment: .topLeading) {
             ForEach(Array(zip(shown, centres)), id: \.0) { index, centre in
                 if let centre { MapTag(label: scene.labels[index]).position(centre) }
@@ -332,13 +409,14 @@ struct MapTag: View {
     }
 }
 
-/// A map in a rounded card.
+/// A map in a rounded card, yours to pan and pinch like any other.
 struct MapCard: View {
     let scene: MapScene
     var height: CGFloat = 190
+    var interactive = true
 
     var body: some View {
-        LifeMapView(scene: scene, interactive: false)
+        LifeMapView(scene: scene, interactive: interactive)
             .frame(height: height)
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .overlay {

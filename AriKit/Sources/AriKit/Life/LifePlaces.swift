@@ -102,6 +102,19 @@ public final class LifePlaces {
         return true
     }
 
+    /// Every place loaded, once each, ranked by true hours.
+    public var all: [Place] {
+        var seen: Set<PlaceID> = []
+        return places.values.flatMap(\.self).sorted { $0.hours > $1.hours }
+            .filter { seen.insert($0.id).inserted && !dropped.contains($0.id) }
+    }
+
+    /// Gives the phone's guess at a place's name; the place comes back with it, or as it is if it
+    /// was named meanwhile.
+    public func guess(_ id: PlaceID, _ guess: PlaceGuess) async throws(RequestError) {
+        take(try await client.guessPlace(id, guess))
+    }
+
     /// Where home is: the place of kind home with the most hours in anything loaded.
     public var home: Place? {
         places.values.flatMap(\.self).filter { $0.kind == .home }.max { $0.hours < $1.hours }

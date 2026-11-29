@@ -62,10 +62,12 @@ struct DotRule: View {
     }
 }
 
-/// How far out you've zoomed, the current level lit: tap another to go there.
+/// How far out you've zoomed, the current level lit: tap another to go there. `wide`, it spans
+/// the column with room for a thumb, as Days keeps it at the top of every zoom.
 struct ZoomScale: View {
     var levels: [LifeZoom] = LifeZoom.allCases
     @Binding var zoom: LifeZoom
+    var wide = false
 
     var body: some View {
         HStack(spacing: 2) {
@@ -75,10 +77,17 @@ struct ZoomScale: View {
                 } label: {
                     Text(level.title)
                         .fixedSize()
-                        .font(.caption.weight(level == zoom ? .semibold : .regular))
-                        .foregroundStyle(level == zoom ? Color.ariBackground : Color.ariTertiary)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 5)
+                        .font(
+                            (wide ? Font.subheadline : .caption)
+                                .weight(level == zoom ? .semibold : .regular)
+                        )
+                        .foregroundStyle(
+                            level == zoom
+                                ? Color.ariBackground : wide ? .ariSecondary : .ariTertiary
+                        )
+                        .padding(.horizontal, wide ? 6 : 9)
+                        .padding(.vertical, wide ? 7 : 5)
+                        .frame(maxWidth: wide ? .infinity : nil)
                         .background(level == zoom ? Color.ariBone : .clear, in: Capsule())
                         .contentShape(Capsule())
                 }
@@ -87,8 +96,16 @@ struct ZoomScale: View {
             }
         }
         .padding(3)
-        .background(Color.ariField.opacity(0.85), in: Capsule())
-        .fixedSize()
+        .background {
+            if wide {
+                Capsule().fill(Color.ariField.opacity(0.6)).glassEffect(.regular, in: Capsule())
+            } else {
+                Capsule().fill(Color.ariField.opacity(0.85))
+            }
+        }
+        .fixedSize(horizontal: !wide, vertical: true)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Zoom")
     }
 }
 

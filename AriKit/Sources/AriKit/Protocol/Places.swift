@@ -63,9 +63,39 @@ public struct Place: Sendable, Equatable, Hashable, Identifiable, Decodable {
     public let countryCode: String?
     /// Known only from where photos were taken.
     public let fromPhotos: Bool
+    /// What the server says to call it, never empty: its name, Apple's, its street or where it
+    /// is, such as "A spot in Lisbon". Absent from a server before titles.
+    public let shownTitle: String?
+    /// Who named it, when it has a name: you, or Kumo from what you wrote, your calendar or mail.
+    public let namedBy: Namer?
+    /// The region, such as Scotland.
+    public let area: String?
+    /// The phone's guess at its name, from the nearest point of interest, to confirm.
+    public let guess: PlaceGuess?
 
-    /// What to call it: its name, else Apple's, else its street.
-    public var title: String { name ?? appleName ?? street ?? "Somewhere unnamed" }
+    /// Who gave a place its name. One Ari doesn't know reads as yours.
+    public struct Namer: OpenValue {
+        public let rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+
+        public static let you = Namer(rawValue: "you")
+        public static let kumo = Namer(rawValue: "kumo")
+        public static let known = [you, kumo]
+    }
+
+    /// What to call it: the server's title, else its name, Apple's or its street, else where it
+    /// is. Never "Somewhere unnamed".
+    public var title: String {
+        shownTitle ?? name ?? appleName ?? street
+            ?? Self.somewhere(locality: locality, area: area ?? country, rough: fromPhotos)
+    }
+
+    /// Where an unnamed place is, as a title: "A spot in Lisbon", "Near Marrakech" for a rough spot
+    /// known from photos, or "A spot" with nothing to go on.
+    public static func somewhere(locality: String?, area: String?, rough: Bool) -> String {
+        guard let town = locality ?? area else { return "A spot" }
+        return rough ? "Near \(town)" : "A spot in \(town)"
+    }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -86,17 +116,53 @@ public struct Place: Sendable, Equatable, Hashable, Identifiable, Decodable {
         country = try c.decodeIfPresent(String.self, forKey: .country)
         countryCode = try c.decodeIfPresent(String.self, forKey: .countryCode)
         fromPhotos = try c.decodeIfPresent(Bool.self, forKey: .fromPhotos) ?? false
+        shownTitle = try c.decodeIfPresent(String.self, forKey: .title)
+        namedBy = try c.decodeIfPresent(Namer.self, forKey: .namedBy)
+        area = try c.decodeIfPresent(String.self, forKey: .area)
+        guess = try? c.decodeIfPresent(PlaceGuess.self, forKey: .guess)
+    }
+
+    /// Whether it matters enough for the phone to guess its name: not home, unnamed and unguessed,
+    /// with an hour or more there in all, or two or more visits.
+    public var wantsGuess: Bool {
+        kind != .home && name == nil && guess == nil && (hours >= 1 || visits >= 2)
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, kind, latitude, longitude, radius, hours, visits, here, street, locality
-        case country
+        case country, title, area, guess
+        case namedBy = "named_by"
         case appleName = "apple_name"
         case firstVisit = "first_visit"
         case lastVisit = "last_visit"
         case countryCode = "country_code"
         case fromPhotos = "from_photos"
     }
+}
+
+/// The phone's guess at an unnamed place's name: the nearest point of interest in Apple's map
+/// data, sent as the body of `PUT /v0/places/{place}/guess` and kept as the place's `guess`.
+public struct PlaceGuess: Sendable, Equatable, Hashable, Codable {
+    public let name: String
+    /// Its MapKit category without the `MKPOICategory` prefix, such as `Restaurant`.
+    public let category: String?
+    /// How far it is from the place's centre.
+    public let metres: Int?
+
+    public init(name: String, category: String? = nil, metres: Int? = nil) {
+        self.name = name
+        self.category = category
+        self.metres = metres
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encodeIfPresent(category, forKey: .category)
+        try c.encodeIfPresent(metres, forKey: .metres)
+    }
+
+    enum CodingKeys: String, CodingKey { case name, category, metres }
 }
 
 /// One stay at a place.
@@ -256,6 +322,24 @@ public struct AwayTrip: Sendable, Equatable, Hashable, Identifiable, Decodable {
     /// How far that is from home.
     public let kilometres: Int
     public let fromPhotos: Bool
+    /// Where the trip itself went, without the way there and back; absent from a server before
+    /// it sent bounds.
+    public let bounds: Bounds?
+
+    /// A box on the map: its south-west and north-east corners.
+    public struct Bounds: Sendable, Equatable, Hashable, Decodable {
+        public let south: Double
+        public let west: Double
+        public let north: Double
+        public let east: Double
+
+        public init(south: Double, west: Double, north: Double, east: Double) {
+            self.south = south
+            self.west = west
+            self.north = north
+            self.east = east
+        }
+    }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -269,13 +353,14 @@ public struct AwayTrip: Sendable, Equatable, Hashable, Identifiable, Decodable {
         longitude = try c.decode(Double.self, forKey: .longitude)
         kilometres = try c.decode(Int.self, forKey: .kilometres)
         fromPhotos = try c.decodeIfPresent(Bool.self, forKey: .fromPhotos) ?? false
+        bounds = try? c.decodeIfPresent(Bounds.self, forKey: .bounds)
     }
 
     /// What to call it: the country, or the first city.
     public var title: String { countries.first?.name ?? cities.first ?? "Away" }
 
     enum CodingKeys: String, CodingKey {
-        case id, from, to, days, countries, cities, latitude, longitude, kilometres
+        case id, from, to, days, countries, cities, latitude, longitude, kilometres, bounds
         case fromPhotos = "from_photos"
     }
 }
@@ -387,12 +472,15 @@ public struct PlaceStop: Sendable, Equatable, Hashable, Decodable {
     public let minutes: Int
     /// You're still there.
     public let here: Bool
+    /// What the server says to call it; absent from a server before titles.
+    public let shownTitle: String?
 
-    public var title: String { name ?? appleName ?? "Somewhere unnamed" }
+    public var title: String { shownTitle ?? name ?? appleName ?? "A spot" }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         place = try c.decode(PlaceID.self, forKey: .place)
+        shownTitle = try c.decodeIfPresent(String.self, forKey: .title)
         name = try c.decodeIfPresent(String.self, forKey: .name)
         appleName = try c.decodeIfPresent(String.self, forKey: .appleName)
         placeKind = try c.decode(PlaceKind.self, forKey: .placeKind)
@@ -405,7 +493,7 @@ public struct PlaceStop: Sendable, Equatable, Hashable, Decodable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case place, name, latitude, longitude, minutes, here
+        case place, name, latitude, longitude, minutes, here, title
         case appleName = "apple_name"
         case placeKind = "place_kind"
         case arrivedAt = "arrived_at"
@@ -413,9 +501,10 @@ public struct PlaceStop: Sendable, Equatable, Hashable, Decodable {
     }
 }
 
-/// The way from one stop to the next.
+/// The way from one stop to the next, with the brief stops along it, such as a change of trains.
 public struct PlaceMove: Sendable, Equatable, Hashable, Decodable {
-    /// A guess from the speed. One Ari doesn't know reads as a ride.
+    /// How you went, when the server is sure: walking, or a flight. Older servers also guessed
+    /// `cycle` and `ride` from the speed; those aren't shown.
     public struct Mode: OpenValue {
         public let rawValue: String
         public init(rawValue: String) { self.rawValue = rawValue }
@@ -427,16 +516,39 @@ public struct PlaceMove: Sendable, Equatable, Hashable, Decodable {
         public static let known = [walk, cycle, ride, flight]
     }
 
+    /// A brief stop that was part of the way, such as a station.
+    public struct Via: Sendable, Equatable, Hashable, Decodable {
+        public let place: PlaceID
+        public let title: String
+        public let latitude: Double
+        public let longitude: Double
+        public let minutes: Int
+    }
+
     public let startedAt: Timestamp
     public let endedAt: Timestamp
     public let minutes: Int
     public let metres: Int
     /// Whether `metres` follows live points rather than the straight line.
     public let traced: Bool
-    public let mode: Mode
+    /// Absent unless the server is sure.
+    public let mode: Mode?
+    /// The brief stops along the way, in order.
+    public let via: [Via]
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        startedAt = try c.decode(Timestamp.self, forKey: .startedAt)
+        endedAt = try c.decode(Timestamp.self, forKey: .endedAt)
+        minutes = try c.decode(Int.self, forKey: .minutes)
+        metres = try c.decode(Int.self, forKey: .metres)
+        traced = try c.decodeIfPresent(Bool.self, forKey: .traced) ?? false
+        mode = try c.decodeIfPresent(Mode.self, forKey: .mode)
+        via = (try? c.decodeIfPresent([Via].self, forKey: .via)) ?? []
+    }
 
     enum CodingKeys: String, CodingKey {
-        case minutes, metres, traced, mode
+        case minutes, metres, traced, mode, via
         case startedAt = "started_at"
         case endedAt = "ended_at"
     }
@@ -459,9 +571,13 @@ public struct PlaceAsk: Sendable, Equatable, Hashable, Decodable {
     public let appleName: String?
     public let street: String?
     public let locality: String?
+    /// What to call it while it has no name, such as "A spot in Lisbon".
+    public let title: String?
+    /// The phone's nearest point of interest there, offered first among the options.
+    public let guess: String?
 
     enum CodingKeys: String, CodingKey {
-        case place, latitude, longitude, minutes, visits, hours, street, locality
+        case place, latitude, longitude, minutes, visits, hours, street, locality, title, guess
         case arrivedAt = "arrived_at"
         case departedAt = "departed_at"
         case appleName = "apple_name"

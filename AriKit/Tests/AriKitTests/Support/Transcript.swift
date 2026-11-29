@@ -356,6 +356,7 @@ enum Route: Equatable {
     case places
     case place(PlaceID)
     case changePlace(PlaceID)
+    case guessPlace(PlaceID)
     case heat
     case placeDay(String)
     case dayTrail(String)
@@ -516,6 +517,8 @@ enum Route: Equatable {
             self = .place(PlaceID(parts[2]))
         case ("PATCH", 3) where parts[0] == "v0" && parts[1] == "places":
             self = .changePlace(PlaceID(parts[2]))
+        case ("PUT", 4) where parts[0] == "v0" && parts[1] == "places" && parts[3] == "guess":
+            self = .guessPlace(PlaceID(parts[2]))
         case ("GET", 3) where parts == ["v0", "life", "search"]: self = .lifeSearch
         case ("GET", 3) where parts == ["v0", "life", "days"]: self = .lifeDays
         case ("GET", 3) where parts == ["v0", "life", "going-on"]: self = .goingOn
@@ -558,7 +561,8 @@ enum Route: Equatable {
             true
         // The trail goes up from the collector, and Life reads places and people for itself.
         case .locationBatches, .locationPhotos, .location, .forgetLocation, .places, .place,
-            .changePlace, .heat, .placeDay, .dayTrail, .trips, .people, .person, .circles,
+            .changePlace, .guessPlace, .heat, .placeDay, .dayTrail, .trips, .people, .person,
+            .circles,
             .changeCircles, .personPhoto, .lifeSearch, .lifeDays, .goingOn, .aboutYou:
             true
         default: false

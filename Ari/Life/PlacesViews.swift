@@ -156,8 +156,10 @@ struct TripCard: View {
     }
 }
 
-// MARK: - A place's page, over the map
+// MARK: - A place's page
 
+/// A place, as a page of its own: its map, yours to move, then what it is, every visit as knots,
+/// who you went with, Kumo's line and a moment from the journal. Back goes where you came from.
 struct PlacePageView: View {
     let id: PlaceID
 
@@ -171,24 +173,27 @@ struct PlacePageView: View {
 
     var body: some View {
         let page = places?.pages[id]
-        LifeOverMap(sheetHeight: 506) {
-            if let page {
-                LifeMapView(scene: scene(page.place))
-            } else {
-                Color.ariBackground
+        ScrollView {
+            VStack(alignment: .leading, spacing: 18) {
+                if let page {
+                    MapCard(scene: scene(page.place), height: 260)
+                    sheet(page)
+                } else if let problem {
+                    LifeQuiet(text: problem)
+                } else {
+                    ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity).padding(.top, 60)
+                }
             }
-        } under: {
-            EmptyView()
-        } sheet: {
-            if let page {
-                sheet(page)
-            } else if let problem {
-                LifeQuiet(text: problem)
-            } else {
-                ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity).padding(.top, 40)
-            }
+            .padding(.horizontal, 20)
+            .padding(.top, 4)
+            .padding(.bottom, 120)
+            .frame(maxWidth: Rhythm.column, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .toolbar(.hidden, for: .navigationBar)
+        .scrollIndicators(.hidden)
+        .background(Color.ariBackground)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .task {
             do {
                 try await places?.page(id)
@@ -231,8 +236,7 @@ struct PlacePageView: View {
         let point = CLLocationCoordinate2D(place)
         return MapScene(
             region: MKCoordinateRegion(
-                center: .init(latitude: place.latitude - 0.009, longitude: place.longitude),
-                span: .init(latitudeDelta: 0.03, longitudeDelta: 0.035)),
+                center: point, span: .init(latitudeDelta: 0.012, longitudeDelta: 0.016)),
             glows: [MapScene.Glow(id: place.id.rawValue, coordinate: point, weight: 0.75)],
             labels: [
                 MapScene.Label(text: place.title, coordinate: point, below: false, strong: true)
@@ -248,24 +252,13 @@ struct PlacePageView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(place.title).font(.ariHeading).foregroundStyle(.ariText)
                         .accessibilityAddTraits(.isHeader)
-                    if let naming = LifeReading.naming(place) {
+                    if let naming = LifeReading.naming(place, kumo: LeadName.current) {
                         Text(naming).font(.caption).foregroundStyle(.ariTertiary)
                     } else if let street = place.street {
                         Text(street).font(.caption).foregroundStyle(.ariTertiary)
                     }
                 }
                 Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(.ariSecondary)
-                        .frame(width: 30, height: 30)
-                        .background(Color.ariField, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close")
             }
             Text(LifeReading.visits(page)).font(.subheadline).foregroundStyle(.ariSecondary)
             VisitThread(visits: page.visits, first: place.firstVisit.date, today: finder.today)
@@ -295,12 +288,21 @@ struct PlacePageView: View {
                 }
                 .buttonStyle(.plain)
             }
+            if place.name == nil, let guess = place.guess {
+                GuessLine(guess: guess) {
+                    Task {
+                        if await places?.rename(id, to: guess.name) == false {
+                            problem = "Your server didn't take the name."
+                        }
+                    }
+                }
+            }
             if let problem {
                 Text(problem).font(.footnote).foregroundStyle(.ariSecondary)
             }
             HStack(spacing: 8) {
                 Button {
-                    name = place.name ?? ""
+                    name = place.name ?? place.guess?.name ?? ""
                     renaming = true
                 } label: {
                     Chip(text: "Rename")
@@ -323,6 +325,36 @@ struct PlacePageView: View {
                 }
             }
         }
+    }
+}
+
+/// The phone's guess at an unnamed place, from the nearest point of interest: yours to confirm.
+private struct GuessLine: View {
+    let guess: PlaceGuess
+    let confirm: () -> Void
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "mappin.and.ellipse").font(.footnote).foregroundStyle(.ariTertiary)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Could it be \(guess.name)?")
+                    .font(.system(.subheadline, design: .serif))
+                    .foregroundStyle(.ariText)
+                Text(detail).font(.caption).foregroundStyle(.ariTertiary)
+            }
+            Spacer(minLength: 8)
+            Button(action: confirm) { Chip(text: "That's it", lit: true) }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Name it \(guess.name)")
+        }
+        .padding(12)
+        .background(Color.ariSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+    }
+
+    /// "The nearest place on Apple's map · 18 m away".
+    private var detail: String {
+        let away = guess.metres.map { " · \(LifeReading.distance(metres: $0)) away" } ?? ""
+        return "The nearest place on Apple's map\(away)"
     }
 }
 
@@ -502,11 +534,11 @@ struct TripPageView: View {
     private var range: DayRange { DayRange(from: trip.from, to: trip.to, zoom: .month) }
 
     var body: some View {
-        let list = (places?.places[range] ?? []).filter { $0.kind != .home }
+        let list = TripFrame.away(places?.places[range] ?? [], home: places?.home)
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 LifeTitle(title: trip.title, subtitle: subtitle)
-                MapCard(scene: scene(list), height: 210)
+                MapCard(scene: scene(list), height: 240)
                 if !list.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
                         SectionHead(text: "Where you stayed")
@@ -566,17 +598,58 @@ struct TripPageView: View {
         return parts.compactMap(\.self).filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
+    /// The map of where you went: the server's bounds for the trip when it sends them, else the
+    /// places away from home, never the way there and back.
     private func scene(_ list: [Place]) -> MapScene {
-        let centre = CLLocationCoordinate2D(latitude: trip.latitude, longitude: trip.longitude)
-        let points = [centre] + list.prefix(10).map(CLLocationCoordinate2D.init)
+        let home = places?.home
+        let cells = (places?.heats[range]?.cells ?? []).filter {
+            !TripFrame.nearHome(latitude: $0.latitude, longitude: $0.longitude, home: home)
+        }
         return MapScene(
-            region: .around(points, pad: 1.6, least: 0.08)
-                ?? MKCoordinateRegion(
-                    center: centre, span: .init(latitudeDelta: 1, longitudeDelta: 1.4)),
-            glows: (places?.heats[range]?.cells ?? []).prefix(80).map(MapScene.Glow.init),
-            labels: list.filter { $0.name != nil }.prefix(4).map {
+            region: TripFrame.region(trip, places: list),
+            glows: cells.prefix(80).map(MapScene.Glow.init),
+            labels: list.prefix(4).map {
                 MapScene.Label(text: $0.title, coordinate: .init($0))
             })
+    }
+}
+
+/// Where a trip's map looks.
+enum TripFrame {
+    /// Within this of home is the way there and back, not the trip.
+    static let homeMetres = 50_000.0
+
+    static func nearHome(latitude: Double, longitude: Double, home: Place?) -> Bool {
+        guard let home else { return false }
+        let here = CLLocation(latitude: latitude, longitude: longitude)
+        return here.distance(from: CLLocation(latitude: home.latitude, longitude: home.longitude))
+            < homeMetres
+    }
+
+    /// The trip's places, leaving out home and anywhere near it.
+    static func away(_ places: [Place], home: Place?) -> [Place] {
+        places.filter {
+            $0.kind != .home
+                && !nearHome(latitude: $0.latitude, longitude: $0.longitude, home: home)
+        }
+    }
+
+    static func region(_ trip: AwayTrip, places: [Place]) -> MKCoordinateRegion {
+        let centre = CLLocationCoordinate2D(latitude: trip.latitude, longitude: trip.longitude)
+        if let bounds = trip.bounds {
+            return .around(
+                [
+                    .init(latitude: bounds.south, longitude: bounds.west),
+                    .init(latitude: bounds.north, longitude: bounds.east),
+                ], pad: 1.3, least: 0.05)
+                ?? MKCoordinateRegion(
+                    center: centre, span: .init(latitudeDelta: 1, longitudeDelta: 1.4))
+        }
+        // The places that hold the time, so a day trip far out doesn't shrink the rest.
+        let points = [centre] + places.prefix(12).map(CLLocationCoordinate2D.init)
+        return .around(points, pad: 1.5, least: 0.06)
+            ?? MKCoordinateRegion(
+                center: centre, span: .init(latitudeDelta: 1, longitudeDelta: 1.4))
     }
 }
 

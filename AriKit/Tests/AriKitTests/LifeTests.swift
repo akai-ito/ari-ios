@@ -335,6 +335,7 @@ struct LifeTranscriptTests {
             "101-a-day-of-places", "103-naming-a-place", "104-heat-and-trips",
             "105-linking-your-people", "106-your-people", "107-searching-your-life",
             "108-your-week-and-month", "109-going-on-and-what-kumo-knows",
+            "110-a-place-from-the-phones-guess", "111-the-way-between",
         ])
     func transcripts(_ name: String) async throws {
         let transcript = try Fixtures.transcript(name)
@@ -357,6 +358,8 @@ struct LifeTranscriptTests {
             case .changePlace(let id):
                 _ = try await client.changePlace(
                     id, try #require(request.body).decode(PlaceChange.self))
+            case .guessPlace(let id):
+                try await places.guess(id, try #require(request.body).decode(PlaceGuess.self))
             case .placeDay(let day): _ = try await client.placeDay(day)
             case .dayTrail(let day): _ = try await client.dayTrail(day)
             case .location: _ = try await client.location()

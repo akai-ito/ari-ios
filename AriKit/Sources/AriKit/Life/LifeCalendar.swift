@@ -120,6 +120,13 @@ public enum LifeCalendar {
         return month + Double(calendar.component(.day, from: date) - 1) / days
     }
 
+    /// The day Days shows once today may have changed: a new day moves it on if it was on the
+    /// day before, or somehow past today; any other day you chose stays.
+    public static func following(_ day: String, known: String, today: String) -> String {
+        guard today != known else { return day }
+        return day == known || day > today ? today : day
+    }
+
     public static func format(_ day: String, _ pattern: String) -> String {
         guard let date = date(day) else { return day }
         return format(date, pattern)

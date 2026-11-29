@@ -1,8 +1,8 @@
 import AriKit
 import SwiftUI
 
-/// What Kumo learnt about you lately, in its own words to you, newest first, each with when.
-/// Nothing to tap: to put one right, you tell Kumo.
+/// What Kumo learnt about you lately, in its own words to you, newest first, each with when. Each
+/// opens the page Kumo keeps it on; to put one right, you tell Kumo.
 struct LearntLately: View {
     let lines: [LearntLine]
 
@@ -19,19 +19,31 @@ struct LearntLately: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(lines) { line in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(line.text)
-                                .font(.ariBody)
-                                .foregroundStyle(.ariText)
-                                .lineSpacing(3)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Text(ChapterReading.learnt(line.at))
-                                .font(.caption)
-                                .foregroundStyle(.ariTertiary)
+                        NavigationLink(value: line.address) {
+                            HStack(alignment: .center, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(line.text)
+                                        .font(.ariBody)
+                                        .foregroundStyle(.ariText)
+                                        .lineSpacing(3)
+                                        .multilineTextAlignment(.leading)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                    Text(ChapterReading.learnt(line.at))
+                                        .font(.caption)
+                                        .foregroundStyle(.ariTertiary)
+                                }
+                                Spacer(minLength: 0)
+                                Image(systemName: "chevron.right")
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(.ariTertiary)
+                            }
+                            .padding(.vertical, 12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                         }
-                        .padding(.vertical, 12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .buttonStyle(.plain)
                         .accessibilityElement(children: .combine)
+                        .accessibilityHint("Opens the page it's kept on")
                         if line.id != lines.last?.id {
                             Rectangle().fill(Color.ariLine).frame(height: 1)
                         }
