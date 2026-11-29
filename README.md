@@ -16,7 +16,7 @@ The repository and its code still say Ari, the app's earlier name.
     src="docs/images/desk.jpg">
   <img width="200" alt="The chat: a reply with Kumo's trail, two side threads and a table"
     src="docs/images/chat.jpg">
-  <img width="200" alt="Life, Going on: matters, projects and goals as threads beside time"
+  <img width="200" alt="Life, Going on: what's in motion, by kind, as In motion had it"
     src="docs/images/going-on.jpg">
 </p>
 <p align="center">
@@ -46,16 +46,19 @@ come from a phone.</sub></p>
 ## What's in it
 
 - **The Desk.** Where the app opens. Kumo sits in its current mood, today as a dotted line at the
-  foot, and three cues in the scene. "2 for you" shows only while something waits on you (drafts to
+  foot, and four cues in the scene. "2 for you" shows only while something waits on you (drafts to
   send from Mail, invites, questions) and opens just that list. Over Kumo's shoulder hangs the moon
-  from the night's dream until you've seen it, then the sun, low and amber in the evening. Kumo
-  itself opens what it knows about you. Tapping the day opens it as a list, with Kumo's planned
-  blocks and its guesses marked as guesses.
+  from the night's dream until you've seen it, then the sun, low and amber in the evening. By
+  Kumo's cushion, a clock of dots shows when Kumo next wakes up for a plan and opens Plans. Kumo
+  itself opens what it knows about you; while it has questions for you, a soft count sits on it and
+  a tap goes straight to them. These open as full pages with a back button; only quick things come
+  up as sheets. Tapping the day opens it as a list, with Kumo's planned blocks and its guesses
+  marked as guesses.
 - **The dream.** Each night, at the time you set, Kumo goes over the day while it sleeps on the
   Desk: its thoughts drift up as words, and a tap watches the day being woven, captioned with each
   step the dream takes. In the morning the moon opens one page: what the dream planned, tidied,
-  noticed and saved for you, with its weave replayed, then today's plans and what's done, each with
-  its why, Undo and "That was wrong", and Dream now at the foot. Plans lists what Kumo will wake up
+  noticed and saved for you, with its weave to replay whenever you open it, then what's done, each
+  with its why, Undo and "That was wrong", and Dream now at the foot. Plans lists what Kumo will wake up
   for, each repeat once with how it ends ("4 left").
 - **Chat.** One conversation, streamed at a reading pace. Between your message and Kumo's answer,
   its trail shows what it did in plain words; tap a step for the specifics. Stop works at once.
@@ -63,7 +66,8 @@ come from a phone.</sub></p>
 - **Side threads.** A subject of its own goes in a thread beside the main chat, with its own
   conversation on the server, so talking in one never steers another aside. Kumo starts one for a
   one-off, a new subject or long work; replying to any message starts one under it. A resting thread
-  is one quiet line in the chat, and Threads by day lists them, open ones first.
+  is one quiet line in the chat, and Threads by day lists them, open ones first, loading older days
+  as you scroll.
 - **Replies that show.** Where Markdown can't, Kumo writes an `ari:` block the app draws: a table
   that fits a phone with a verdict chip on each row, its picks with pictures, the number that
   matters, short answers to tap, pictures it found, or a line that opens a thing in motion. What you
@@ -81,18 +85,24 @@ come from a phone.</sub></p>
   opens a page with sections that fold and things to tick off, kept current by Kumo. Share sends it
   as clean text, and every page is in Life's Made.
 - **Life.** The third tab, with a search on top where Kumo answers first, then Days, Places,
-  People, Going on and Made. Days zooms from today's thread of places, with the walks between and
-  a small map, out to the week and the month on a full-screen muted map lit by where your time
-  went, and the year as a globe with your trips and chapters as spans. Places ranks where your time
-  goes, each with its own page and every visit. People lists your circles in your order, or as
+  People, Going on and Made. Days zooms from today's thread of places, with the ways between as
+  your server tells them ("36 min via Haymarket · 8.2 km") and a small map, out to the week and
+  the month on a full-screen muted map lit by where your time went, and the year as a globe with
+  your trips and chapters as spans; Day · Week · Month · Year stays at the top, arrows step a day
+  at a time, and Days moves on to a new day at midnight. A day opens its journal entry, and the
+  journal is a tap away. Every map pans and pinches. Places ranks where your time goes, each with
+  its own page and every visit; a place you haven't named reads as where it is ("A spot in Lisbon"),
+  with the phone's guess from the nearest point of interest to confirm. People lists your circles in your order, or as
   orbits around you, each person with a quiet row of Call, Message, FaceTime, Email and Directions
-  and Apple's own Contact card. Going on lays what's in motion, your projects and goals beside
-  time, with Kumo on the one it's working on. Made keeps the pages Kumo made you.
+  and Apple's own Contact card. Going on is what's in motion, as In motion had it: six sections in a
+  fixed order, each kind with its own page (a role's pipeline, a block's coach view, trips), then
+  projects and goals Kumo keeps as pages, and History. Made keeps the pages Kumo made you.
 - **What Kumo knows.** Tapping Kumo on the Desk opens what it knows about you in its own words:
   your portrait, how to help you, your tastes and what it learnt lately, each line yours to put
   right. Under it is Getting to know you: the areas Kumo is learning, the few things it would like
-  you to explain (answered with a tap, your words or your voice), places it can't name, asked with
-  Kumo standing on the map, and people it isn't sure match a contact. Everything it keeps, shelves
+  you to explain (answered with a tap, your words or your voice, and confirmed on the card at
+  once), places it can't name, asked with Kumo standing on the map, and people it isn't sure match
+  a contact. Everything it keeps, shelves
   and journal, is one tap further, and in the phone's search.
 - **Talk.** A call with Kumo through CallKit: your voice goes to your server, and Kumo's comes back
   with captions as each line is heard.
@@ -264,6 +274,10 @@ read before changing these parts.
   makes a new one, so everything reading it redraws too. The pinned line, redrawn under the
   conversation every frame, kept it from following a reply. Make such a value equatable on what
   matters (`MotionOpener`).
+- **Give a stack that pushes pages a `NavigationPath`.** A `NavigationStack` whose path is typed to
+  one route (`[LifeRoute]`) silently pushes nothing of any other type, so a page's own links (a page
+  address, a shelf) did nothing when tapped: Everything I keep opened nothing. The Desk and Life
+  hold a `NavigationPath`.
 
 ## The protocol
 
