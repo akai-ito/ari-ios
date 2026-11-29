@@ -9,17 +9,12 @@ import SwiftUI
 struct KnowYouPage: View {
     let session: Session
     let mood: FaceMood
-    /// Inside What I know about you, which holds the navigation.
-    var embedded = false
-    #if DEBUG
-        /// Opens the first question at once, for a still.
-        var opensQuestion = false
-    #endif
+    /// Opens the first question at once, for a still.
+    var opensQuestion = false
 
     @Environment(UnderstandingYou.self) private var understanding: UnderstandingYou?
     @State private var work: KumoWork?
     @State private var asking: Question?
-    @State private var path: [Route] = []
 
     enum Route: Hashable {
         case track(TrackID)
@@ -27,14 +22,6 @@ struct KnowYouPage: View {
     }
 
     var body: some View {
-        if embedded {
-            page
-        } else {
-            NavigationStack(path: $path) { page }
-        }
-    }
-
-    private var page: some View {
         Group {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
@@ -70,14 +57,15 @@ struct KnowYouPage: View {
                     if let understanding, understanding.current != nil { questions(understanding) }
                 }
                 .padding(.horizontal, 22)
-                .padding(.top, 24)
+                .padding(.top, 8)
                 .padding(.bottom, 40)
                 .frame(maxWidth: Rhythm.column, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
             .background(.ariBackground)
-            .toolbar(embedded ? .automatic : .hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
             .navigationDestination(for: Route.self) { route in
                 switch route {
                 case .track(let id):
@@ -96,24 +84,21 @@ struct KnowYouPage: View {
         }
         .task { await understanding?.refresh() }
         .task { work = try? await session.work() }
-        #if DEBUG
-            .task {
-                try? await Task.sleep(for: .milliseconds(900))
-                if opensQuestion { asking = understanding?.shown().first }
-            }
-        #endif
+        .task {
+            guard opensQuestion else { return }
+            try? await Task.sleep(for: .milliseconds(900))
+            asking = understanding?.shown().first
+        }
     }
 
     /// Places Kumo can't name yet, for Kumo on the map.
     private var placeQuestions: [Question] {
-        (understanding?.current?.questions ?? []).filter { $0.kind == .place && $0.place != nil }
+        (understanding?.asked ?? []).filter { $0.kind == .place && $0.place != nil }
     }
 
     /// People Kumo couldn't link to a card on its own.
     private var contactQuestions: [Question] {
-        (understanding?.current?.questions ?? []).filter {
-            $0.kind == .contact && $0.contact != nil
-        }
+        (understanding?.asked ?? []).filter { $0.kind == .contact && $0.contact != nil }
     }
 
     /// Whether a question has a deck of its own rather than a plain card.
@@ -143,13 +128,28 @@ struct KnowYouPage: View {
         let settled = understanding.settled
         return VStack(alignment: .leading, spacing: 14) {
             DeskSectionLabel("Understanding you")
+                .animation(nil, value: shown.map(\.id))
             if shown.isEmpty {
                 Text("Nothing I'd ask right now.")
                     .font(.footnote)
                     .foregroundStyle(.ariTertiary)
             }
             ForEach(shown) { question in
-                OpenQuestionCard(question: question) { asking = question }
+                if let words = understanding.confirming[question.id]?.words {
+                    Confirmed(words: words)
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            RoundedRectangle(cornerRadius: 18, style: .continuous).fill(
+                                Color.ariBone.opacity(0.06)))
+                } else {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if let unsent = understanding.unsent[question.id] {
+                            UnsentLine(error: unsent)
+                        }
+                        OpenQuestionCard(question: question) { asking = question }
+                    }
+                }
             }
             if !settled.isEmpty {
                 NavigationLink(value: Route.settled) {
@@ -376,12 +376,8 @@ struct QuestionSheet: View {
     private var ways: some View {
         HStack(spacing: 22) {
             Button("Not now") {
-                Task {
-                    let done = await sending.send("later", failure: "Couldn't set it aside") {
-                        _ = try await understanding?.notNow(question.id)
-                    }
-                    if done { dismiss() }
-                }
+                understanding?.setAside(question.id)
+                dismiss()
             }
             Button("None fit") { reply(QuestionReply(text: typed, noneFit: true), key: "none") }
             Button("Not sure") { reply(QuestionReply(text: typed, notSure: true), key: "unsure") }
@@ -395,13 +391,11 @@ struct QuestionSheet: View {
         .padding(.top, 4)
     }
 
+    /// Answers at once: the sheet closes and the question's card confirms it while it goes to
+    /// the server; if it doesn't get there, the card says so and asks again.
     private func reply(_ reply: QuestionReply, key: String) {
-        Task {
-            let done = await sending.send(key, failure: "Couldn't send your answer") {
-                _ = try await understanding?.answer(question.id, reply)
-            }
-            if done { dismiss() }
-        }
+        understanding?.send(question.id, reply)
+        dismiss()
     }
 
     /// Starts listening, or stops and sends what you said.
@@ -411,10 +405,10 @@ struct QuestionSheet: View {
             return
         }
         guard let bytes = recorder.finish() else { return }
-        let done = await sending.send("voice", failure: "Couldn't send your answer") {
-            _ = try await understanding?.answer(question.id, recording: bytes)
-        }
-        if done { dismiss() }
+        let understanding = understanding
+        let id = question.id
+        Task { _ = try? await understanding?.answer(id, recording: bytes) }
+        dismiss()
     }
 }
 

@@ -4,15 +4,15 @@ import SwiftUI
 /// What the moon or the sun opens: one page. While the night's dream is new it leads with Last
 /// night, the weave's replay at the top and its lines in four groups (Planned, Tidied, Noticed,
 /// Saved for you); once seen, it leads with Today, and the night folds into one line, unless you
-/// asked for a dream today. Then today's plans and what's done, each line opening its detail, and
-/// Dream now at the foot. Opening it while the dream is new marks it seen.
+/// asked for a dream today. The weave's replay stays with the night either way. Then what's done,
+/// each line opening its detail, and Dream now at the foot. Plans have their own cue on the Desk.
+/// Opening it while the dream is new marks it seen.
 struct SkyPage: View {
     let session: Session
     /// What hung over Kumo's shoulder when you opened it.
     let sky: Sky
     #if DEBUG
-        /// Opens a detail at once, or scrolls, for a still: `line`, `done`, `today` (a plan
-        /// today), `plans`, `plan` (one on the Plans page), `wrong` or `lower`.
+        /// Opens a detail at once, or scrolls, for a still: `line`, `done`, `wrong` or `lower`.
         var opensAtFirst: String?
     #endif
 
@@ -20,7 +20,6 @@ struct SkyPage: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var work: KumoWork?
     @State private var workProblem: String?
-    @State private var path: [Route] = []
     @State private var detail: Detail?
     /// Whether the page led with the dream when it opened; it stays so while it's open.
     @State private var leads: Bool?
@@ -28,45 +27,36 @@ struct SkyPage: View {
     @State private var watching = false
     @State private var material: (threads: [String], mail: Int) = ([], 0)
     @State private var dreamProblem: String?
-
-    enum Route: Hashable {
-        case plans
-        case allWork
-    }
+    @State private var allWork = false
 
     enum Detail: Identifiable {
         case line(DreamLine, Dream)
         case done(DoneEntry)
-        case plan(WakeUp)
 
         var id: String {
             switch self {
             case .line(let line, let dream): "line \(dream.id) \(line.text)"
             case .done(let entry): "done \(entry.id)"
-            case .plan(let plan): "plan \(plan.id)"
             }
         }
     }
 
     var body: some View {
-        NavigationStack(path: $path) {
+        Group {
             ScrollViewReader { proxy in
                 ScrollView {
                     VStack(alignment: .leading, spacing: 30) {
                         header
                         OfflineLine()
                         if let dream, leadsWithDream {
-                            if dream.trigger == .manual {
-                                manualLabel(dream)
-                            } else {
-                                WeaveReplayStrip(scene: scene(for: dream))
-                            }
+                            if dream.trigger == .manual { manualLabel(dream) }
+                            // The night's weave, replayable, whichever way the page leads.
+                            WeaveReplayStrip(scene: scene(for: dream))
                             groups(dream)
                             hairline
                         } else if let dream {
                             folded(dream)
                         }
-                        plans
                         done
                         dreamNow.id("foot")
                     }
@@ -86,17 +76,14 @@ struct SkyPage: View {
                 #endif
             }
             .background(.ariBackground)
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: Route.self) { route in
-                switch route {
-                case .plans: PlansPage(session: session)
-                case .allWork:
-                    #if DEBUG
-                        KumosWorkScreen(session: session, asksWrongAtFirst: opensAtFirst == "wrong")
-                    #else
-                        KumosWorkScreen(session: session)
-                    #endif
-                }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.visible, for: .navigationBar)
+            .navigationDestination(isPresented: $allWork) {
+                #if DEBUG
+                    KumosWorkScreen(session: session, asksWrongAtFirst: opensAtFirst == "wrong")
+                #else
+                    KumosWorkScreen(session: session)
+                #endif
             }
         }
         .sheet(item: $detail) { detail in
@@ -105,7 +92,6 @@ struct SkyPage: View {
                 case .line(let line, let dream): DreamLineDetail(line: line, dream: dream)
                 case .done(let entry):
                     DoneDetail(entry: entry, undo: undo(_:), correct: correct(_:_:))
-                case .plan(let plan): PlanDetail(plan: plan, session: session)
                 }
             }
             .presentationDetents([.fraction(0.62), .large])
@@ -122,7 +108,6 @@ struct SkyPage: View {
             }
             await load()
         }
-        .task { try? await session.refreshPlans() }
         .task(id: dream?.id) {
             guard let dream else { return }
             material = await WeaveSource.material(for: dream.day, session: session)
@@ -137,14 +122,7 @@ struct SkyPage: View {
                 case "line":
                     if let dream, let line = dream.lines.first { detail = .line(line, dream) }
                 case "done": if let first = handled.first { detail = .done(first) }
-                case "today":
-                    if let plan = groups.today.first(where: { $0.repeat != nil })
-                        ?? groups.today.first
-                    {
-                        detail = .plan(plan)
-                    }
-                case "plans", "plan": path = [.plans]
-                case "wrong": path = [.allWork]
+                case "wrong": allWork = true
                 default: break
                 }
             }
@@ -254,6 +232,8 @@ struct SkyPage: View {
             }
             .buttonStyle(.plain)
             .accessibilityValue(showsNight ? "Shown" : "Folded")
+            // The replay never leaves with the fold: the night's weave stays a tap away.
+            WeaveReplayStrip(scene: scene(for: dream))
             if showsNight {
                 groups(dream).transition(.opacity)
             }
@@ -267,35 +247,6 @@ struct SkyPage: View {
         case .tidied: "Tidied"
         case .saved: "Saved for you"
         default: "Noticed"
-        }
-    }
-
-    // MARK: Plans
-
-    private var groups: PlanGroups {
-        PlanReading.group(session.desk?.plans ?? [], now: DeskClock.now())
-    }
-
-    private var plans: some View {
-        let groups = groups
-        return VStack(alignment: .leading, spacing: 14) {
-            DeskSectionLabel("Plans today")
-            if groups.today.isEmpty {
-                Text("Nothing more planned today.")
-                    .font(.footnote)
-                    .foregroundStyle(.ariTertiary)
-            }
-            ForEach(groups.today) { plan in
-                PlanLine(plan: plan) { detail = .plan(plan) }
-            }
-            if groups.beyondToday > 0 {
-                MoreLink(
-                    text:
-                        "\(groups.allThisWeek ? "Later this week" : "Later") · \(groups.beyondToday) more"
-                ) { path.append(.plans) }
-            } else if !groups.today.isEmpty {
-                MoreLink(text: "All plans") { path.append(.plans) }
-            }
         }
     }
 
@@ -320,7 +271,7 @@ struct SkyPage: View {
                 }
                 let more = max(0, handled.count - Self.shown) + work.cleared.count
                 MoreLink(text: more > 0 ? "and \(more) more" : "Everything I've done") {
-                    path.append(.allWork)
+                    allWork = true
                 }
             } else if let workProblem {
                 DeskProblemLine(text: workProblem)

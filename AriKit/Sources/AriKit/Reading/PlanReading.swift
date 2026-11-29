@@ -54,6 +54,11 @@ public enum PlanReading {
         return groups
     }
 
+    /// The plan Kumo wakes up for next, for the Desk's Plans cue: the soonest still to come.
+    public static func next(_ plans: [WakeUp], now: Date) -> WakeUp? {
+        plans.filter { $0.at.date > now }.min { $0.at.date < $1.at.date }
+    }
+
     /// The next `count` times a plan comes due: its own next time, then, for a repeat, each day it
     /// comes back at its time, on this phone's calendar, as far as its end. A one-off has only its
     /// own.

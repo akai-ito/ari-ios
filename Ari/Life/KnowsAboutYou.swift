@@ -8,28 +8,15 @@ import SwiftUI
 struct KnowsAboutYouPage: View {
     let session: Session
     let mood: FaceMood
-    #if DEBUG
-        var opensKnowYou = false
-        var opensQuestion = false
-    #endif
 
-    @Environment(Memory.self) private var memory: Memory?
     @Environment(UnderstandingYou.self) private var understanding: UnderstandingYou?
     /// Life is hidden to show Ito to someone: what Kumo knows stays out of sight.
     @Environment(\.hidesYou) private var hidesYou
-    @State private var path: [Route] = []
     @Environment(LifeSummaries.self) private var summaries: LifeSummaries?
     @State private var correcting: Correction?
 
-    enum Route: Hashable {
-        case knowYou
-        case track(TrackID)
-        case everything
-    }
-
     var body: some View {
-        NavigationStack(path: $path) {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: 15) {
                     header
                     OfflineLine()
@@ -46,19 +33,15 @@ struct KnowsAboutYouPage: View {
                     if !hidesYou { everything }
                 }
                 .padding(.horizontal, 20)
-                .padding(.top, 24)
+                .padding(.top, 8)
                 .padding(.bottom, 40)
                 .frame(maxWidth: Rhythm.column, alignment: .leading)
                 .frame(maxWidth: .infinity)
-            }
-            .scrollIndicators(.hidden)
-            .background(.ariBackground)
-            .toolbar(.hidden, for: .navigationBar)
-            .modifier(
-                Destinations(
-                    session: session, mood: mood, memory: memory, understanding: understanding,
-                    opensQuestion: opensQuestionFlag))
         }
+        .scrollIndicators(.hidden)
+        .background(.ariBackground)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
         .sheet(item: $correcting) {
             PutItRight(correction: $0)
                 .presentationDetents([.height(320)])
@@ -67,21 +50,10 @@ struct KnowsAboutYouPage: View {
         }
         .task { await understanding?.refresh() }
         .task { await summaries?.refreshAboutYou() }
-        #if DEBUG
-            .task { if opensKnowYou { path = [.knowYou] } }
-        #endif
-    }
-
-    private var opensQuestionFlag: Bool {
-        #if DEBUG
-            opensQuestion
-        #else
-            false
-        #endif
     }
 
     private var everything: some View {
-        NavigationLink(value: Route.everything) {
+        NavigationLink(value: DeskRoute.everything) {
             HStack(spacing: 4) {
                 Text("Everything I keep")
                 Image(systemName: "chevron.right").imageScale(.small)
@@ -184,7 +156,7 @@ struct KnowsAboutYouPage: View {
         let open = understanding?.current?.questions.count ?? summaries?.aboutYou?.toAsk ?? 0
         let tracks = understanding?.current?.tracks ?? summaries?.aboutYou?.tracks ?? []
         return VStack(alignment: .leading, spacing: 11) {
-            NavigationLink(value: Route.knowYou) {
+            NavigationLink(value: DeskRoute.knowYou) {
                 HStack {
                     SectionHead(
                         text: open > 0
@@ -198,7 +170,7 @@ struct KnowsAboutYouPage: View {
             .buttonStyle(.plain)
             .padding(.top, 6)
             ForEach(tracks) { track in
-                NavigationLink(value: Route.track(track.id)) { TrackRow(track: track) }
+                NavigationLink(value: DeskRoute.track(track.id)) { TrackRow(track: track) }
                     .buttonStyle(.plain)
             }
         }
@@ -211,48 +183,6 @@ struct KnowsAboutYouPage: View {
         return ago <= 0
             ? "today"
             : ago < 7 ? LifeCalendar.format(day, "EEE") : LifeCalendar.format(day, "d MMM")
-    }
-}
-
-/// Where What I know about you goes: Getting to know you, a track, and everything Kumo keeps.
-private struct Destinations: ViewModifier {
-    let session: Session
-    let mood: FaceMood
-    let memory: Memory?
-    let understanding: UnderstandingYou?
-    let opensQuestion: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .navigationDestination(for: KnowsAboutYouPage.Route.self) { route in
-                switch route {
-                case .knowYou:
-                    #if DEBUG
-                        KnowYouPage(
-                            session: session, mood: mood, embedded: true,
-                            opensQuestion: opensQuestion)
-                    #else
-                        KnowYouPage(session: session, mood: mood, embedded: true)
-                    #endif
-                case .track(let id):
-                    if let track = understanding?.current?.tracks.first(where: { $0.id == id }) {
-                        TrackView(track: track)
-                    }
-                case .everything:
-                    if let memory {
-                        LibraryHome(memory: memory)
-                            .background(.ariBackground)
-                            .navigationTitle("Everything I keep")
-                            .navigationBarTitleDisplayMode(.inline)
-                    }
-                }
-            }
-            .navigationDestination(for: PageAddress.self) { PageView(memory: memory, address: $0) }
-            .navigationDestination(for: ShelfRoute.self) { route in
-                ShelfView(memory: memory, shelf: route.shelf)
-            }
-            .navigationDestination(for: ChaptersRoute.self) { _ in ChapterListView(memory: memory) }
-            .navigationDestination(for: MadeShelfRoute.self) { _ in MadeShelfView() }
     }
 }
 
@@ -327,20 +257,23 @@ struct PlaceQuestionDeck: View {
                 .foregroundStyle(.ariSecondary)
             }
             Deck(count: questions.count) { index in
+                let question = questions[index]
                 PlaceQuestionCard(
-                    question: questions[index], index: index, count: questions.count,
-                    answer: { reply in
-                        Task { _ = try? await understanding?.answer(questions[index].id, reply) }
-                    },
-                    ownWords: { ownWords(questions[index]) },
+                    question: question, index: index, count: questions.count,
+                    confirming: understanding?.confirming[question.id]?.words,
+                    unsent: understanding?.unsent[question.id],
+                    answer: { reply in understanding?.send(question.id, reply) },
+                    ownWords: { ownWords(question) },
                     notAPlace: {
-                        guard let place = questions[index].place?.place else { return }
-                        Task {
-                            _ = await places?.notAPlace(place)
-                            await understanding?.refresh()
+                        guard let place = question.place?.place, let places else { return }
+                        understanding?.handled(question.id, saying: "Not a place") {
+                            () throws(RequestError) in
+                            guard await places.notAPlace(place) else {
+                                throw RequestError.network(.cannotConnectToHost)
+                            }
                         }
                     },
-                    skip: { Task { _ = try? await understanding?.notNow(questions[index].id) } })
+                    skip: { understanding?.setAside(question.id) })
             }
             Text("Swipe for the next one. No rush: I'll ask in passing too, one at a time.")
                 .font(.footnote)
@@ -361,6 +294,10 @@ private struct PlaceQuestionCard: View {
     let question: Question
     let index: Int
     let count: Int
+    /// What you just answered, while the card confirms it.
+    let confirming: String?
+    /// Why your last answer didn't get through.
+    let unsent: RequestError?
     let answer: (QuestionReply) -> Void
     let ownWords: () -> Void
     let notAPlace: () -> Void
@@ -396,20 +333,28 @@ private struct PlaceQuestionCard: View {
                 if let ask = question.place {
                     Text(Self.when(ask)).font(.caption).foregroundStyle(.ariTertiary)
                 }
-                WrappingStack(spacing: 8) {
-                    ForEach(question.options, id: \.self) { option in
-                        Button {
-                            answer(QuestionReply(picked: [option]))
-                        } label: {
-                            Chip(text: option)
+                if let confirming {
+                    Confirmed(words: confirming)
+                } else {
+                    if let unsent { UnsentLine(error: unsent) }
+                    WrappingStack(spacing: 8) {
+                        ForEach(question.options, id: \.self) { option in
+                            Button {
+                                answer(QuestionReply(picked: [option]))
+                            } label: {
+                                Chip(text: option)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
+                        Button(action: ownWords) { Chip(text: "Something else…") }
+                            .buttonStyle(.plain)
                     }
-                    Button(action: ownWords) { Chip(text: "Something else…") }.buttonStyle(.plain)
+                    DeckFoot(
+                        ways: [("Not a place", notAPlace), ("Skip", skip)], index: index,
+                        count: count)
                 }
-                DeckFoot(
-                    ways: [("Not a place", notAPlace), ("Skip", skip)], index: index, count: count)
             }
+            .animation(.smooth(duration: 0.25), value: confirming)
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
@@ -458,15 +403,16 @@ struct ContactQuestionDeck: View {
         VStack(alignment: .leading, spacing: 14) {
             SectionHead(text: "People I'm not sure about · \(questions.count)")
             Deck(count: questions.count) { index in
+                let question = questions[index]
                 ContactQuestionCard(
-                    question: questions[index], index: index, count: questions.count
-                ) { reply in
-                    Task {
-                        if let reply {
-                            _ = try? await understanding?.answer(questions[index].id, reply)
-                        } else {
-                            _ = try? await understanding?.notNow(questions[index].id)
-                        }
+                    question: question, index: index, count: questions.count,
+                    confirming: understanding?.confirming[question.id]?.words,
+                    unsent: understanding?.unsent[question.id]
+                ) { reply, words in
+                    if let reply {
+                        understanding?.send(question.id, reply, saying: words)
+                    } else {
+                        understanding?.setAside(question.id)
                     }
                 }
             }
@@ -481,8 +427,10 @@ private struct ContactQuestionCard: View {
     let question: Question
     let index: Int
     let count: Int
-    /// An answer, or `nil` to skip.
-    let answer: (QuestionReply?) -> Void
+    let confirming: String?
+    let unsent: RequestError?
+    /// An answer and what it says, or `nil` to skip.
+    let answer: (QuestionReply?, String?) -> Void
 
     var body: some View {
         let contact = question.contact
@@ -506,23 +454,33 @@ private struct ContactQuestionCard: View {
                 if !question.understood.isEmpty {
                     Text(question.understood).font(.caption).foregroundStyle(.ariTertiary)
                 }
-                HStack(spacing: 10) {
-                    ForEach(contact?.candidates ?? [], id: \.uid) { candidate in
-                        Button {
-                            answer(QuestionReply(picked: [candidate.uid.rawValue]))
-                        } label: {
-                            CandidateCard(candidate: candidate)
+                if let confirming {
+                    Confirmed(words: confirming)
+                } else {
+                    if let unsent { UnsentLine(error: unsent) }
+                    HStack(spacing: 10) {
+                        ForEach(contact?.candidates ?? [], id: \.uid) { candidate in
+                            Button {
+                                answer(
+                                    QuestionReply(picked: [candidate.uid.rawValue]), candidate.name)
+                            } label: {
+                                CandidateCard(candidate: candidate)
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    DeckFoot(
+                        ways: [
+                            ("Neither", { answer(QuestionReply(noneFit: true), "Neither") }),
+                            (
+                                "Not in my contacts",
+                                { answer(QuestionReply(notInContacts: true), nil) }
+                            ),
+                            ("Skip", { answer(nil, nil) }),
+                        ], index: index, count: count)
                 }
-                DeckFoot(
-                    ways: [
-                        ("Neither", { answer(QuestionReply(noneFit: true)) }),
-                        ("Not in my contacts", { answer(QuestionReply(notInContacts: true)) }),
-                        ("Skip", { answer(nil) }),
-                    ], index: index, count: count)
             }
+            .animation(.smooth(duration: 0.25), value: confirming)
             .padding(.horizontal, 16)
             .padding(.bottom, 16)
         }
@@ -595,6 +553,47 @@ private struct CandidateCard: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint("This is them")
+    }
+}
+
+// MARK: - Answered at once
+
+/// What a card shows the moment you answer: a tick and your words, before it moves on.
+struct Confirmed: View {
+    let words: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: "checkmark")
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(.ariBone)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(words.isEmpty ? "Got it" : words)
+                    .font(.system(.body, design: .serif))
+                    .foregroundStyle(.ariText)
+                    .lineLimit(2)
+                Text("Got it, thank you. On to the next.")
+                    .font(.footnote)
+                    .foregroundStyle(.ariTertiary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.vertical, 6)
+        .transition(.opacity.combined(with: .scale(scale: 0.97, anchor: .leading)))
+        .accessibilityElement(children: .combine)
+        .sensoryFeedback(.success, trigger: words)
+    }
+}
+
+/// Why an answer didn't get through, over the question asking again.
+struct UnsentLine: View {
+    let error: RequestError
+
+    var body: some View {
+        Text("Couldn't send that: \(error.plainWords) Try again.")
+            .font(.footnote)
+            .foregroundStyle(.ariSecondary)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
