@@ -357,6 +357,8 @@ struct LifeTranscriptTests {
             case .changePlace(let id):
                 _ = try await client.changePlace(
                     id, try #require(request.body).decode(PlaceChange.self))
+            case .guessPlace(let id):
+                try await places.guess(id, try #require(request.body).decode(PlaceGuess.self))
             case .placeDay(let day): _ = try await client.placeDay(day)
             case .dayTrail(let day): _ = try await client.dayTrail(day)
             case .location: _ = try await client.location()

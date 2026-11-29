@@ -177,7 +177,7 @@ struct ProtocolDecodingTests {
                     _ = try body.decode(PlaceList.self)
                 case .place(let id):
                     #expect(try body.decode(PlacePage.self).place.id == id, "\(place)")
-                case .changePlace(let id):
+                case .changePlace(let id), .guessPlace(let id):
                     #expect(try body.decode(PlaceResult.self).place.id == id, "\(place)")
                 case .heat:
                     _ = try body.decode(Heat.self)
@@ -317,6 +317,8 @@ struct ProtocolDecodingTests {
                     try JSONValue(encoding: body.decode(ForgetLocation.self)) == body, "\(place)")
             case .changePlace:
                 #expect(try JSONValue(encoding: body.decode(PlaceChange.self)) == body, "\(place)")
+            case .guessPlace:
+                #expect(try JSONValue(encoding: body.decode(PlaceGuess.self)) == body, "\(place)")
             case .changeCircles:
                 #expect(
                     try JSONValue(encoding: body.decode(CircleOrderChange.self)) == body, "\(place)"
