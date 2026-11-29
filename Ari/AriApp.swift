@@ -11,7 +11,13 @@ struct AriApp: App {
         WindowGroup {
             Group {
                 #if DEBUG
-                    if DebugScript.showsMoods { KumoMoods() } else { app }
+                    if DebugScript.showsMoods {
+                        KumoMoods()
+                    } else if let covers = CoversSketch.current {
+                        CoversRoot(sketch: covers)
+                    } else {
+                        app
+                    }
                 #else
                     app
                 #endif
