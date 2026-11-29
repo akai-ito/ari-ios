@@ -3,262 +3,289 @@ import SwiftUI
 
 // MARK: - Going on
 
-/// Going on: matters, projects and goals as threads beside time, the dotted line being today. A
-/// small Kumo sits on a thread it's on right now: what In motion used to show. A tap opens the
-/// thing itself.
+/// Going on: what's in motion, as In motion had it. The same six sections in the same order every
+/// time, like rooms in a home, each loud inside: Kumo puts what matters most now first and
+/// largest, what stopped mattering folds into "+ N quieter", and an empty section stays in its
+/// place as one quiet line, so nothing moves. Then projects and goals Kumo keeps as pages, and
+/// History, where ended things go. A tap opens the thing itself.
 struct GoingOnView: View {
-    @Environment(LifeSummaries.self) private var summaries: LifeSummaries?
     @Environment(Motions.self) private var motions: Motions?
-    @Environment(LifeFinder.self) private var finder
+    @Environment(LifeSummaries.self) private var summaries: LifeSummaries?
     @Environment(\.motionOpener) private var opener
+    @State private var appeared = false
 
     var body: some View {
-        let threads = summaries?.goingOn ?? []
-        let axis = Axis(today: finder.today)
-        LifeScroll(spacing: 16, refresh: { await refresh() }) {
-            LifeTitle(title: "Going on", subtitle: "Matters, projects, goals · the line is today")
+        LifeScroll(spacing: 18, refresh: { await refresh() }) {
+            LifeTitle(title: "Going on", subtitle: "What's in motion, by kind")
                 .padding(.top, 4)
-            if threads.isEmpty {
-                quiet
+            if let motions, !motions.all.isEmpty {
+                let sections = InMotionReading.sections(motions.going)
+                VStack(alignment: .leading, spacing: 34) {
+                    ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
+                        MotionSectionView(
+                            section: section, details: motions.details, space: opener.namespace
+                        )
+                        .opacity(appeared ? 1 : 0)
+                        .offset(y: appeared ? 0 : 14)
+                        .animation(
+                            .smooth(duration: 0.45).delay(0.05 * Double(index)), value: appeared)
+                    }
+                }
+                .padding(.top, 6)
             } else {
-                MonthAxis(axis: axis)
-                VStack(alignment: .leading, spacing: 16) {
-                    ForEach(GoingOnThread.Group.known, id: \.self) { group in
-                        let rows = threads.filter { $0.group.shown == group }
-                        if !rows.isEmpty {
-                            VStack(alignment: .leading, spacing: 14) {
-                                SectionHead(text: group.title)
-                                ForEach(rows) { thread in row(thread, axis) }
-                            }
-                        }
-                    }
-                }
-                .overlay { NowLine(axis: axis) }
+                quiet
             }
-            if let done = motions?.done, !done.isEmpty {
-                NavigationLink(value: LifeRoute.history) {
-                    HStack(spacing: 4) {
-                        Text("Ended · \(done.count)")
-                        Image(systemName: "chevron.right").imageScale(.small)
-                    }
-                    .font(.footnote)
-                    .foregroundStyle(.ariTertiary)
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 8)
+            if !pages.isEmpty { kept }
+            if let motions, !InMotionReading.history(motions.done).isEmpty {
+                HistoryLink(done: motions.done).padding(.top, 4)
             }
         }
+        .onAppear { appeared = true }
         .task { await refresh() }
     }
 
     private func refresh() async {
-        async let ended: Void = motions?.refresh() ?? ()
-        await summaries?.refreshGoingOn()
-        await ended
+        async let going: Void = summaries?.refreshGoingOn() ?? ()
+        await motions?.refresh()
+        await going
     }
 
-    @ViewBuilder
-    private func row(_ thread: GoingOnThread, _ axis: Axis) -> some View {
-        if let id = thread.motion {
-            Button {
-                opener.open?(id, "going \(id.rawValue)")
-            } label: {
-                GoingRow(thread: thread, axis: axis)
+    /// Projects and goals Kumo keeps as pages rather than as things in motion.
+    private var pages: [GoingOnThread] {
+        (summaries?.goingOn ?? []).filter { $0.motion == nil && $0.page != nil }
+    }
+
+    private var kept: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Projects and goals").font(.ariHeading).foregroundStyle(.ariText)
+                    .accessibilityAddTraits(.isHeader)
+                AccentRule()
             }
-            .buttonStyle(.plain)
-        } else if let address = thread.page {
-            NavigationLink(value: LifeRoute.page(address)) { GoingRow(thread: thread, axis: axis) }
-                .buttonStyle(.plain)
-        } else {
-            GoingRow(thread: thread, axis: axis)
+            VStack(spacing: 0) {
+                ForEach(pages) { thread in
+                    if thread.id != pages.first?.id { Hairline().padding(.leading, 16) }
+                    if let address = thread.page {
+                        NavigationLink(value: LifeRoute.page(address)) { KeptRow(thread: thread) }
+                            .buttonStyle(.plain)
+                    }
+                }
+            }
+            .background(.ariSurface, in: .rect(cornerRadius: 20, style: .continuous))
         }
+        .padding(.top, 8)
     }
 
+    /// What shows while there's nothing in motion to list.
     @ViewBuilder
     private var quiet: some View {
-        if case .failed(let error) = summaries?.goingOnLoad {
-            LifeQuiet(text: "Couldn't load what's going on: \(error.plainWords)")
-        } else if summaries?.goingOnLoad == .loading {
+        switch motions?.load {
+        case .failed(let error)?:
+            VStack(alignment: .leading, spacing: 12) {
+                LifeQuiet(text: "Couldn't load what's in motion: \(error.plainWords)")
+                Button("Try again") { Task { await refresh() } }
+                    .buttonStyle(.bordered)
+                    .tint(.ariText)
+            }
+        case .loading?, nil:
             ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity).padding(.top, 30)
-        } else {
+        case .loaded?:
             LifeQuiet(
                 text:
-                    "Nothing going on yet. When \(LeadName.current) keeps something going with you, like a trip, a role or a training block, it's here, beside time."
+                    "Nothing in motion yet. When \(LeadName.current) keeps something going with you, like a trip, a role or a training block, it lives here, and \(LeadName.current) keeps it current as you talk."
             )
         }
     }
 }
 
-/// Four months across the page: the one before this, this one and the two after.
-struct Axis {
-    let from: String
-    let to: String
-    let today: String
-
-    init(today: String) {
-        self.today = today
-        let month = LifeCalendar.range(.month, around: today).from
-        let before = LifeCalendar.range(.month, around: LifeCalendar.adding(-1, to: month)).from
-        from = before
-        var end = month
-        for _ in 0..<3 {
-            end = LifeCalendar.adding(32, to: LifeCalendar.range(.month, around: end).from)
-        }
-        to = LifeCalendar.range(.month, around: end).from
-    }
-
-    var span: Double { Double(max(LifeCalendar.distance(from: from, to: to), 1)) }
-
-    func x(_ day: String, _ width: CGFloat) -> CGFloat {
-        CGFloat(Double(LifeCalendar.distance(from: from, to: day)) / span) * width
-    }
-
-    var months: [String] {
-        (0..<4).map { i in
-            var day = from
-            for _ in 0..<i {
-                day = LifeCalendar.range(.month, around: LifeCalendar.adding(32, to: day)).from
-            }
-            return day
-        }
-    }
-}
-
-private struct MonthAxis: View {
-    let axis: Axis
-
-    var body: some View {
-        GeometryReader { geometry in
-            ForEach(axis.months, id: \.self) { month in
-                Text(LifeCalendar.format(month, "MMM"))
-                    .font(.caption2)
-                    .foregroundStyle(.ariTertiary)
-                    .position(x: axis.x(month, geometry.size.width) + 14, y: 6)
-            }
-        }
-        .frame(height: 12)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct NowLine: View {
-    let axis: Axis
-
-    var body: some View {
-        GeometryReader { geometry in
-            Path { path in
-                let x = axis.x(axis.today, geometry.size.width)
-                var y: CGFloat = 0
-                while y < geometry.size.height {
-                    path.addEllipse(in: CGRect(x: x - 0.7, y: y, width: 1.4, height: 1.4))
-                    y += 5
-                }
-            }
-            .fill(Color.ariSecondary.opacity(0.45))
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct GoingRow: View {
+/// A project or goal kept as a page: its glyph, its name and where it is.
+private struct KeptRow: View {
     let thread: GoingOnThread
-    let axis: Axis
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 10) {
-                DotGlyph(symbol: symbol, side: 26)
-                Text(thread.title).font(.ariName).foregroundStyle(.ariText).lineLimit(1)
-                Spacer()
-                if let status = thread.status {
-                    Text(status).font(.caption).lineLimit(1).foregroundStyle(
-                        thread.working ? Color.ariText : .ariTertiary)
+        HStack(spacing: 12) {
+            DotGlyph(symbol: thread.group.shown == .goals ? "flag.fill" : "hammer.fill", side: 26)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(thread.title).font(.headline).foregroundStyle(.ariText).lineLimit(1)
+                if let line = thread.status ?? thread.line {
+                    Text(line).font(.subheadline).foregroundStyle(.ariSecondary).lineLimit(2)
                 }
             }
-            GeometryReader { geometry in
-                ZStack(alignment: .leading) {
-                    GoThread(thread: thread, axis: axis)
-                    if thread.working {
-                        KumoFace(mood: .focused, size: 22, still: true)
-                            .position(
-                                x: axis.x(axis.today, geometry.size.width) + 16,
-                                y: geometry.size.height / 2)
-                    }
-                }
-            }
-            .frame(height: 14)
-            if let line = thread.line {
-                Text(line)
-                    .font(.system(.subheadline, design: .serif))
-                    .foregroundStyle(.ariSecondary)
-                    .lineLimit(1)
-            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.ariTertiary)
         }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
+}
 
-    private var symbol: String {
-        if let kind = thread.kind { return MotionSymbol.name(for: kind) }
-        return thread.group.shown == .goals ? "flag.fill" : "hammer.fill"
+/// One section: its serif title over the accent's hairline, then the loudest thing big with the
+/// rest as rows under it, and what's quieter one tap away. Type only: the pipelines, weeks and
+/// rows are the pictures. Empty, it's one quiet line.
+private struct MotionSectionView: View {
+    let section: InMotionReading.Section
+    let details: [MotionID: MotionDetail]
+    let space: Namespace.ID?
+
+    var body: some View {
+        if section.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(section.kind.name).font(.ariHeading).foregroundStyle(.ariTertiary)
+                    Spacer(minLength: 8)
+                    Text("nothing right now").font(.footnote).foregroundStyle(.ariTertiary)
+                }
+                AccentRule(quiet: true)
+            }
+            .opacity(0.8)
+            .accessibilityElement(children: .combine)
+        } else {
+            VStack(alignment: .leading, spacing: 12) {
+                NavigationLink(value: LifeRoute.motions(section.kind)) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(alignment: .firstTextBaseline, spacing: 12) {
+                            Text(section.kind.name).font(.ariHeading).foregroundStyle(.ariText)
+                                .accessibilityAddTraits(.isHeader)
+                            Spacer(minLength: 8)
+                            if let trailing {
+                                Text(trailing).font(.footnote).foregroundStyle(.ariTertiary)
+                            }
+                            Image(systemName: "chevron.right").font(.caption)
+                                .foregroundStyle(.ariTertiary)
+                        }
+                        AccentRule()
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Everything in \(section.kind.name)")
+                if section.lead != nil || !section.rows.isEmpty {
+                    VStack(spacing: 0) {
+                        if let lead = section.lead {
+                            MotionLead(motion: lead, detail: details[lead.id], space: space)
+                        }
+                        ForEach(section.rows) { motion in
+                            Hairline().padding(.leading, 16)
+                            MotionRow(motion: motion, detail: details[motion.id], space: space)
+                        }
+                    }
+                    .background(.ariSurface, in: .rect(cornerRadius: 20, style: .continuous))
+                }
+                if !section.quieter.isEmpty {
+                    NavigationLink(value: LifeRoute.motions(section.kind)) {
+                        QuieterLink(text: quieterText)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+
+    /// "3 going", "week 1 of 8", "1 coming".
+    private var trailing: String? {
+        let shown = (section.lead.map { [$0] } ?? []) + section.rows
+        switch section.kind {
+        case .body:
+            if let lead = section.lead, case .body(let block)? = details[lead.id]?.content {
+                return BodyReading.weekLine(of: block)?.lowercased()
+            }
+            return shown.isEmpty ? nil : "\(shown.count) going"
+        case .trips:
+            return shown.isEmpty ? nil : "\(shown.count) coming"
+        default:
+            return shown.isEmpty ? nil : "\(shown.count) going"
+        }
+    }
+
+    /// "+ 4 quieter", or for one, what it is: "+ 1 quieter: Japan in spring".
+    private var quieterText: String {
+        let quiet = section.quieter
+        if quiet.count == 1, let only = quiet.first { return "+ 1 quieter: \(only.title)" }
+        return section.kind == .career
+            ? "+ \(quiet.count) quieter leads" : "+ \(quiet.count) quieter"
     }
 }
 
-private struct GoThread: View {
-    let thread: GoingOnThread
-    let axis: Axis
+/// Everything in a section, loudest first, the quiet ones too: a kind's own page, such as the
+/// career pipeline or the coach's view, with its leads drawn big.
+struct MotionSectionPage: View {
+    let section: MotionSection
+
+    @Environment(Motions.self) private var motions: Motions?
+    @Environment(\.motionOpener) private var opener
 
     var body: some View {
-        Canvas { context, size in
-            let y = size.height / 2
-            let start = max(0, axis.x(thread.began, size.width))
-            let now = axis.x(axis.today, size.width)
-            let end = thread.ends.map { min(size.width, axis.x($0, size.width)) } ?? size.width
-            context.fill(
-                Rings.dotted(from: start, to: now, y: y, every: 4, radius: 1),
-                with: .color(.ariSecondary.opacity(0.7)))
-            context.fill(
-                Rings.dotted(from: now + 7, to: end, y: y, every: 7, radius: 0.8),
-                with: .color(.ariTertiary.opacity(0.55)))
-            for mark in thread.marks {
-                let knot = LifeCalendar.day(mark.at.date)
-                let p = axis.x(knot, size.width)
-                guard p >= 0 else { continue }
-                let lit = knot == axis.today && thread.working
-                let r: CGFloat = lit ? 4 : 2.6
-                context.fill(
-                    Path(ellipseIn: CGRect(x: p - r, y: y - r, width: r * 2, height: r * 2)),
-                    with: .color(lit ? .ariText : .ariSecondary))
+        let found = InMotionReading.sections(motions?.going ?? []).first { $0.kind == section }
+        let all = found?.all ?? []
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                LifeTitle(title: section.name, subtitle: subtitle(all))
+                if all.isEmpty {
+                    LifeQuiet(text: "Nothing in \(section.name.lowercased()) right now.")
+                } else {
+                    VStack(spacing: 0) {
+                        ForEach(all) { motion in
+                            if motion.id != all.first?.id { Hairline().padding(.leading, 16) }
+                            if motion.id == found?.lead?.id {
+                                MotionLead(
+                                    motion: motion, detail: motions?.details[motion.id],
+                                    space: opener.namespace)
+                            } else {
+                                MotionRow(
+                                    motion: motion, detail: motions?.details[motion.id],
+                                    space: opener.namespace, source: "list")
+                            }
+                        }
+                    }
+                    .background(.ariSurface, in: .rect(cornerRadius: 20, style: .continuous))
+                }
             }
-            // Steps still to come, hollow, between today and the end; done ones are its marks.
-            let ahead = thread.steps.filter { !$0.isDone }
-            for index in ahead.indices {
-                let p = now + (end - now) * CGFloat(index + 1) / CGFloat(ahead.count + 1)
-                context.stroke(
-                    Path(ellipseIn: CGRect(x: p - 3.2, y: y - 3.2, width: 6.4, height: 6.4)),
-                    with: .color(.ariTertiary), lineWidth: 1.1)
-            }
-            if let ends = thread.ends, axis.x(ends, size.width) < size.width - 30 {
-                // An end within the months shown: a ring where it falls.
-                Rings.now(at: CGPoint(x: end, y: y), radius: 4.5, in: &context, color: .ariBone)
-            } else if let ends = thread.ends {
-                let label = context.resolve(
-                    Text(LifeCalendar.format(ends, "d MMM")).font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color.ariSecondary))
-                let width = label.measure(in: size).width
-                context.fill(
-                    Path(
-                        roundedRect: CGRect(
-                            x: size.width - width - 22, y: y - 8, width: width + 22, height: 16),
-                        cornerRadius: 8), with: .color(.ariBackground))
-                context.draw(label, at: CGPoint(x: size.width - 14 - width / 2, y: y))
-                Rings.now(
-                    at: CGPoint(x: size.width - 4.5, y: y), radius: 4.5, in: &context,
-                    color: .ariBone)
-            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 120)
+            .frame(maxWidth: Rhythm.column, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
-        .accessibilityHidden(true)
+        .scrollIndicators(.hidden)
+        .background(Color.ariBackground)
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await motions?.refresh() }
+    }
+
+    private func subtitle(_ all: [Motion]) -> String? {
+        guard !all.isEmpty else { return nil }
+        let quiet = all.filter { $0.salience == .quiet }.count
+        return quiet > 0 ? "\(all.count) going · \(quiet) quiet" : "\(all.count) going"
+    }
+}
+
+/// The way to History: how each ended thing ended, as marks.
+private struct HistoryLink: View {
+    let done: [Motion]
+
+    var body: some View {
+        let ended = InMotionReading.history(done).flatMap(\.items)
+        NavigationLink(value: LifeRoute.history) {
+            HStack(spacing: 12) {
+                Text("History").font(.ariHeading).foregroundStyle(.ariSecondary)
+                HStack(spacing: 4) {
+                    ForEach(ended.prefix(10)) { motion in
+                        OutcomeMark(outcome: motion.outcome, side: 9)
+                    }
+                }
+                Spacer(minLength: 8)
+                Text("\(ended.count) ended").font(.footnote).foregroundStyle(.ariTertiary)
+                    .fixedSize()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.ariTertiary)
+            }
+            .padding(.vertical, 14)
+            .padding(.horizontal, 16)
+            .background(.ariSurface.opacity(0.55), in: .rect(cornerRadius: 18, style: .continuous))
+            .contentShape(.rect(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("History, \(ended.count) ended")
     }
 }
 

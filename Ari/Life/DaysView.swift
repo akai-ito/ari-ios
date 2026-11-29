@@ -39,25 +39,17 @@ private struct DayZoom: View {
         @Bindable var finder = finder
         let thread = places?.days[finder.day]
         LifeScroll(refresh: { await places?.refresh(day: finder.day) }) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .center) {
-                    Text(LifeCalendar.format(finder.day, "EEEE"))
-                        .font(.ariTitle).foregroundStyle(.ariText)
-                        .accessibilityAddTraits(.isHeader)
-                    Spacer()
-                    ZoomScale(zoom: $finder.zoom)
-                }
-                Text(
-                    thread.map(LifeReading.daySubtitle) ?? LifeCalendar.format(finder.day, "d MMMM")
-                )
-                .font(.footnote).foregroundStyle(.ariTertiary)
-            }
+            ZoomScale(zoom: $finder.zoom, wide: true)
+        } content: {
+            header(thread).gesture(swipe)
             if let thread, !thread.stops.isEmpty {
-                MapCard(scene: scene(thread), height: 200)
+                // The map pans and pinches; a swipe anywhere else moves the day.
+                MapCard(scene: scene(thread), height: 220)
                 if let line = story?.line {
-                    KumoSays(mood: isToday ? .proud : .calm, text: line)
+                    KumoSays(mood: isToday ? .proud : .calm, text: line).gesture(swipe)
                 }
-                TrailColumn(rows: rows(thread))
+                journal
+                TrailColumn(rows: rows(thread)).gesture(swipe)
             } else if places?.days[finder.day] == nil, places != nil {
                 ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity).padding(.top, 40)
             } else {
@@ -65,14 +57,10 @@ private struct DayZoom: View {
                     text:
                         "Nothing kept for this day. With Places on, the day's thread of places shows here as you go."
                 )
+                journal
             }
+            JournalLink()
         }
-        .gesture(
-            DragGesture(minimumDistance: 40).onEnded { drag in
-                guard abs(drag.translation.width) > abs(drag.translation.height) * 2 else { return }
-                step(drag.translation.width < 0 ? 1 : -1)
-            }
-        )
         .accessibilityAction(named: "Day before") { step(-1) }
         .accessibilityAction(named: "Day after") { step(1) }
         .task(id: finder.day) { await places?.refresh(day: finder.day) }
@@ -85,6 +73,92 @@ private struct DayZoom: View {
     }
 
     private var isToday: Bool { finder.day == finder.today }
+
+    /// A sideways swipe to the day before or after.
+    private var swipe: some Gesture {
+        DragGesture(minimumDistance: 40).onEnded { drag in
+            guard abs(drag.translation.width) > abs(drag.translation.height) * 2 else { return }
+            step(drag.translation.width < 0 ? 1 : -1)
+        }
+    }
+
+    /// The day's name between the day before and the day after, what it held under it, and a way
+    /// back to today from any other day.
+    private func header(_ thread: PlaceDay?) -> some View {
+        HStack(alignment: .center, spacing: 6) {
+            DayArrow(symbol: "chevron.left", label: "Day before") { step(-1) }
+            VStack(alignment: .leading, spacing: 3) {
+                Text(dayName)
+                    .font(.ariTitle).foregroundStyle(.ariText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+                Text(
+                    thread.map(LifeReading.daySubtitle) ?? LifeCalendar.format(finder.day, "d MMMM")
+                )
+                .font(.footnote).foregroundStyle(.ariTertiary)
+                .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentTransition(.opacity)
+            if !isToday {
+                Button("Today") {
+                    withAnimation(.smooth(duration: 0.3)) { finder.day = finder.today }
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.ariText)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .background(Color.ariField, in: Capsule())
+                .buttonStyle(.plain)
+            }
+            DayArrow(symbol: "chevron.right", label: "Day after") { step(1) }
+                .disabled(isToday)
+                .opacity(isToday ? 0.3 : 1)
+        }
+        .padding(.horizontal, -8)
+    }
+
+    /// "Today", "Yesterday", the weekday this week, or the date.
+    private var dayName: String {
+        switch LifeCalendar.distance(from: finder.day, to: finder.today) {
+        case 0: "Today"
+        case 1: "Yesterday"
+        case 2...6: LifeCalendar.format(finder.day, "EEEE")
+        default: LifeCalendar.format(finder.day, "EEE d MMM")
+        }
+    }
+
+    /// The day in your journal, once the dream has written it.
+    @ViewBuilder
+    private var journal: some View {
+        if let day = story?[finder.day], day.gist != nil || day.journal != nil {
+            NavigationLink(
+                value: LifeRoute.page(
+                    day.journal ?? PageAddress("memory:journal/\(finder.day)"))
+            ) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Image(systemName: "book.closed").font(.footnote).foregroundStyle(.ariTertiary)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("In your journal").font(.caption.weight(.semibold))
+                            .foregroundStyle(.ariTertiary)
+                        Text(day.gist ?? "The day, in your journal")
+                            .font(.system(.subheadline, design: .serif))
+                            .foregroundStyle(.ariText)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                    }
+                    Spacer(minLength: 6)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.ariTertiary)
+                }
+                .padding(14)
+                .background(Color.ariSurface, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the day's journal entry")
+        }
+    }
 
     private func scene(_ thread: PlaceDay) -> MapScene {
         let trail = (places?.trails[thread.day]?.points ?? []).map {
@@ -165,6 +239,42 @@ private struct DayZoom: View {
             }
         }
         return rows
+    }
+}
+
+/// A step to the day before or after: a chevron in a quiet circle, big enough for a thumb.
+private struct DayArrow: View {
+    let symbol: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.ariSecondary)
+                .frame(width: 36, height: 36)
+                .background(Color.ariField.opacity(0.7), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Your journal, every day of it, one tap from Days.
+struct JournalLink: View {
+    var body: some View {
+        NavigationLink(value: LifeRoute.journal) {
+            HStack(spacing: 4) {
+                Text("Your journal")
+                Image(systemName: "chevron.right").imageScale(.small)
+            }
+            .font(.footnote)
+            .foregroundStyle(.ariTertiary)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
     }
 }
 
@@ -321,7 +431,7 @@ private struct RangeOnMap: View {
         LifeOverMap(sheetHeight: range.zoom == .week ? 372 : 396) {
             LifeMapView(scene: LitMap.scene(range, places: places, kumo: range.zoom == .week))
         } under: {
-            ZoomScale(zoom: $finder.zoom)
+            ZoomScale(zoom: $finder.zoom, wide: true)
         } sheet: {
             if range.zoom == .week { week } else { month }
         }
@@ -580,7 +690,7 @@ private struct YearOnGlobe: View {
         LifeOverMap(sheetHeight: 400) {
             LifeMapView(scene: scene(trips))
         } under: {
-            ZoomScale(zoom: $finder.zoom)
+            ZoomScale(zoom: $finder.zoom, wide: true)
         } sheet: {
             sheet(trips)
         }
@@ -599,15 +709,13 @@ private struct YearOnGlobe: View {
         let all = (homePoint.map { [$0] } ?? []) + tripPoints
         let centre =
             MKCoordinateRegion.around(all, pad: 1)?.center ?? .init(latitude: 30, longitude: 20)
-        var labels = trips.map { trip in
-            MapScene.Label(
-                text: "\(trip.title) · \(trip.days) days",
-                coordinate: .init(latitude: trip.latitude, longitude: trip.longitude))
-        }
+        var labels: [MapScene.Label] = []
         if let homePoint {
             labels.append(
                 MapScene.Label(text: "Home", coordinate: homePoint, below: false, strong: true))
         }
+        labels += GlobeNames.labels(
+            trips: trips, places: places?.places[range] ?? [], home: home)
         return MapScene(
             region: MKCoordinateRegion(
                 center: centre, span: .init(latitudeDelta: 90, longitudeDelta: 120)),
@@ -663,6 +771,48 @@ private struct YearOnGlobe: View {
                 }
             }
         }
+    }
+}
+
+/// The year globe's names, by how far out you are: a country each at the globe's height, one name
+/// however many trips went there; the trips' towns once you're over a region; your named places
+/// once you're over a town. So as places get named, the globe never crowds.
+enum GlobeNames {
+    /// The globe and a continent: countries.
+    static let countries = 22.0...1_000
+    /// A region: the trips' towns.
+    static let towns = 1.2...22.0
+    /// A town and closer: places.
+    static let places = 0.0...1.2
+
+    static func labels(trips: [AwayTrip], places: [Place], home: Place?) -> [MapScene.Label] {
+        var labels: [MapScene.Label] = []
+        // Most days first, so the biggest trips win the room.
+        let byCountry = Dictionary(grouping: trips) { $0.title }
+        for (country, list) in byCountry.sorted(by: {
+            $0.value.map(\.days).reduce(0, +) > $1.value.map(\.days).reduce(0, +)
+        }) {
+            guard let main = list.max(by: { $0.days < $1.days }) else { continue }
+            let days = list.map(\.days).reduce(0, +)
+            labels.append(
+                MapScene.Label(
+                    text: list.count == 1
+                        ? "\(country) · \(days) days" : "\(country) · \(list.count) trips",
+                    coordinate: .init(latitude: main.latitude, longitude: main.longitude),
+                    within: countries))
+        }
+        for trip in trips.sorted(by: { $0.days > $1.days }) {
+            labels.append(
+                MapScene.Label(
+                    text: "\(trip.cities.first ?? trip.title) · \(trip.days) days",
+                    coordinate: .init(latitude: trip.latitude, longitude: trip.longitude),
+                    within: towns))
+        }
+        for place in places.prefix(60) where place.kind != .home && place.name != nil {
+            labels.append(
+                MapScene.Label(text: place.title, coordinate: .init(place), within: Self.places))
+        }
+        return labels
     }
 }
 

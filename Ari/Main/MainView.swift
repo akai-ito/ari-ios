@@ -12,7 +12,7 @@ struct MainView: View {
     @State private var place = Place.desk
     @State private var showsSettings = false
     /// Where Life is: kept here, so a search result can open a page in it.
-    @State private var lifePath: [LifeRoute] = []
+    @State private var lifePath = NavigationPath()
     /// Your places and days, your people, and the search at the top of Life.
     @State private var places: LifePlaces?
     @State private var people: LifePeople?
@@ -167,6 +167,12 @@ struct MainView: View {
                 summaries = LifeSummaries(client: client)
                 search.source = ServerSearch(client: client)
             }
+            // The year's places, so the phone can guess the names of those that matter in the
+            // background, before Life is ever opened.
+            if let places, !youTab.isHidden {
+                await places.refresh(LifeCalendar.range(.year, around: LifeCalendar.day(.now)))
+                PlaceGuesser.shared.guess(places)
+            }
             #if DEBUG
                 LifeSearch.shared = search
             #endif
@@ -186,13 +192,13 @@ struct MainView: View {
                 return
             }
             place = .life
-            lifePath = [.page(page)]
+            lifePath = NavigationPath([LifeRoute.page(page)])
         }
         // Hidden, Life leaves the screen and the device's search; shown again, it's all back.
         .onChange(of: youTab.isHidden) { _, hidden in
             if hidden {
                 if place == .life { place = .desk }
-                lifePath = []
+                lifePath = NavigationPath()
             }
             Task { await indexMemory() }
         }

@@ -16,6 +16,15 @@ extension ItoClient {
             HTTPRequest(.get, "/v0/places/\(Self.segment(id.rawValue))"), keeping: true)
     }
 
+    /// `PUT /v0/places/{place}/guess`: the phone's guess at its name, the nearest point of
+    /// interest, kept for you to confirm. A place named since comes back as it is.
+    public func guessPlace(_ id: PlaceID, _ guess: PlaceGuess) async throws(RequestError) -> Place {
+        let result: PlaceResult = try await call(
+            HTTPRequest(
+                .put, "/v0/places/\(Self.segment(id.rawValue))/guess", body: try Self.json(guess)))
+        return result.place
+    }
+
     /// `PATCH /v0/places/{place}`: names it, sets its kind, or says it isn't a place.
     public func changePlace(_ id: PlaceID, _ change: PlaceChange) async throws(RequestError)
         -> Place

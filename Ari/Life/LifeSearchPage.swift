@@ -216,7 +216,7 @@ struct LifeSearchPage: View {
 
     private func personRow(_ person: PersonSummary) -> some View {
         HStack(spacing: 12) {
-            PersonPhoto(name: person.name, photo: person.photo, side: 42)
+            PersonPhoto(name: person.name, photo: person.photo, side: 42, card: person.contact)
             VStack(alignment: .leading, spacing: 2) {
                 Text(person.name).font(.ariName).foregroundStyle(.ariText)
                 Text(Self.seen(person, today: finder.today))

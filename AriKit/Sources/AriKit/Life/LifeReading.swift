@@ -45,16 +45,23 @@ public enum LifeReading {
         return parts.joined(separator: " · ")
     }
 
-    /// The way between two stops: "15 min walk · 1.2 km".
+    /// The way between two stops, as the server has it: "36 min via Haymarket · 8.2 km", or
+    /// "15 min walk · 1.2 km". A mode word only when the server is sure: walking or a flight.
     public static func move(_ move: PlaceMove) -> String {
-        let time = duration(minutes: move.minutes)
-        let how =
-            switch move.mode {
-            case .walk: "\(time) walk"
-            case .cycle: "\(time) by bike"
-            case .flight: "\(time) flight"
-            default: "\(time) ride"
-            }
+        var how = duration(minutes: move.minutes)
+        switch move.mode {
+        case .walk?: how += " walk"
+        case .flight?: how += " flight"
+        default: break
+        }
+        if !move.via.isEmpty {
+            let names = move.via.map(\.title)
+            let joined =
+                names.count <= 2
+                ? names.joined(separator: " and ")
+                : "\(names[0]), \(names[1]) and \(names.count - 2) more"
+            how += " via \(joined)"
+        }
         return move.metres > 0 ? "\(how) · \(distance(metres: move.metres))" : how
     }
 
@@ -127,17 +134,24 @@ public enum LifeReading {
         }
     }
 
-    /// Under a place's name in a list: its street or Apple's name, and the town.
+    /// Under a place's name in a list: the phone's guess at it, its street or Apple's name, and
+    /// the town, leaving out what the title already says.
     public static func placeDetail(_ place: Place) -> String {
+        let guess = place.name == nil ? place.guess.map { "Could be \($0.name)" } : nil
         let first = place.name == nil ? place.street : (place.appleName ?? place.street)
-        return [first, place.locality].compactMap(\.self).joined(separator: " · ")
+        return [guess, first, place.locality]
+            .compactMap(\.self)
+            .filter { !$0.isEmpty && !place.title.contains($0) }
+            .joined(separator: " · ")
     }
 
-    /// "My name for it · Apple calls it Orrin's Kitchen", when the names differ.
-    public static func naming(_ place: Place) -> String? {
-        guard let apple = place.appleName else { return nil }
+    /// "My name for it · Apple calls it Orrin's Kitchen" when the names differ, or who named it.
+    public static func naming(_ place: Place, kumo: String = "Kumo") -> String? {
+        let byKumo = place.name != nil && place.namedBy == .kumo
+        guard let apple = place.appleName else { return byKumo ? "\(kumo) named it" : nil }
         guard let name = place.name else { return "Apple calls it \(apple)" }
-        return name == apple ? nil : "My name for it · Apple calls it \(apple)"
+        if name == apple { return byKumo ? "\(kumo) named it" : nil }
+        return "\(byKumo ? "\(kumo)'s" : "My") name for it · Apple calls it \(apple)"
     }
 
     /// A trip's months and length: "Sep · 12 days".

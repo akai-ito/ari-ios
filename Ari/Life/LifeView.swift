@@ -11,6 +11,10 @@ enum LifeRoute: Hashable {
     case contacts
     case page(PageAddress)
     case history
+    /// Everything in motion of a kind: its own page.
+    case motions(MotionSection)
+    /// The journal, by month.
+    case journal
 }
 
 /// What the top of Life holds: the section you're on and what you're searching for.
@@ -24,8 +28,18 @@ final class LifeFinder {
     var zoom = LifeZoom.day
     /// The day Days looks at, `YYYY-MM-DD`.
     var day = LifeCalendar.day(DeskClock.now())
+    /// Today as Days last knew it, so it can tell when a new day began.
+    private var known = LifeCalendar.day(DeskClock.now())
 
     var today: String { LifeCalendar.day(DeskClock.now()) }
+
+    /// A new day began, at midnight or while Ito was away: Days follows it if it was on today,
+    /// and stays on any other day you chose.
+    func rollOver() {
+        let now = today
+        day = LifeCalendar.following(day, known: known, today: now)
+        known = now
+    }
 }
 
 /// Life: a search on top, where Kumo answers first, then Days, Places, People, Going on and Made.
@@ -33,9 +47,13 @@ final class LifeFinder {
 struct LifeView: View {
     let session: Session
     let memory: Memory?
-    @Binding var path: [LifeRoute]
+    /// Where Life is. A path of any value, not only Life's routes, so a page's own links (a page
+    /// address, a shelf) push too: a path typed to one route pushed nothing else.
+    @Binding var path: NavigationPath
 
     @State private var finder = LifeFinder()
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(LifePlaces.self) private var places: LifePlaces?
     @State private var opened: OpenedMotion?
     @State private var made: MadeID?
     @Namespace private var space
@@ -60,8 +78,28 @@ struct LifeView: View {
             .navigationDestination(for: LifeRoute.self) { route in
                 destination(route)
             }
+            .modifier(KeptDestinations(memory: memory))
         }
         .environment(finder)
+        // Places loaded anywhere in Life: the phone guesses names for the unnamed ones that matter.
+        .onChange(of: places?.places.count ?? 0) {
+            if let places { PlaceGuesser.shared.guess(places) }
+        }
+        // Days follows today: at midnight, and when you come back to Ito on a new day.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { finder.rollOver() }
+        }
+        .task {
+            while !Task.isCancelled {
+                let now = DeskClock.now()
+                let midnight =
+                    LifeCalendar.calendar.nextDate(
+                        after: now, matching: DateComponents(hour: 0, minute: 0, second: 5),
+                        matchingPolicy: .nextTime) ?? now.addingTimeInterval(3600)
+                try? await Task.sleep(for: .seconds(max(30, midnight.timeIntervalSince(now))))
+                finder.rollOver()
+            }
+        }
         .environment(
             \.motionOpener,
             MotionOpener(namespace: space) { id, source in
@@ -80,9 +118,9 @@ struct LifeView: View {
                 }
                 if DebugScript.motionRoute == "history" {
                     finder.section = .goingOn
-                    path = [.history]
+                    path = NavigationPath([LifeRoute.history])
                 }
-                if let page = DebugScript.page { path = [.page(page)] }
+                if let page = DebugScript.page { path = NavigationPath([LifeRoute.page(page)]) }
             }
         #endif
     }
@@ -98,6 +136,10 @@ struct LifeView: View {
         case .contacts: ContactsSettingsView()
         case .page(let address): PageView(memory: memory, address: address)
         case .history: HistoryView()
+        case .motions(let section): MotionSectionPage(section: section)
+        case .journal:
+            ShelfView(memory: memory, shelf: "journal")
+                .toolbar(.visible, for: .navigationBar)
         }
     }
 }
@@ -180,28 +222,81 @@ struct LifeTop: View {
     }
 }
 
-/// A section of Life that scrolls, with the search and the sections at the top.
-struct LifeScroll<Content: View>: View {
+/// A section of Life that scrolls, with the search and the sections at the top. With something
+/// pinned, such as Days' zoom, the top stays put while the rest scrolls under it.
+struct LifeScroll<Pinned: View, Content: View>: View {
     var spacing: CGFloat = 20
     var refresh: (() async -> Void)?
+    @ViewBuilder var pinned: Pinned
     @ViewBuilder var content: Content
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: spacing) {
-                LifeTop()
-                OfflineLine()
-                content
+        if Pinned.self == EmptyView.self {
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) {
+                    LifeTop()
+                    OfflineLine()
+                    content
+                }
+                .modifier(LifeColumn())
             }
+            .scrollIndicators(.hidden)
+            .background(Color.ariBackground)
+            .refreshable { await refresh?() }
+        } else {
+            ScrollView {
+                VStack(alignment: .leading, spacing: spacing) {
+                    OfflineLine()
+                    content
+                }
+                .modifier(LifeColumn())
+            }
+            .scrollIndicators(.hidden)
+            .background(Color.ariBackground)
+            .refreshable { await refresh?() }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 12) {
+                    LifeTop()
+                    pinned
+                }
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 12)
+                .frame(maxWidth: Rhythm.column)
+                .frame(maxWidth: .infinity)
+                .background {
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.ariBackground, location: 0),
+                            .init(color: Color.ariBackground, location: 0.82),
+                            .init(color: Color.ariBackground.opacity(0), location: 1),
+                        ], startPoint: .top, endPoint: .bottom
+                    )
+                    .ignoresSafeArea(edges: .top)
+                }
+            }
+        }
+    }
+}
+
+extension LifeScroll where Pinned == EmptyView {
+    init(
+        spacing: CGFloat = 20, refresh: (() async -> Void)? = nil,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(spacing: spacing, refresh: refresh, pinned: { EmptyView() }, content: content)
+    }
+}
+
+/// Life's column: in from the edges, clear of the tab bar, no wider than reads well.
+private struct LifeColumn: ViewModifier {
+    func body(content: Content) -> some View {
+        content
             .padding(.horizontal, 20)
             .padding(.top, 8)
             .padding(.bottom, 120)
             .frame(maxWidth: Rhythm.column, alignment: .leading)
             .frame(maxWidth: .infinity)
-        }
-        .scrollIndicators(.hidden)
-        .background(Color.ariBackground)
-        .refreshable { await refresh?() }
     }
 }
 

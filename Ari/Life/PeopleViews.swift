@@ -5,11 +5,14 @@ import SwiftUI
 
 // MARK: - A face
 
-/// Someone's Contacts photo, or their initial while there's none.
+/// Someone's photo: the one your server keeps from their card, else the phone's own from Contacts
+/// when Contacts is allowed, else their initial.
 struct PersonPhoto: View {
     let name: String
     let photo: PhotoName?
     var side: CGFloat = 42
+    /// Their card, for finding them in the phone's Contacts.
+    var card: ContactUID?
 
     @Environment(LifePeople.self) private var people: LifePeople?
     @State private var image: UIImage?
@@ -28,9 +31,12 @@ struct PersonPhoto: View {
         .frame(width: side, height: side)
         .clipShape(Circle())
         .accessibilityHidden(true)
-        .task(id: photo) {
-            guard let photo, let data = await people?.photo(photo) else { return }
-            image = UIImage(data: data)
+        .task(id: "\(photo?.rawValue ?? "")|\(card?.rawValue ?? "")") {
+            if let photo, let data = await people?.photo(photo), let found = UIImage(data: data) {
+                image = found
+            } else if let data = await PhoneContacts.photo(card: card, name: name) {
+                image = UIImage(data: data)
+            }
         }
     }
 }
@@ -41,13 +47,14 @@ struct PhotoStack: View {
         let id: PersonID
         let name: String
         let photo: PhotoName?
+        var card: ContactUID?
     }
 
     let faces: [Face]
     var side: CGFloat = 26
 
     init(people: [PersonSummary], side: CGFloat = 26) {
-        faces = people.map { Face(id: $0.id, name: $0.name, photo: $0.photo) }
+        faces = people.map { Face(id: $0.id, name: $0.name, photo: $0.photo, card: $0.contact) }
         self.side = side
     }
 
@@ -59,7 +66,7 @@ struct PhotoStack: View {
     var body: some View {
         HStack(spacing: -side * 0.32) {
             ForEach(faces) { face in
-                PersonPhoto(name: face.name, photo: face.photo, side: side)
+                PersonPhoto(name: face.name, photo: face.photo, side: side, card: face.card)
                     .overlay { Circle().stroke(Color.ariSurface, lineWidth: 2) }
             }
         }
@@ -215,7 +222,7 @@ struct PersonRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            PersonPhoto(name: person.name, photo: person.photo, side: 42)
+            PersonPhoto(name: person.name, photo: person.photo, side: 42, card: person.contact)
             VStack(alignment: .leading, spacing: 2) {
                 Text(person.name).font(.ariName).foregroundStyle(.ariText).lineLimit(1)
                 Text(LifeReading.lastSeen(person.lastSeen, today: today))
@@ -408,7 +415,7 @@ private struct OrbitFace: View {
 
     var body: some View {
         let side: CGFloat = recent ? 36 : 28
-        PersonPhoto(name: person.name, photo: person.photo, side: side)
+        PersonPhoto(name: person.name, photo: person.photo, side: side, card: person.contact)
             .opacity(recent ? 1 : 0.45)
             .overlay {
                 Circle().stroke(
@@ -626,7 +633,9 @@ struct PersonPageView: View {
 
     private func header(_ person: PersonSummary, _ page: PersonPage?) -> some View {
         HStack(spacing: 16) {
-            PersonPhoto(name: person.name, photo: page?.card?.photo ?? person.photo, side: 84)
+            PersonPhoto(
+                name: person.name, photo: page?.card?.photo ?? person.photo, side: 84,
+                card: page?.card?.uid ?? person.contact)
             VStack(alignment: .leading, spacing: 4) {
                 Text(person.name).font(.ariTitle).foregroundStyle(.ariText)
                     .accessibilityAddTraits(.isHeader)
