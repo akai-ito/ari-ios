@@ -15,16 +15,18 @@ struct StillWorkingTests {
     @Test("says how long once a minute-old turn has been quiet for half a minute")
     func quiet() {
         #expect(
-            StillWorking.elapsed(since: start, lastHeard: start + 30, at: start + 60) == "1 min")
+            StillWorking.elapsed(since: start, lastHeard: start + 30, at: start + 60)
+                == "1\u{00A0}min")
         #expect(
-            StillWorking.elapsed(since: start, lastHeard: start, at: start + 3 * 60 + 59) == "3 min"
+            StillWorking.elapsed(since: start, lastHeard: start, at: start + 3 * 60 + 59)
+                == "3\u{00A0}min"
         )
     }
 
     @Test("counts in whole minutes, then hours and minutes")
     func words() {
-        #expect(StillWorking.words(59 * 60) == "59 min")
-        #expect(StillWorking.words(60 * 60) == "1 hr")
-        #expect(StillWorking.words(65 * 60 + 30) == "1 hr 5 min")
+        #expect(StillWorking.words(59 * 60) == "59\u{00A0}min")
+        #expect(StillWorking.words(60 * 60) == "1\u{00A0}hr")
+        #expect(StillWorking.words(65 * 60 + 30) == "1\u{00A0}hr\u{00A0}5\u{00A0}min")
     }
 }

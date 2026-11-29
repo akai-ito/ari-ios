@@ -111,8 +111,8 @@ struct LifePlacesTests {
         #expect(day.items.count == 3)
         #expect(day.stops.map(\.title) == ["Home", "The morning café"])
         #expect(life.trails["2026-11-24"]?.points.count == 1)
-        #expect(LifeReading.daySubtitle(day) == "24 November · 2 places · 1.2 km")
-        #expect(LifeReading.move(day.moves[0]) == "15 min walk · 1.2 km")
+        #expect(LifeReading.daySubtitle(day) == "24 November · 2 places · 1.2\u{00A0}km")
+        #expect(LifeReading.move(day.moves[0]) == "15\u{00A0}min walk · 1.2\u{00A0}km")
         #expect(LifeReading.stopDetail(day.stops[1]).hasPrefix("Copperleaf · Since "))
     }
 }
@@ -232,19 +232,78 @@ struct LifeWordsTests {
         #expect(LifeReading.comingUp(birthday, today: today) == "Birthday · Fri 4")
         #expect(LifeReading.soon(birthday, today: today))
         #expect(!LifeReading.soon(birthday, today: "2026-11-01"))
+        func coming(_ json: String) throws -> PersonComingUp {
+            try decoder.decode(PersonComingUp.self, from: Data(json.utf8))
+        }
+        let run = try coming(
+            #"{"kind":"event","day":"2026-11-24","at":"2026-11-24T17:30:00.000Z","title":"Run with Leo"}"#
+        )
+        #expect(LifeReading.comingUp(run, today: today, name: "Leo") == "Run tonight")
+        let christmas = try coming(
+            #"{"kind":"event","day":"2026-12-23","title":"Mum's here for Christmas"}"#)
+        let words = LifeReading.comingUpWords(christmas, today: today, name: "Mum")
+        #expect(words.title == "Here for Christmas")
+        #expect(words.separator + words.when == " · 23 Dec", "the date is its own part, never cut")
+    }
+
+    @Test("a coming-up title without the person's own name")
+    func withoutName() {
+        #expect(LifeReading.without(name: "Leo", in: "Run with Leo") == "Run")
+        #expect(LifeReading.without(name: "Tilly", in: "Tilly's back in town") == "Back in town")
+        #expect(
+            LifeReading.without(name: "Omar", in: "Dinner with Omar and Leo") == "Dinner with Leo")
+        #expect(
+            LifeReading.without(name: "Omar", in: "Dinner with Leo and Omar") == "Dinner with Leo")
+        #expect(
+            LifeReading.without(name: "Omar Haddad", in: "Five-a-side with Omar") == "Five-a-side")
+        #expect(
+            LifeReading.without(name: "Clara Voss", in: "Northwind's answer")
+                == "Northwind's answer")
+        #expect(
+            LifeReading.without(name: "Leo", in: "Leo") == "Leo", "nothing left keeps the title")
+        #expect(LifeReading.without(name: "Leo", in: "Leonie's party") == "Leonie's party")
+    }
+
+    @Test("Kumo's line about who's drifting comes only from what the box knows")
+    func driftLine() throws {
+        let people = try JSONDecoder().decode(
+            [PersonSummary].self,
+            from: Data(
+                #"[{"id":"mira","name":"Mira","circle":"Partner","last_seen":{"day":"2026-11-24","kind":"place"},"coming_up":[]},{"id":"tilly","name":"Tilly","circle":"Friends","last_seen":{"day":"2026-08-22","kind":"journal"},"coming_up":[{"kind":"event","day":"2026-12-03","title":"Tilly's back in town"}]},{"id":"anya","name":"Anya","circle":"Friends","last_seen":{"day":"2026-07-12","kind":"journal"},"coming_up":[]}]"#
+                    .utf8))
+        #expect(
+            LifeReading.drift(people, today: "2026-11-24")
+                == "Tilly's drifted: not since August. Back in town on Thu 3. Anya too, not since July."
+        )
+        #expect(LifeReading.drift(Array(people.prefix(1)), today: "2026-11-24") == nil)
     }
 
     @Test("durations and a place's visits read plainly")
     func placeWords() throws {
-        #expect(LifeReading.duration(minutes: 50) == "50 min")
-        #expect(LifeReading.duration(minutes: 245) == "4 h 05")
-        #expect(LifeReading.hours(159.6) == "160 h")
+        #expect(LifeReading.duration(minutes: 50) == "50\u{00A0}min")
+        #expect(LifeReading.duration(minutes: 245) == "4\u{00A0}h\u{00A0}05")
+        #expect(LifeReading.hours(159.6) == "160\u{00A0}h")
+        #expect(LifeReading.distance(metres: 1340) == "1.3\u{00A0}km")
         let page = try JSONDecoder().decode(
             PlacePage.self,
             from: Data(
                 #"{"place":\#(place("p_orrin", "Orrin's", kind: "restaurant", hours: 7.5)),"visits":[{"arrived_at":"2026-11-20T19:40:00.000Z","departed_at":"2026-11-20T22:10:00.000Z","minutes":150},{"arrived_at":"2026-10-09T19:30:00.000Z","minutes":150},{"arrived_at":"2026-10-02T19:30:00.000Z","minutes":150}]}"#
                     .utf8))
-        #expect(LifeReading.visits(page) == "3 visits since October · Fridays, about 2 h 30")
+        #expect(
+            LifeReading.visits(page)
+                == "3 visits since October · Fridays, about\u{00A0}2\u{00A0}h\u{00A0}30",
+            "a duration never breaks across lines")
+        #expect(page.companions.isEmpty && page.moment == nil && page.line == nil)
+        let full = try JSONDecoder().decode(
+            PlacePage.self,
+            from: Data(
+                #"{"place":\#(place("p_orrin", "Orrin's", kind: "restaurant", hours: 7.5)),"visits":[],"companions":[{"person":"omar","name":"Omar","photo":"omar.jpg","visits":2,"last":"2026-11-20"},{"person":"leo","name":"Leo","visits":1,"last":"2026-10-06"},{"person":"mira","name":"Mira","visits":0,"next":{"day":"2026-11-24","at":"2026-11-24T19:30:00.000Z"}}],"moment":{"day":"2026-11-20","text":"The fig thing was the best all month.","journal":"memory:journal/2026-11-20"},"line":"You come back for the fig thing."}"#
+                    .utf8))
+        #expect(
+            LifeReading.companions(full, today: "2026-11-24")
+                == "Omar twice, Leo once · Mira tonight")
+        #expect(full.moment?.journal.rawValue == "memory:journal/2026-11-20")
+        #expect(full.line == "You come back for the fig thing.")
         #expect(LifeReading.naming(page.place) == "My name for it · Apple calls it Orrin's Kitchen")
     }
 
@@ -295,6 +354,9 @@ struct LifeTranscriptTests {
             switch request.route {
             case .places: _ = try await client.places(from: value("from"), to: value("to"))
             case .place(let id): _ = try await places.page(id)
+            case .changePlace(let id):
+                _ = try await client.changePlace(
+                    id, try #require(request.body).decode(PlaceChange.self))
             case .placeDay(let day): _ = try await client.placeDay(day)
             case .dayTrail(let day): _ = try await client.dayTrail(day)
             case .location: _ = try await client.location()
@@ -340,5 +402,80 @@ struct LifeTranscriptTests {
         let mismatches = await server.mismatches
         #expect(mismatches.isEmpty, "\(mismatches)")
         #expect(await server.unanswered == 0)
+    }
+}
+
+@Suite("Laying out Life's maps and orbits")
+struct LifeLayoutTests {
+    private let pill = CGSize(width: 70, height: 16)
+    private let clear = CGRect(x: 0, y: 100, width: 400, height: 400)
+
+    @Test("a name never covers Kumo: it goes under Kumo's place")
+    func clearOfKumo() {
+        let office = CGPoint(x: 200, y: 300)
+        let kumo = MapLabelLayout.kumo(at: office, size: 34)
+        let above = MapLabelLayout.place(
+            [MapLabelLayout.Item(point: office, size: pill, below: false)], clear: clear,
+            avoiding: [kumo])
+        let centre = try? #require(above[0])
+        let rect = CGRect(
+            x: (centre?.x ?? 0) - 35, y: (centre?.y ?? 0) - 8, width: 70, height: 16)
+        #expect(!rect.intersects(kumo))
+        #expect((centre?.y ?? 0) > office.y)
+    }
+
+    @Test("colliding names move aside by importance, and those that can't fit are left off")
+    func collisions() {
+        let point = CGPoint(x: 200, y: 300)
+        let items = (0..<8).map { _ in MapLabelLayout.Item(point: point, size: pill) }
+        let placed = MapLabelLayout.place(items, clear: clear)
+        #expect(placed[0] == CGPoint(x: 200, y: 315), "the most important keeps its place")
+        let shown = placed.compactMap(\.self)
+        let rects = shown.map { CGRect(x: $0.x - 35, y: $0.y - 8, width: 70, height: 16) }
+        for (i, a) in rects.enumerated() {
+            for b in rects.dropFirst(i + 1) { #expect(!a.intersects(b)) }
+        }
+        #expect(shown.count < items.count)
+    }
+
+    @Test("a name under a control is left off, and none peeks out from under one")
+    func underControls() {
+        let placed = MapLabelLayout.place(
+            [
+                MapLabelLayout.Item(point: CGPoint(x: 350, y: 90), size: pill),
+                MapLabelLayout.Item(point: CGPoint(x: 350, y: 104), size: pill, below: false),
+            ], clear: clear)
+        #expect(placed[0] == nil)
+        let second = try? #require(placed[1])
+        #expect((second?.y ?? 0) - 8 >= clear.minY)
+    }
+
+    @Test("orbits turn each ring so faces and names keep off each other")
+    func orbits() {
+        let face = OrbitLayout.Face(side: 36, name: CGSize(width: 40, height: 14))
+        let centre = CGPoint(x: 181, y: 180)
+        let radii: [CGFloat] = [38.5, 77, 115.5, 154]
+        let rings = [1, 7, 5, 6].map { Array(repeating: face, count: $0) }
+        let bounds = CGRect(x: 0, y: 0, width: 362, height: 360)
+        let spots = OrbitLayout.spots(rings: rings, radii: radii, centre: centre, bounds: bounds)
+        var rects: [CGRect] = []
+        for (ring, list) in spots.enumerated() {
+            for spot in list {
+                let p = CGPoint(
+                    x: centre.x + cos(spot.angle) * radii[ring],
+                    y: centre.y + sin(spot.angle) * radii[ring])
+                let nameY = p.y + face.nameOffset(above: spot.nameAbove)
+                rects.append(CGRect(x: p.x - 18, y: p.y - 18, width: 36, height: 36))
+                rects.append(CGRect(x: p.x - 20, y: nameY - 7, width: 40, height: 14))
+            }
+        }
+        let overlap = rects.enumerated().reduce(CGFloat(0)) { sum, pair in
+            rects.dropFirst(pair.offset + 1).reduce(sum) { total, other in
+                let shared = pair.element.intersection(other)
+                return total + (shared.isNull ? 0 : shared.width * shared.height)
+            }
+        }
+        #expect(spots.map(\.count) == [1, 7, 5, 6])
+        #expect(overlap < 150, "faces and names barely touch: \(overlap)")
     }
 }

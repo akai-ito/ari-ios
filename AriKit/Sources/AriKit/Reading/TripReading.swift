@@ -290,10 +290,10 @@ public enum TripReading {
 
     /// A length of time: "25 min", "1 h", "1 h 20 min".
     public static func duration(_ minutes: Int) -> String {
-        if minutes < 60 { return "\(minutes) min" }
+        if minutes < 60 { return "\(minutes)\u{00A0}min" }
         let hours = minutes / 60
         let rest = minutes % 60
-        return rest == 0 ? "\(hours) h" : "\(hours) h \(rest) min"
+        return rest == 0 ? "\(hours)\u{00A0}h" : "\(hours)\u{00A0}h\u{00A0}\(rest)\u{00A0}min"
     }
 
     /// A way of travelling, as a word: "train", "flight".

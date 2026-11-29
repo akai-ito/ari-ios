@@ -515,7 +515,8 @@ enum LitMap {
                 text: place
                     == named.first(where: { $0.kind != .home && $0.kind != .work && $0.hours < 4 })
                     ? "\(place.title) · \(LifeReading.hours(place.hours))" : place.title,
-                coordinate: .init(place), below: place.id != here?.id)
+                // Kumo stands over where you are, so its name goes under, as everywhere.
+                coordinate: .init(place))
         }
         let points = near.prefix(12).map(CLLocationCoordinate2D.init)
         let region =

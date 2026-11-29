@@ -60,8 +60,9 @@ extension Dream {
         let minutes = max(1, Int((endedAt.date.timeIntervalSince(start) / 60).rounded()))
         let length =
             minutes < 60
-            ? "\(minutes) min"
-            : "\(minutes / 60) hr" + (minutes % 60 == 0 ? "" : " \(minutes % 60) min")
+            ? "\(minutes)\u{00A0}min"
+            : "\(minutes / 60)\u{00A0}hr"
+                + (minutes % 60 == 0 ? "" : "\u{00A0}\(minutes % 60)\u{00A0}min")
         return "\(day) \(time) · \(length)"
     }
 }

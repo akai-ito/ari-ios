@@ -51,7 +51,9 @@ struct CallBlock: View {
     static func describe(_ call: Call) -> String {
         guard !call.isOn else { return "On a call" }
         let minutes = max(1, Int(((Double(call.durationMs ?? 0) / 60_000)).rounded()))
-        let length = minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h \(minutes % 60) min"
+        let length =
+            minutes < 60
+            ? "\(minutes)\u{00A0}min" : "\(minutes / 60)\u{00A0}h\u{00A0}\(minutes % 60)\u{00A0}min"
         return "Call · \(length)" + (call.audioDeleted ? " · recordings deleted" : "")
     }
 }

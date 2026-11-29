@@ -153,9 +153,10 @@ struct DotWaveform: View {
 /// How long something lasts, as people say it: "52 min", "1 h 5 min", "40 s".
 func durationWords(_ seconds: Double) -> String {
     let minutes = Int((seconds / 60).rounded())
-    if seconds < 60 { return "\(Int(seconds.rounded())) s" }
-    if minutes < 60 { return "\(minutes) min" }
-    return "\(minutes / 60) h" + (minutes % 60 == 0 ? "" : " \(minutes % 60) min")
+    if seconds < 60 { return "\(Int(seconds.rounded()))\u{00A0}s" }
+    if minutes < 60 { return "\(minutes)\u{00A0}min" }
+    return "\(minutes / 60)\u{00A0}h"
+        + (minutes % 60 == 0 ? "" : "\u{00A0}\(minutes % 60)\u{00A0}min")
 }
 
 /// The same number for the same words on every launch, unlike `hashValue`: a recording's

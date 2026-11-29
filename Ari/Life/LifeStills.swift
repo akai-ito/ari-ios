@@ -284,8 +284,13 @@
                 : (0..<6).map { i in
                     #"{"arrived_at":"\#(at(-i * 4, 18, 0))","departed_at":"\#(at(-i * 4, 19, 30))","minutes":90}"#
                 }
+            // Who you went with, the journal's moment and Kumo's line, as the box gives them.
+            let more =
+                id == "orrins"
+                ? #","companions":[{"person":"omar","name":"Omar","visits":2,"last":"\#(day(-4))"},{"person":"leo","name":"Leo","visits":1,"last":"\#(day(-53))"},{"person":"mira","name":"Mira","visits":0,"next":{"day":"\#(today)","at":"\#(at(0, 19, 30))"}}],"moment":{"day":"\#(day(-4))","text":"The fig thing was the best all month.","journal":"memory:journal/\#(day(-4))"},"line":"You come back for the fig thing. Tonight's table is at 19:30, by the window.""#
+                : #","companions":[]"#
             return
-                #"{"place":\#(placeJSON(spot, hours: spot.month, visits: visits.count)),"visits":[\#(visits.joined(separator: ","))]}"#
+                #"{"place":\#(placeJSON(spot, hours: spot.month, visits: visits.count)),"visits":[\#(visits.joined(separator: ","))]\#(more)}"#
         }
 
         /// A day's stops: today's is the day of the final; other days follow the week's rhythm.
@@ -566,8 +571,18 @@
                     #"{"kind":"event","day":"\#(today)","at":"\#(at(0, 17, 30))","title":"Run with Leo"}"#
             case "omar":
                 seen = #"{"day":"\#(day(-4))","kind":"calendar","what":"Orrin's"}"#
-                coming =
-                    #"{"kind":"wake_up","day":"\#(String(Int(year)! + 1))-03-06","title":"Lisbon, a maybe"}"#
+                // Five-a-side next Tuesday, his card's birthday, and Lisbon in March, as the box
+                // gives them: soonest first.
+                let weekday = LifeCalendar.calendar.component(
+                    .weekday, from: LifeCalendar.date(today) ?? .now)
+                let tuesday = (3 - weekday + 7) % 7 == 0 ? 7 : (3 - weekday + 7) % 7
+                let birthYear = today <= "\(year)-01-09" ? year : String(Int(year)! + 1)
+                let birthday = "\(birthYear)-01-09"
+                coming = [
+                    #"{"kind":"event","day":"\#(day(tuesday))","at":"\#(at(tuesday, 19))","title":"Five-a-side with Omar","event":"five-a-side"}"#,
+                    #"{"kind":"birthday","day":"\#(birthday)","title":"Omar's birthday"}"#,
+                    #"{"kind":"wake_up","day":"\#(String(Int(year)! + 1))-03-06","title":"Lisbon, a maybe"}"#,
+                ].joined(separator: ",")
             case "tilly":
                 seen = #"{"day":"\#(year)-08-22","kind":"journal"}"#
                 coming = #"{"kind":"event","day":"\#(day(9))","title":"Tilly's back in town"}"#
@@ -634,8 +649,8 @@
         /// The places to name and the people to link, as open questions, for Getting to know you.
         static var questions: [String] {
             guard on else { return [] }
-            // `know-people` leaves the places out, so the people come first.
-            return (screen == "know-people" ? [] : placeQuestions) + [contactQuestion]
+            // `know-people` leaves the places out, as in the people still.
+            return [contactQuestion] + (screen == "know-people" ? [] : placeQuestions)
         }
 
         static var placeQuestions: [String] {

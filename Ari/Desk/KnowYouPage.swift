@@ -59,11 +59,12 @@ struct KnowYouPage: View {
                         .foregroundStyle(.ariTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                     }
-                    if !placeQuestions.isEmpty {
-                        PlaceQuestionDeck(questions: placeQuestions) { asking = $0 }
-                    }
+                    // People before places, as in the stills: who's who matters more than a spot.
                     if !contactQuestions.isEmpty {
                         ContactQuestionDeck(questions: contactQuestions)
+                    }
+                    if !placeQuestions.isEmpty {
+                        PlaceQuestionDeck(questions: placeQuestions) { asking = $0 }
                     }
                     // A server without Understanding you shows none of it.
                     if let understanding, understanding.current != nil { questions(understanding) }

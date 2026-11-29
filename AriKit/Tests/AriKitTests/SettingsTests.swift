@@ -240,15 +240,16 @@ struct SettingsTests {
         let now = try #require(Timestamp("2026-11-27T16:40:00.000Z")).date
         #expect(
             try dream("2026-11-27T04:00:00.000Z", "2026-11-27T04:31:00.000Z")
-                .summary(now: now, calendar: calendar) == "Today 04:00 · 31 min")
+                .summary(now: now, calendar: calendar) == "Today 04:00 · 31\u{00A0}min")
         #expect(
             try dream("2026-11-26T04:00:00.000Z", "2026-11-26T06:05:00.000Z")
-                .summary(now: now, calendar: calendar) == "Yesterday 04:00 · 2 hr 5 min")
+                .summary(now: now, calendar: calendar)
+                == "Yesterday 04:00 · 2\u{00A0}hr\u{00A0}5\u{00A0}min")
         #expect(
             try dream("2026-11-27T14:20:00.000Z", "2026-11-27T14:20:20.000Z")
-                .summary(now: now, calendar: calendar) == "Today 14:20 · 1 min")
+                .summary(now: now, calendar: calendar) == "Today 14:20 · 1\u{00A0}min")
         #expect(
             try dream("2026-11-23T04:00:00.000Z", "2026-11-23T05:00:00.000Z")
-                .summary(now: now, calendar: calendar).hasSuffix("04:00 · 1 hr"))
+                .summary(now: now, calendar: calendar).hasSuffix("04:00 · 1\u{00A0}hr"))
     }
 }

@@ -101,11 +101,11 @@ struct TrainingTests {
     func best() throws {
         let training = try Self.training()
         #expect(TrainingReading.best(training)?.result == "20:41")
-        #expect(TrainingReading.toGo(training) == "42 s to go")
+        #expect(TrainingReading.toGo(training) == "42\u{00A0}s to go")
         let slower = Training(
             goal: .init(title: "Sub-20 5K", target: "19:59"),
             results: [.init(id: "a", date: "2026-09-01", result: "21:30")])
-        #expect(TrainingReading.toGo(slower) == "1 min 31 s to go")
+        #expect(TrainingReading.toGo(slower) == "1\u{00A0}min\u{00A0}31\u{00A0}s to go")
         let reached = Training(
             goal: .init(title: "Sub-20 5K", target: "19:59"),
             results: [

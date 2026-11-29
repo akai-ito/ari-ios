@@ -277,7 +277,7 @@ struct ConversationTranscriptTests {
         #expect(
             StillWorking.elapsed(
                 since: started, lastHeard: quietSince, at: quietSince.addingTimeInterval(240))
-                == "4 min")
+                == "4\u{00A0}min")
 
         // A reply begins, then the stream drops: the half reply leaves the conversation whole.
         let half: MessageID = "m_0003_93533"

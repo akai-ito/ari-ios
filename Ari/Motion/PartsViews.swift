@@ -54,7 +54,7 @@ struct LearningView: View {
                                 Text(entry.text).font(.subheadline).foregroundStyle(.ariText)
                                 Spacer(minLength: 6)
                                 if let minutes = entry.minutes {
-                                    Text("\(Int(minutes.rounded())) min").font(
+                                    Text("\(Int(minutes.rounded()))\u{00A0}min").font(
                                         .caption.monospacedDigit()
                                     )
                                     .foregroundStyle(.ariSecondary)

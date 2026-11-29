@@ -65,7 +65,7 @@ struct InMotionTests {
         #expect(days[3].sessions.map(\.mark) == [.moved])
         #expect(days[5].isToday && days[5].sessions.map(\.mark) == [.planned])
         #expect(BodyReading.doneLine(week.week, state: [:]) == "3 of 4 done")
-        #expect(BodyReading.timeLine(week.week, state: [:]) == "2h 31m of 3h 06m")
+        #expect(BodyReading.timeLine(week.week, state: [:]) == "2h\u{00A0}31m of 3h\u{00A0}06m")
         let today = try #require(
             BodyReading.today(in: block, state: [:], now: saturday, calendar: london))
         #expect(today.id == "w1-sat")
@@ -87,7 +87,8 @@ struct InMotionTests {
         #expect(rows.map(\.verdict) == [.onPlan, .onPlan, .quick, .onPlan, nil])
         #expect(
             BodyReading.did(run, state: [:])
-                == "31 min · 5.2 km · 5:59/km · 146 bpm · felt easy, heavy legs at first")
+                == "31\u{00A0}min · 5.2\u{00A0}km · 5:59/km · 146 bpm · felt easy, heavy legs at first"
+        )
         let lift = try #require(block.weeks[0].sessions.first { $0.id == "w1-mon" })
         #expect(
             BodyReading.did(lift, state: [:]) == "Squat 3×5 at 80 · Bench 3×5 at 60 · felt 7/10")
