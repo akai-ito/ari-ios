@@ -14,6 +14,8 @@ final class LaunchRefreshes {
     }
 
     private var asked: Set<Part> = []
+    /// The parts whose asking is over, answered or not.
+    private var answered: Set<Part> = []
     private var work: [Part: @MainActor () async -> Void] = [:]
     /// Whether the event stream has been live since Ito opened.
     private var hasBeenLive = false
@@ -61,11 +63,11 @@ final class LaunchRefreshes {
     }
 
     /// Whether the voice needs asking again now the stream is live. The first time, opening asks
-    /// already, unless Talk still doesn't know whether the server can talk; after that, the voice
-    /// may have changed while the stream was down.
+    /// already, unless that asking is over and Talk still doesn't know whether the server can
+    /// talk; after that, the voice may have changed while the stream was down.
     func voicesAgainOnLive(knowsVoice: Bool) -> Bool {
         defer { hasBeenLive = true }
-        return hasBeenLive || (!knowsVoice && asked.contains(.voices))
+        return hasBeenLive || (!knowsVoice && answered.contains(.voices))
     }
 
     private func ask(_ parts: [Part]) async {
@@ -74,11 +76,15 @@ final class LaunchRefreshes {
         if let session, session.snapshots > snapshotsBefore {
             fresh.removeAll { Self.followStream.contains($0) }
         }
-        await withTaskGroup(of: Void.self) { group in
+        await withTaskGroup(of: Part.self) { group in
             for part in fresh {
                 guard let refresh = work[part] else { continue }
-                group.addTask { await refresh() }
+                group.addTask {
+                    await refresh()
+                    return part
+                }
             }
+            for await part in group { answered.insert(part) }
         }
     }
 }
