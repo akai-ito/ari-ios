@@ -94,8 +94,8 @@ extension ItoClient {
         try await call(HTTPRequest(.get, "/v0/life/about-you"), keeping: true)
     }
 
-    func keptLifeDays(from: String, to: String) -> LifeDays? {
-        kept(Self.lifeDaysPath(from, to))
+    func keptLifeDays(from: String, to: String) async -> LifeDays? {
+        await kept(Self.lifeDaysPath(from, to))
     }
 
     private static func lifeDaysPath(_ from: String, _ to: String) -> String {
@@ -134,13 +134,13 @@ extension ItoClient {
     }
 
     /// The places kept from the last time a range was read.
-    func keptPlaces(from: String?, to: String?) -> PlaceList? {
-        kept(Self.ranged("/v0/places", from, to))
+    func keptPlaces(from: String?, to: String?) async -> PlaceList? {
+        await kept(Self.ranged("/v0/places", from, to))
     }
 
     /// The heat kept from the last time a range was read.
-    func keptHeat(_ range: DayRange) -> Heat? {
-        kept(Self.heatPath(from: range.from, to: range.to, precision: range.zoom.precision))
+    func keptHeat(_ range: DayRange) async -> Heat? {
+        await kept(Self.heatPath(from: range.from, to: range.to, precision: range.zoom.precision))
     }
 
     /// A path with a range of days, or none.

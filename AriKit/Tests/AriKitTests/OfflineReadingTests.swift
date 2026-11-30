@@ -41,6 +41,8 @@ struct OfflineReadingTests {
         let again = phone.relaunch()
         #expect(again.conversation.entries.map(\.text) == loaded)
         #expect(again.conversation.isCopy)
+        // The threads come just after the first frame.
+        await again.restoredThreads()
         #expect(again.conversation.steps.map(\.id) == ["s_1"])
         #expect(again.conversation.threads["th_1"]?.title == "Kiln menu")
         #expect(again.conversation(in: "th_1").entries.map(\.text) == ["What's on the menu?"])
@@ -174,16 +176,19 @@ struct OfflineReadingTests {
         // Offline, and opened again: each shows at once, without asking.
         await phone.goOffline()
         let motions = Motions(client: client, defaults: try #require(UserDefaults(suiteName: "o")))
+        await motions.restore()
         #expect(motions.load == .loaded)
         #expect(motions.all.map(\.id) == list.motions.map(\.id))
         #expect(motions.details[going.id] != nil)
         let pages = MadePages(client: client)
+        await pages.restore()
         #expect(pages.load == .loaded && pages.all.map(\.id) == shelf.made.map(\.id))
         let memory = Memory(client: client)
+        await memory.restore()
         #expect(memory.load == .loaded)
         #expect(memory.chapters.map(\.id) == noticed.chapters.map(\.id))
         #expect(!memory.learnt.isEmpty)
-        #expect(memory.keptPage(page) == alex)
+        #expect(await memory.keptPage(page) == alex)
 
         // Asked again, the copy stands in for what the server can't say.
         #expect(try await pages.detail("va-guide").made.id == "va-guide")

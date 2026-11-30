@@ -42,15 +42,7 @@ struct DeskMenu: View {
                 }
                 .frame(width: 420, height: 520)
                 .background(Color.ariBackground)
-                .environment(
-                    \.deskItems,
-                    DeskItems(
-                        card: { id in
-                            session.desk?.waiting.first { $0.id == id }.map { .waiting($0) }
-                                ?? .settled
-                        },
-                        answer: { try await session.answer($0, $1) })
-                )
+                .environment(\.deskItems, DeskItems(session: session))
                 .overlay(alignment: .topTrailing) {
                     Button("Done") { opened = nil }
                         .keyboardShortcut(.cancelAction)

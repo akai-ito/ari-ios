@@ -275,19 +275,6 @@ public enum ReplyShape: Sendable, Equatable {
 }
 
 extension ReplyDocument {
-    /// The reply's shapes, by the index of the block that holds each: `nil` for an `ari:` block this
-    /// Ari can't read.
-    public var shapes: [Int: ReplyShape?] {
-        var shapes: [Int: ReplyShape?] = [:]
-        for (index, block) in blocks.enumerated() {
-            guard case .code(let language) = block.kind, language?.hasPrefix("ari:") == true else {
-                continue
-            }
-            shapes[index] = ReplyShape(language: language, json: block.runs.map(\.text).joined())
-        }
-        return shapes
-    }
-
     /// The reply without its blocks, as it's said aloud: blocks are never spoken.
     public var withoutShapes: ReplyDocument {
         var document = self

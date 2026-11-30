@@ -33,7 +33,7 @@ struct HandsTail: View {
                     }
                     if let card {
                         DeskCardView(card: card) { answer in
-                            try await desk.answer?(card.id, answer)
+                            try await desk.answer(card.id, answer)
                         }
                         .padding(.top, 4)
                     }
@@ -140,12 +140,13 @@ struct LivePicture: View {
     var body: some View {
         let height = width * 2.17
         Group {
-            if let data = hands.stream?.picture, let image = UIImage(data: data) {
+            if let image = hands.stream.flatMap({ LiveFrame.of($0).image }) {
                 Image(uiImage: image).resizable().scaledToFill()
             } else {
                 Rectangle().fill(Color.ariSurface)
             }
         }
+        .livePictures(of: hands.stream)
         .frame(width: width, height: height, alignment: .top)
         .clipShape(.rect(cornerRadius: 6, style: .continuous))
         .overlay(
@@ -200,7 +201,7 @@ struct PeekSheet: View {
                 let aspect = page.map { CGFloat($0.height) / CGFloat($0.width) } ?? 2.17
                 let width = min(proxy.size.width * 0.78, proxy.size.height / aspect)
                 Group {
-                    if let data = hands.stream?.picture, let image = UIImage(data: data) {
+                    if let image = hands.stream.flatMap({ LiveFrame.of($0).image }) {
                         Image(uiImage: image).resizable().scaledToFill()
                     } else {
                         ZStack {
@@ -209,6 +210,7 @@ struct PeekSheet: View {
                         }
                     }
                 }
+                .livePictures(of: hands.stream)
                 .frame(width: width, height: width * aspect, alignment: .top)
                 .clipShape(.rect(cornerRadius: 24, style: .continuous))
                 .overlay(

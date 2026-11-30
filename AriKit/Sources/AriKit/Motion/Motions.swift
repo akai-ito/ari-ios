@@ -36,12 +36,18 @@ public final class Motions {
         self.defaults = defaults
         let saved = defaults.dictionary(forKey: Self.dismissedKey) as? [String: Int] ?? [:]
         dismissed = Dictionary(uniqueKeysWithValues: saved.map { (MotionID($0.key), $0.value) })
-        if let kept: MotionList = client.kept(ItoClient.Kept.motions) {
-            all = Self.ordered(kept.motions)
-            load = .loaded
-            for motion in going {
-                details[motion.id] = client.kept(ItoClient.Kept.motion(motion.id))
-            }
+    }
+
+    /// Shows what was kept on the device last time, read away from the main thread, unless the
+    /// server has answered since: the list, and each thing going on.
+    public func restore() async {
+        guard let kept: MotionList = await client.kept(ItoClient.Kept.motions) else { return }
+        guard load != .loaded else { return }
+        all = Self.ordered(kept.motions)
+        load = .loaded
+        for motion in going where details[motion.id] == nil {
+            let detail: MotionDetail? = await client.kept(ItoClient.Kept.motion(motion.id))
+            if details[motion.id] == nil { details[motion.id] = detail }
         }
     }
 
@@ -82,7 +88,10 @@ public final class Motions {
     @discardableResult
     public func detail(_ id: MotionID) async throws(RequestError) -> MotionDetail {
         // What was kept last time shows at once, until the server's answer replaces it.
-        if details[id] == nil { details[id] = client.kept(ItoClient.Kept.motion(id)) }
+        if details[id] == nil {
+            let kept: MotionDetail? = await client.kept(ItoClient.Kept.motion(id))
+            if details[id] == nil { details[id] = kept }
+        }
         let fetched = try await client.motion(id)
         // Two changes close together fetch twice: an older answer arriving last never wins.
         if let kept = details[id], kept.motion.version > fetched.motion.version { return kept }

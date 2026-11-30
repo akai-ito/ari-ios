@@ -34,17 +34,46 @@ public final class Memory {
 
     public init(client: ItoClient) {
         self.client = client
-        guard let mind: MemoryPages = client.kept(ItoClient.Kept.inMind),
-            let counts: ShelfList = client.kept(ItoClient.Kept.shelves)
-        else { return }
-        inMind = mind.pages
-        shelves = counts.shelves
+    }
+
+    /// Shows the Library kept on the device last time, unless the server has answered since. Its
+    /// files, one for each shelf and four more, are read away from the main thread: reading them
+    /// as the app opened held up its first frames.
+    public func restore() async {
+        guard let kept = await Self.kept(client) else { return }
+        guard load != .loaded else { return }
+        inMind = kept.mind.pages
+        shelves = kept.counts.shelves
         load = .loaded
-        chapters = (client.kept(ItoClient.Kept.chapters) as ChapterList?)?.chapters ?? []
-        learnt = (client.kept(ItoClient.Kept.learnt) as LearntLines?)?.lines ?? []
-        for shelf in shelves.map(\.shelf) {
-            shelfPages[shelf] = (client.kept(ItoClient.Kept.pages(on: shelf)) as PageList?)?.pages
+        if chapters.isEmpty { chapters = kept.chapters?.chapters ?? [] }
+        if learnt.isEmpty { learnt = kept.learnt?.lines ?? [] }
+        for (shelf, pages) in kept.pages where shelfPages[shelf] == nil {
+            shelfPages[shelf] = pages
         }
+    }
+
+    private struct Kept: Sendable {
+        let mind: MemoryPages
+        let counts: ShelfList
+        let chapters: ChapterList?
+        let learnt: LearntLines?
+        let pages: [String: [PageSummary]]
+    }
+
+    @concurrent
+    private static func kept(_ client: ItoClient) async -> Kept? {
+        guard let copies = client.copies,
+            let mind = copies.value(MemoryPages.self, ItoClient.Kept.inMind),
+            let counts = copies.value(ShelfList.self, ItoClient.Kept.shelves)
+        else { return nil }
+        var pages: [String: [PageSummary]] = [:]
+        for shelf in counts.shelves.map(\.shelf) {
+            pages[shelf] = copies.value(PageList.self, ItoClient.Kept.pages(on: shelf))?.pages
+        }
+        return Kept(
+            mind: mind, counts: counts,
+            chapters: copies.value(ChapterList.self, ItoClient.Kept.chapters),
+            learnt: copies.value(LearntLines.self, ItoClient.Kept.learnt), pages: pages)
     }
 
     /// Asks for In mind, the shelves, the chapters and what Kumo learnt together. Chapters or what
@@ -83,9 +112,9 @@ public final class Memory {
         try await client.page(address)
     }
 
-    /// The page as it was kept the last time it opened, to show at once while it's asked for.
-    public func keptPage(_ address: PageAddress) -> MemoryPage? {
-        client.kept(ItoClient.Kept.page(address))
+    /// The page as it was kept the last time it opened, to show while it's asked for.
+    public func keptPage(_ address: PageAddress) async -> MemoryPage? {
+        await client.kept(ItoClient.Kept.page(address))
     }
 
     public func change(_ change: String) async throws(RequestError) -> PageChange {
@@ -97,7 +126,7 @@ public final class Memory {
         let key = photo.name as NSString
         if let kept = photos.object(forKey: key) { return kept as Data }
         // Kept on the device once fetched, as photos never change: no need to ask again.
-        var data = client.copies?.data(ItoClient.Kept.photo(photo.name))
+        var data = await client.keptBytes(ItoClient.Kept.photo(photo.name))
         if data == nil { data = try? await client.memoryPhoto(photo.name) }
         guard let data else { return nil }
         photos.setObject(data as NSData, forKey: key, cost: data.count)

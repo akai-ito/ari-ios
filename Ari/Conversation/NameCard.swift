@@ -54,7 +54,7 @@ struct NameCardContent: View {
                 }
                 WrappingStack(spacing: 8) {
                     DeskPill(title: card.open, acts: true, action: open)
-                    if let ask = card.ask, let send = actions.choose ?? askKumo {
+                    if let ask = card.ask, let send = actions.choose ?? askKumo?.callAsFunction {
                         DeskPill(title: "Ask about \(card.short)") {
                             dismiss?()
                             send(ask)
@@ -242,7 +242,23 @@ struct NameMonogram: View {
 
 extension EnvironmentValues {
     /// Sends a message to Kumo, from anywhere, such as "Ask about Maya" on a name's card.
-    @Entry var askKumo: ((String) -> Void)?
+    @Entry var askKumo: AskKumo?
+}
+
+/// Sends a message to Kumo in a conversation: the main chat, or a thread. Equal while it's the same
+/// session and place: the conversation makes a new one each time an event redraws it, and were
+/// each one new, everything reading it would redraw with it.
+struct AskKumo: Equatable {
+    let session: Session
+    var place: ThreadID?
+
+    func callAsFunction(_ text: String) {
+        session.send(text, in: place)
+    }
+
+    static func == (a: AskKumo, b: AskKumo) -> Bool {
+        a.session === b.session && a.place == b.place
+    }
 }
 
 extension View {

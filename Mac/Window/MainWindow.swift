@@ -34,7 +34,7 @@ struct MainWindow: View {
         .animation(.easeInOut(duration: 0.25), value: model.reflecting)
         .background(.ariBackground)
         .frame(minWidth: 760, minHeight: 520)
-        .environment(\.reflect) { model.reflect() }
+        .environment(\.reflect, EnvironmentAction(ObjectIdentifier(model)) { model.reflect() })
         .environment(\.sendsWithReturn, sendsWithReturn)
         // Reflect fills the screen when you'd like it to, and leaves it when you're done, unless
         // the window was full screen already.

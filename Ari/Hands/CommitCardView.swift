@@ -125,7 +125,7 @@ struct CommitCardView: View {
         }
         .task(id: commit.screenshot) {
             guard still == nil, let data = await bytes?(commit.screenshot) else { return }
-            still = UIImage(data: data)
+            still = await Pictures.decoded(data)
         }
         .sheet(isPresented: $showsStill) {
             StillSheet(image: still, site: commit.site)

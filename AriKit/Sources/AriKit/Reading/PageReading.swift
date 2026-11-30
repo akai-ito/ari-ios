@@ -8,10 +8,12 @@ extension ReplyDocument {
     /// Each "(as of 21 Oct)" leaves its sentence and ends its block as a quiet stamp.
     public func quietingStamps() -> ReplyDocument {
         var document = self
-        for index in document.blocks.indices where document.blocks[index].kind == .paragraph {
+        // Changed as a copy and put back once: the document works out its shapes on each change.
+        var blocks = blocks
+        for index in blocks.indices where blocks[index].kind == .paragraph {
             var stamps: [String] = []
             var runs: [Run] = []
-            for var run in document.blocks[index].runs {
+            for var run in blocks[index].runs {
                 if run.link == nil, !run.style.contains(.code) {
                     while let match = run.text.firstMatch(of: Self.stampPattern) {
                         let stamp = String(match.output.1)
@@ -32,8 +34,9 @@ extension ReplyDocument {
                 stamp.link = nil
                 runs.append(stamp)
             }
-            document.blocks[index].runs = runs
+            blocks[index].runs = runs
         }
+        document.blocks = blocks
         return document
     }
 

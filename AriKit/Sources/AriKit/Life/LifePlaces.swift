@@ -34,8 +34,10 @@ public final class LifePlaces {
     /// The places for a range, ranked by true hours, and their heat.
     public func refresh(_ range: DayRange) async {
         if places[range] == nil {
-            places[range] = client.keptPlaces(from: range.from, to: range.to)?.places
-            heats[range] = heats[range] ?? client.keptHeat(range)
+            // Read away from the main thread: a year of places is a big file.
+            let kept = await client.keptPlaces(from: range.from, to: range.to)?.places
+            if places[range] == nil { places[range] = kept }
+            if heats[range] == nil { heats[range] = await client.keptHeat(range) }
         }
         // The server scales the glow by the range's length: a week, a month, a year.
         async let heat = try? client.heat(
@@ -51,7 +53,10 @@ public final class LifePlaces {
 
     /// A day's thread of places and its trail.
     public func refresh(day: String) async {
-        if days[day] == nil { days[day] = client.kept("/v0/location/days/\(day)") }
+        if days[day] == nil {
+            let kept: PlaceDay? = await client.kept("/v0/location/days/\(day)")
+            if days[day] == nil { days[day] = kept }
+        }
         async let trail = try? client.dayTrail(day)
         if let thread = try? await client.placeDay(day) { days[day] = thread }
         if let trail = await trail { trails[day] = trail }

@@ -27,8 +27,11 @@ struct PageSurface: UIViewRepresentable {
         view.need = need
         view.live = live
         view.keyboardUp = keyboard
+        // Decoded away from the main thread; drawn here once it's ready.
+        let frame = LiveFrame.of(stream)
+        frame.offer(stream.picture, count: stream.pictures)
         view.show(
-            picture: stream.picture, count: stream.pictures,
+            picture: frame.image, count: frame.shown,
             page: stream.view.map { CGSize(width: $0.width, height: $0.height) })
         view.focus(live ? stream.focus : nil)
         view.ring(live ? stream.mark : nil)
@@ -111,7 +114,7 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// The latest picture of the page, drawn only when it's new.
-    func show(picture data: Data?, count: Int, page: CGSize?) {
+    func show(picture image: UIImage?, count: Int, page: CGSize?) {
         if let page, page != self.page {
             self.page = page
             setNeedsLayout()
@@ -124,7 +127,7 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
                 reportRoom()
             }
         }
-        guard count != shown, let data, let image = UIImage(data: data) else { return }
+        guard count != shown, let image else { return }
         shown = count
         picture.image = image
     }

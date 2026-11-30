@@ -654,7 +654,7 @@ private struct ThreadRow: View {
         .task(id: thread.picture) {
             guard let attachment = thread.picture, let bytes = await session.bytes(of: attachment)
             else { return }
-            picture = UIImage(data: bytes)
+            picture = await Pictures.decoded(bytes)
         }
     }
 

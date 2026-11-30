@@ -212,6 +212,7 @@ targets:
           - AppDelegate.swift
           - AppModel.swift
           - Main/MainView.swift
+          - Main/LaunchRefreshes.swift
           - "*.entitlements"
           # What only the iPhone does: Talk, Siri, onboarding, scanning a code, places capture,
           # the phone's contacts, the browser takeover, and the box's settings.

@@ -1,5 +1,6 @@
 import AriKit
 import Foundation
+import SwiftUI
 
 /// One row of the conversation: a day's date, a side thread's line, your message, Ari's, a trail of
 /// what Ari did, a failure that left no reply, or the offer to tell you when Ari's done. In a thread,
@@ -54,7 +55,12 @@ final class RowsCache {
     /// Each row's place in the conversation, and the subject and day it's under.
     var index: [String: Int] = [:]
     var whereabouts: [String: Whereabouts] = [:]
-    private var documents: [MessageID: (text: String, document: ReplyDocument)] = [:]
+    /// How links open here, made once: see ``opensLinks(_:)``.
+    private var linkAction: OpenURLAction?
+
+    /// Each reply's Markdown as read so far: a reply streaming in is read again only from its
+    /// last block that can still change.
+    private var readings: [MessageID: ReplyDocument.Reading] = [:]
 
     /// Keeps `rows`, and works out where each sits.
     func keep(_ rows: [ConversationRow], for key: Key) {
@@ -75,12 +81,25 @@ final class RowsCache {
         ids.min { (index[$0] ?? .max) < (index[$1] ?? .max) }
     }
 
-    /// A reply's Markdown, read once for each text it has.
+    /// The conversation's way of opening links, made the first time and the same ever after, so
+    /// the replies reading it don't redraw each time the conversation does.
+    func opensLinks(_ make: () -> OpenURLAction) -> OpenURLAction {
+        if let linkAction { return linkAction }
+        let action = make()
+        linkAction = action
+        return action
+    }
+
+    /// A reply's Markdown, read once for each text it has, and as it grows only from where it
+    /// can have changed.
     func document(_ id: MessageID, _ text: String) -> ReplyDocument {
-        if let kept = documents[id], kept.text == text { return kept.document }
-        let document = ReplyDocument(markdown: text)
-        documents[id] = (text, document)
-        return document
+        guard readings[id] != nil else {
+            let reading = ReplyDocument.Reading(text)
+            readings[id] = reading
+            return reading.document
+        }
+        if readings[id]?.text != text { readings[id]?.read(text) }
+        return readings[id]?.document ?? ReplyDocument(markdown: text)
     }
 
     /// The conversation as it reads: messages, Ari's trail between them, the date at the start of

@@ -69,7 +69,7 @@ struct PageView: View {
         .task(id: memory != nil) {
             guard let memory else { return }
             // The page as it was kept the last time it opened shows at once, while it's asked for.
-            if page == nil { page = memory.keptPage(address) }
+            if page == nil { page = await memory.keptPage(address) }
             do throws(RequestError) {
                 page = try await memory.page(address)
             } catch {
