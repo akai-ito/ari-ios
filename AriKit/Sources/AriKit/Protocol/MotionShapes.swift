@@ -295,7 +295,7 @@ public struct Career: Sendable, Equatable, Decodable {
         stage = try c.decode(Stage.self, forKey: .stage)
         let dated = (try? c.decodeIfPresent([String: String].self, forKey: .stages)) ?? [:]
         stages = Dictionary(
-            uniqueKeysWithValues: (dated ?? [:]).compactMap { key, value in
+            uniqueKeysWithValues: dated.compactMap { key, value in
                 LocalTime(value).map { (Stage(rawValue: key), $0) }
             })
         next = (try? c.decodeIfPresent(MotionNext.self, forKey: .next)) ?? nil
