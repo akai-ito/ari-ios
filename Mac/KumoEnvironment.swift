@@ -23,24 +23,22 @@ struct KumoEnvironment: ViewModifier {
             .environment(stores.hands)
             .environment(stores.finder)
             .environment(\.offline, Offline(session))
-            .environment(
-                \.deskItems,
-                DeskItems(
-                    card: { id in
-                        guard let desk = session.desk else { return .loading }
-                        return desk.waiting.first { $0.id == id }.map { .waiting($0) } ?? .settled
-                    },
-                    answer: { try await session.answer($0, $1) })
-            )
-            .environment(\.attachmentBytes) { await session.bytes(of: $0) }
-            .environment(\.askKumo) { session.send($0) }
+            .environment(\.deskItems, DeskItems(session: session))
+            .environment(\.attachmentBytes, AttachmentBytes(session: session))
+            .environment(\.askKumo, AskKumo(session: session))
             .environment(\.filesActions, FilesActions(session: session))
             // "What changed" and a made page's thread go back to the main window.
-            .environment(\.openInChat) { position in
-                model.pane = .chat
-                model.openingPosition = position
-            }
-            .environment(\.openThread) { model.pane = .thread($0) }
+            .environment(
+                \.openInChat,
+                EnvironmentAction(ObjectIdentifier(model)) { position in
+                    model.pane = .chat
+                    model.openingPosition = position
+                }
+            )
+            .environment(
+                \.openThread,
+                EnvironmentAction(ObjectIdentifier(model)) { model.pane = .thread($0) }
+            )
             .preferredColorScheme(.dark)
             .tint(.ariText)
     }
@@ -61,7 +59,7 @@ extension View {
 
 extension EnvironmentValues {
     /// Opens Reflect: a calm page for writing at length, in a side thread of its own.
-    @Entry var reflect: (() -> Void)?
+    @Entry var reflect: EnvironmentAction<Void>?
     /// How the Mac sends what you write: ⌘↩, or ↩ with ⇧↩ for a new line.
     @Entry var sendsWithReturn = false
 }

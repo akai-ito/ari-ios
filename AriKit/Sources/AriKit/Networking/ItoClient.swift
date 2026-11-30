@@ -580,9 +580,12 @@ public struct ItoClient: Sendable, CustomStringConvertible {
 
     // MARK: - Plumbing, which the routes in other files share
 
+    /// The answer is decoded, and kept, away from the main thread: the models that ask are on the
+    /// main actor, and a year of places or a whole Library decoded there held up drawing.
+    ///
     /// - Parameter keeping: For something worth reading without a connection: its answer is kept
     ///   on the device, and when the server can't be reached, the answer kept last time stands in.
-    func call<Answer: Decodable>(
+    func call<Answer: Decodable & Sendable>(
         _ request: HTTPRequest, authorized: Bool = true, contentType: String = "application/json",
         keeping: Bool = false
     ) async throws(RequestError) -> Answer {
@@ -590,18 +593,25 @@ public struct ItoClient: Sendable, CustomStringConvertible {
         do throws(RequestError) {
             body = try await fetch(request, authorized: authorized, contentType: contentType)
         } catch {
-            guard keeping, error.isTemporary, let kept: Answer = kept(request.path) else {
+            guard keeping, error.isTemporary, let kept: Answer = await kept(request.path) else {
                 throw error
             }
             return kept
         }
+        return try await Self.decode(body, keepingAs: keeping ? request.path : nil, in: copies)
+    }
+
+    @concurrent
+    private static func decode<Answer: Decodable & Sendable>(
+        _ body: Data, keepingAs path: String?, in copies: LocalCopy?
+    ) async throws(RequestError) -> Answer {
         let answer: Answer
         do {
             answer = try JSONDecoder().decode(Answer.self, from: body)
         } catch {
             throw .unreadable(String(describing: error))
         }
-        if keeping { copies?.keep(body, as: request.path) }
+        if let path { copies?.keep(body, as: path) }
         return answer
     }
 
@@ -611,20 +621,46 @@ public struct ItoClient: Sendable, CustomStringConvertible {
     func raw(_ request: HTTPRequest, keeping: Bool = false) async throws(RequestError) -> Data {
         do throws(RequestError) {
             let body = try await fetch(request, authorized: true, contentType: "application/json")
-            if keeping { copies?.keep(body, as: request.path) }
+            if keeping, let copies { await Self.keep(body, as: request.path, in: copies) }
             return body
         } catch {
-            guard keeping, error.isTemporary, let kept = copies?.data(request.path) else {
+            guard keeping, error.isTemporary, let copies,
+                let kept = await Self.data(request.path, in: copies)
+            else {
                 throw error
             }
             return kept
         }
     }
 
+    @concurrent
+    private static func keep(_ body: Data, as path: String, in copies: LocalCopy) async {
+        copies.keep(body, as: path)
+    }
+
+    @concurrent
+    private static func data(_ path: String, in copies: LocalCopy) async -> Data? {
+        copies.data(path)
+    }
+
     /// The answer kept from the last time `path` was read, if there is one: what to show at once,
-    /// before asking again.
-    func kept<Answer: Decodable>(_ path: String) -> Answer? {
-        copies?.value(Answer.self, path)
+    /// before asking again. Read and decoded away from the main thread.
+    func kept<Answer: Decodable & Sendable>(_ path: String) async -> Answer? {
+        guard let copies else { return nil }
+        return await Self.kept(path, in: copies)
+    }
+
+    @concurrent
+    private static func kept<Answer: Decodable & Sendable>(_ path: String, in copies: LocalCopy)
+        async -> Answer?
+    {
+        copies.value(Answer.self, path)
+    }
+
+    /// A photo kept on the device, read away from the main thread.
+    public func keptBytes(_ path: String) async -> Data? {
+        guard let copies else { return nil }
+        return await Self.data(path, in: copies)
     }
 
     /// The body of a request's answer, once the server has accepted it.

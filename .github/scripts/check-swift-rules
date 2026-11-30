@@ -66,6 +66,23 @@ found=$(perl -ne '
 report_all "Heavy work in a view body" "$found" \
   "Work it out once (in the model, a cache or a .task) and hand the view the result."
 
+# 4. A picture from bytes is decoded off the main thread: UIImage(data:) only reads the header, and
+#    decodes on the main thread in the first frame that draws it, a frame's time for a phone-sized
+#    picture such as each of the browser's.
+# shellcheck disable=SC2086
+found=$(grep -nE '(UIImage|NSImage)\(data:' $sources /dev/null \
+  | grep -v '^Ari/Pictures.swift:' | cut -d: -f1,2 || true)
+report_all "Picture decoded on the main thread" "$found" \
+  "Use Pictures.decoded (Ari/Pictures.swift), which decodes away from the main thread."
+
+# 5. A closure goes down the environment only in a wrapper that's equatable: SwiftUI can't compare
+#    closures, so one made in a body is new on every redraw and redraws everything reading it.
+# shellcheck disable=SC2086
+found=$(grep -nE '@Entry var [A-Za-z0-9_]+: *\(+[^)]*\)[^=]*->' $sources /dev/null \
+  | cut -d: -f1,2 || true)
+report_all "Closure in the environment" "$found" \
+  "Hand it down in an EnvironmentAction (Ari/EnvironmentAction.swift) or a struct equatable on what matters."
+
 if [ "$status" -eq 0 ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
   echo "check-swift-rules: all good"
 fi

@@ -252,8 +252,15 @@ final class Stores {
         session.hands = hands
     }
 
-    /// Everything once, when the session starts.
+    /// Everything once, when the session starts: what was kept on the device first, read away
+    /// from the main thread, then the server's answers.
     func refresh() async {
+        async let keptMotions: Void = motions.restore()
+        async let keptMade: Void = made.restore()
+        async let keptMemory: Void = memory.restore()
+        async let keptPeople: Void = people.restore()
+        async let keptSummaries: Void = summaries.restore()
+        _ = await (keptMotions, keptMade, keptMemory, keptPeople, keptSummaries)
         async let motions: Void = motions.refresh()
         async let made: Void = made.refresh()
         async let dreams: Void = dreams.refresh()

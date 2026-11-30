@@ -32,12 +32,14 @@ struct PersonPhoto: View {
         .clipShape(Circle())
         .accessibilityHidden(true)
         .task(id: "\(photo?.rawValue ?? "")|\(card?.rawValue ?? "")") {
-            if let photo, let data = await people?.photo(photo), let found = UIImage(data: data) {
+            if let photo, let data = await people?.photo(photo),
+                let found = await Pictures.decoded(data)
+            {
                 image = found
             } else {
                 #if os(iOS)
                     if let data = await PhoneContacts.photo(card: card, name: name) {
-                        image = UIImage(data: data)
+                        image = await Pictures.decoded(data)
                     }
                 #endif
             }

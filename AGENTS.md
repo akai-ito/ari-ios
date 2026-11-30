@@ -38,12 +38,23 @@ screen at about 0% CPU, and nothing heavier than drawing on the main thread.
 - AriKit enables `NonisolatedNonsendingByDefault`: a plain `nonisolated async` function runs on its
   caller's actor, so called from a `@MainActor` model it runs on the main thread. Decoding JSON,
   reading or writing files, decoding images and parsing Markdown go in a `@concurrent` function or a
-  detached task, as `EventFeed`, `Thumbnails` and the session's copy writes do.
+  detached task, as `EventFeed`, `Thumbnails` and the session's copy writes do. `ItoClient.call`
+  decodes every answer and keeps its copy that way, and `ItoClient.kept` reads a copy back that
+  way: a route never decodes on its own.
+- Nothing is read from the device in a model's `init` or the app's launch path that the first frame
+  doesn't draw. A model's kept copy comes in its `restore()`, read off the main thread and never
+  over a newer answer; `Session.init` reads the chat and the Desk, and the threads just after.
 - No `JSONDecoder`, file reads, `Document(parsing:)`, `AttributedString(markdown:)` or regular
   expressions in a view's `body`; work it out once and hand the view the result. (Swift rules)
 - Pictures are decoded downsampled and off the main thread (`AttachmentMaker.image`, `Thumbnails`,
   `PagePhotoImages`) and kept in an `NSCache`. `UIImage(data:)` for a picture defers its decoding to
-  the first frame that draws it, on the main thread.
+  the first frame that draws it, on the main thread, so a picture from bytes comes from
+  `Pictures.decoded`; the browser's stream of them from `LiveFrame`, which decodes only the newest.
+  (Swift rules)
+- A reply streaming in is read with `ReplyDocument.Reading`, which reads again only from the last
+  block more text can change; reading the whole reply on every piece cost more the longer it grew.
+  What's worked out from a document, such as its `shapes`, is worked out with it, not in a `body`
+  that redraws every reveal frame.
 - Make a `DateFormatter` once: `KeptFormatters` keeps one for each shape. Making one costs about
   60 µs and Life's rows made several on every redraw. `FormatStyle` (`.formatted(...)`) is fine.
   (Swift rules)
@@ -57,8 +68,10 @@ screen at about 0% CPU, and nothing heavier than drawing on the main thread.
   `@ObservationIgnored`.
 - Work derived from the model and needed on every redraw is cached in a class SwiftUI doesn't
   observe, keyed by what it came from, as `RowsCache` does with the conversation's `revision`.
-- Don't hand a closure down the environment from a view that redraws often: every redraw makes a new
-  one and redraws everything that reads it. Make it equatable on what matters (`MotionOpener`).
+- A closure goes down the environment only in an `EnvironmentAction` or a struct equatable on what
+  matters (`AskKumo`, `DeskItems`, `ReplyActions`, `MotionOpener`): SwiftUI can't compare closures,
+  so one made in a `body` is new on every redraw and redraws everything that reads it. A system
+  action such as `OpenURLAction` is made once and kept (`RowsCache.opensLinks`). (Swift rules)
 - While a map pans, `onMapCameraChange(frequency: .continuous)` writes only to a small model that
   the overlay reads (`MapLook`), never to state the `Map`'s own content reads.
 
@@ -77,9 +90,14 @@ screen at about 0% CPU, and nothing heavier than drawing on the main thread.
 
 - The conversation is a plain `VStack` of at most 120 rows on purpose (see Things that bit us).
   Other long lists are lazy, with ids that come from the model and stay the same across updates.
-- A model shows what it kept on the device at once (`client.kept`), then refreshes. Two views
-  asking for the same thing share one request (`Session.fetches`). The event stream pushes changes:
-  don't poll the server; a timer is only for the clock, such as midnight.
+- A model shows what it kept on the device (`restore()`) while it asks the server, and the copy
+  never covers a newer answer. Two views asking for the same thing share one request
+  (`Session.fetches`). The event stream pushes changes: don't poll the server; a timer is only
+  for the clock, such as midnight.
+- As Ito opens, what's on screen asks first and the rest follow one at a time (`LaunchRefreshes`).
+  Something new to fetch at launch is a part there, not another `.task` in `MainView`.
+- Work for the system is done for what changed: Spotlight indexes only pages new or changed since
+  the last time, and takes out those gone.
 - Writes to the device are debounced and leave the main thread (`Session.keepCopySoon`).
 - Prefer `.task` and `.task(id:)`, which end with the view, to `Task {}` in `onAppear`. A `Task`
   that loops captures `self` weakly or is cancelled where its owner closes (`Session.close()`).
@@ -91,6 +109,12 @@ Measure before and after rather than guessing. With a Release build (add `DEBUG`
 `ARI_STILL=morning` (plus `ARI_PLACE=chat` or `life`) opens a screen on the samples; then
 `ps -o time= -p <pid>` twice, ten seconds apart, gives its CPU, and `sample <pid> 5` shows where the
 main thread spends it. For pure work in AriKit, time it in a test built with `-c release`.
+
+For launch, start Ari stopped (`xcrun simctl launch --wait-for-debugger`), start `sample <pid> 4 1`,
+then `kill -CONT <pid>`: the main thread's first seconds, with the offline copy of the server you
+connected to last. For a reply streaming in, connect to ito-core's demo engine (README) and send
+*long* with `ARI_SAY`. A Simulator build that keeps its connection across launches needs signing:
+`CODE_SIGN_IDENTITY=-` instead of `CODE_SIGNING_ALLOWED=NO`.
 
 ## Conventions that keep being missed
 

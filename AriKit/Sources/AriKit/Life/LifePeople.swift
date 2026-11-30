@@ -26,10 +26,15 @@ public final class LifePeople {
 
     public init(client: ItoClient) {
         self.client = client
-        if let kept: People = client.kept("/v0/people") {
-            people = kept
-            load = .loaded
-        }
+    }
+
+    /// Shows the people kept on the device last time, read away from the main thread, unless the
+    /// server has answered since.
+    public func restore() async {
+        let kept: People? = await client.kept("/v0/people")
+        guard let kept, people == nil else { return }
+        people = kept
+        load = .loaded
     }
 
     public func refresh() async {
@@ -48,7 +53,10 @@ public final class LifePeople {
 
     @discardableResult
     public func page(_ id: PersonID) async throws(RequestError) -> PersonPage {
-        if pages[id] == nil { pages[id] = client.kept("/v0/people/\(id.rawValue)") }
+        if pages[id] == nil {
+            let kept: PersonPage? = await client.kept("/v0/people/\(id.rawValue)")
+            if pages[id] == nil { pages[id] = kept }
+        }
         let page = try await client.person(id)
         pages[id] = page
         return page

@@ -39,6 +39,8 @@ struct MainView: View {
     @State private var voices: Voices?
     /// The calls Siri asked for that have started here.
     @State private var startedCalls = 0
+    /// What Ito asks the server as it opens, by what's on screen.
+    @State private var refreshes = LaunchRefreshes()
     private let youTab = YouTab.shared
     @Environment(\.scenePhase) private var scenePhase
 
@@ -97,58 +99,57 @@ struct MainView: View {
         .environment(dreams)
         .environment(understanding)
         // A Desk item in the chat is the Desk's own card, as it is now.
-        .environment(
-            \.deskItems,
-            DeskItems(
-                card: { id in
-                    guard let desk = session.desk else { return .loading }
-                    return desk.waiting.first { $0.id == id }.map { .waiting($0) } ?? .settled
-                },
-                answer: { try await session.answer($0, $1) })
-        )
-        .environment(\.attachmentBytes) { await session.bytes(of: $0) }
-        .environment(\.askKumo) { session.send($0) }
+        .environment(\.deskItems, DeskItems(session: session))
+        .environment(\.askKumo, AskKumo(session: session))
+        .environment(\.attachmentBytes, AttachmentBytes(session: session))
         // "What changed" goes back to where in the chat it happened.
-        .environment(\.openInChat) { model.openingPosition = $0 }
+        .environment(
+            \.openInChat,
+            EnvironmentAction(ObjectIdentifier(model)) {
+                model.openingPosition = $0
+            }
+        )
         // A page Kumo made goes back to the thread it was made in.
-        .environment(\.openThread) { model.openingThread = $0 }
-        .task {
-            if motions == nil, let client = model.client() {
-                let made = Motions(client: client)
-                session.motions = made
-                motions = made
+        .environment(
+            \.openThread,
+            EnvironmentAction(ObjectIdentifier(model)) {
+                model.openingThread = $0
             }
-            await motions?.refresh()
+        )
+        // The models are made at once and show what they kept on the device, read away from the
+        // main thread, while they ask the server, what's on screen first.
+        .task {
+            makeModels()
+            async let kept: Void = restoreKept()
+            await refreshes.start(showing: place)
+            await kept
         }
-        .task {
-            if dreams == nil, let client = model.client() {
-                let dream = Dreams(client: client)
-                session.dreams = dream
-                dreams = dream
-                let questions = UnderstandingYou(client: client)
-                session.understanding = questions
-                understanding = questions
-            }
-            await dreams?.refresh()
-        }
-        .task {
-            if made == nil, let client = model.client() {
-                let pages = MadePages(client: client)
-                session.made = pages
-                made = pages
-            }
-            await made?.refresh()
-            #if DEBUG
-                debugMade = DebugScript.made
-                debugName = DebugScript.name
-            #endif
+        .onChange(of: place) { _, place in
+            Task { await refreshes.show(place) }
         }
         #if DEBUG
+            // `ARI_MADE` and `ARI_NAME` open once the pages Kumo made are in.
+            .task {
+                while made == nil || made?.load == .loading {
+                    try? await Task.sleep(for: .milliseconds(200))
+                }
+                debugMade = DebugScript.made
+                debugName = DebugScript.name
+            }
             .fullScreenCover(item: $debugMade) {
                 MadePageView(id: $0).environment(made)
-                .environment(\.attachmentBytes) { await session.bytes(of: $0) }
-                .environment(\.openInChat) { model.openingPosition = $0 }
-                .environment(\.openThread) { model.openingThread = $0 }
+                .environment(\.attachmentBytes, AttachmentBytes(session: session))
+                .environment(
+                    \.openInChat,
+                    EnvironmentAction(ObjectIdentifier(model)) {
+                        model.openingPosition = $0
+                    }
+                )
+                .environment(
+                    \.openThread,
+                    EnvironmentAction(ObjectIdentifier(model)) {
+                        model.openingThread = $0
+                    })
             }
             .sheet(item: $debugName) { name in
                 NameCardContent(name: name).padding(20).presentationDetents([.medium])
@@ -159,31 +160,6 @@ struct MainView: View {
         // Initial too: a notification tapped as Ari launches can set these before this view is up.
         .onChange(of: model.openingPosition, initial: true) { _, position in
             if position != nil { place = .chat }
-        }
-        .task {
-            if places == nil, let client = model.client() {
-                places = LifePlaces(client: client)
-                people = LifePeople(client: client)
-                summaries = LifeSummaries(client: client)
-                search.source = ServerSearch(client: client)
-            }
-            // The year's places, so the phone can guess the names of those that matter in the
-            // background, before Life is ever opened.
-            if let places, !youTab.isHidden {
-                await places.refresh(LifeCalendar.range(.year, around: LifeCalendar.day(.now)))
-                PlaceGuesser.shared.guess(places)
-            }
-            #if DEBUG
-                LifeSearch.shared = search
-            #endif
-        }
-        .task {
-            if memory == nil { memory = model.client().map(Memory.init(client:)) }
-            // Every page in the device's search, from the start, not only once the Library opens.
-            if let memory {
-                await memory.refresh()
-                await indexMemory()
-            }
         }
         // A search result opens its page in Life; with Life hidden, the Desk.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -204,13 +180,6 @@ struct MainView: View {
         }
         .environment(talk)
         .environment(voices)
-        .task {
-            makeTalk()
-            await voices?.refresh()
-            #if DEBUG
-                if DebugScript.talks { talk?.start() }
-            #endif
-        }
         // "Hey Siri, talk to Ari", including when it opened Ari.
         .onChange(of: TalkRequests.shared.count, initial: true) { _, count in
             guard count > startedCalls else { return }
@@ -271,7 +240,9 @@ struct MainView: View {
             model.setLooking(looking)
         }
         .onChange(of: session.link) { _, link in
-            guard link == .live else { return }
+            guard link == .live,
+                refreshes.voicesAgainOnLive(knowsVoice: voices?.state != nil)
+            else { return }
             // The voice may have changed while the stream was down.
             Task { await voices?.refresh() }
         }
@@ -328,6 +299,73 @@ extension MainView {
 }
 
 extension MainView {
+    /// Every model the places read, made once there's a server, with what asking for each does.
+    fileprivate func makeModels() {
+        guard let client = model.client() else { return }
+        if motions == nil {
+            let made = Motions(client: client)
+            session.motions = made
+            motions = made
+        }
+        if dreams == nil {
+            let dream = Dreams(client: client)
+            session.dreams = dream
+            dreams = dream
+            let questions = UnderstandingYou(client: client)
+            session.understanding = questions
+            understanding = questions
+        }
+        if made == nil {
+            let pages = MadePages(client: client)
+            session.made = pages
+            made = pages
+        }
+        if places == nil {
+            places = LifePlaces(client: client)
+            people = LifePeople(client: client)
+            summaries = LifeSummaries(client: client)
+            search.source = ServerSearch(client: client)
+        }
+        if memory == nil { memory = Memory(client: client) }
+        refreshes.follow(session)
+        makeTalk()
+        #if DEBUG
+            LifeSearch.shared = search
+        #endif
+        refreshes.prepare(.dreams) { await dreams?.refresh() }
+        refreshes.prepare(.motions) { await motions?.refresh() }
+        refreshes.prepare(.made) { await made?.refresh() }
+        refreshes.prepare(.voices) {
+            await voices?.refresh()
+            #if DEBUG
+                if DebugScript.talks { talk?.start() }
+            #endif
+        }
+        // Every page in the device's search, from the start, not only once the Library opens.
+        refreshes.prepare(.memory) {
+            guard let memory else { return }
+            await memory.refresh()
+            await indexMemory()
+        }
+        // The year's places, so the phone can guess the names of those that matter in the
+        // background, before Life is ever opened.
+        refreshes.prepare(.places) {
+            guard let places, !youTab.isHidden else { return }
+            await places.refresh(LifeCalendar.range(.year, around: LifeCalendar.day(.now)))
+            PlaceGuesser.shared.guess(places)
+        }
+    }
+
+    /// What each model kept on the device, all at once, each read away from the main thread.
+    fileprivate func restoreKept() async {
+        async let motions: Void? = motions?.restore()
+        async let made: Void? = made?.restore()
+        async let memory: Void? = memory?.restore()
+        async let people: Void? = people?.restore()
+        async let summaries: Void? = summaries?.restore()
+        _ = await (motions, made, memory, people, summaries)
+    }
+
     /// Whether getting started is still going: Kumo catching up, or the reveal not yet seen.
     fileprivate var onboarding: Bool { session.onboarding.map { $0.state != .done } ?? false }
 

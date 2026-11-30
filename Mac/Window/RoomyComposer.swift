@@ -44,7 +44,7 @@ struct RoomyComposer<Leading: View, Above: View>: View {
                     Spacer(minLength: 8)
                     hint
                     if let reflect {
-                        Button(action: reflect) {
+                        Button(action: { reflect() }) {
                             HStack(spacing: 6) {
                                 Image(systemName: "pencil.line")
                                 Text("Reflect")

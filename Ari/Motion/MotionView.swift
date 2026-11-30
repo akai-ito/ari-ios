@@ -79,7 +79,7 @@ struct MotionView: View {
         // A link back to the chat closes the thing first.
         .transformEnvironment(\.openInChat) { open in
             guard let inner = open else { return }
-            open = { position in
+            open = EnvironmentAction(["motion", id, inner.key] as [AnyHashable]) { position in
                 showsChanges = false
                 dismiss()
                 inner(position)

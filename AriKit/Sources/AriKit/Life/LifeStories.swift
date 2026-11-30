@@ -62,17 +62,27 @@ public final class LifeSummaries {
 
     public init(client: ItoClient) {
         self.client = client
-        if let kept: GoingOn = client.kept("/v0/life/going-on") {
-            goingOn = kept.threads
+    }
+
+    /// Shows what was kept on the device last time, read away from the main thread, unless the
+    /// server has answered since.
+    public func restore() async {
+        let goingOn: GoingOn? = await client.kept("/v0/life/going-on")
+        let aboutYou: AboutYou? = await client.kept("/v0/life/about-you")
+        if let goingOn, goingOnLoad != .loaded {
+            self.goingOn = goingOn.threads
             goingOnLoad = .loaded
         }
-        aboutYou = client.kept("/v0/life/about-you")
+        if self.aboutYou == nil { self.aboutYou = aboutYou }
     }
 
     /// A range of days told: every day with its journal line, the weeks, the chapters, the trips
     /// and Kumo's line.
     public func refresh(_ range: DayRange) async {
-        if days[range] == nil { days[range] = client.keptLifeDays(from: range.from, to: range.to) }
+        if days[range] == nil {
+            let kept = await client.keptLifeDays(from: range.from, to: range.to)
+            if days[range] == nil { days[range] = kept }
+        }
         if let told = try? await client.lifeDays(from: range.from, to: range.to) {
             days[range] = told
         }

@@ -31,11 +31,19 @@ public final class MadePages {
 
     public init(client: ItoClient) {
         self.client = client
-        if let kept: MadeList = client.kept(ItoClient.Kept.made) {
-            all = Self.ordered(kept.made)
+    }
+
+    /// Shows the pages and documents kept on the device last time, read away from the main
+    /// thread, unless the server has answered since.
+    public func restore() async {
+        let made: MadeList? = await client.kept(ItoClient.Kept.made)
+        let files: FileList? = await client.kept(ItoClient.Kept.files)
+        guard load != .loaded else { return }
+        if let files, documents.isEmpty { documents = files.files }
+        if let made {
+            all = Self.ordered(made.made)
             load = .loaded
         }
-        if let kept: FileList = client.kept(ItoClient.Kept.files) { documents = kept.files }
     }
 
     /// How many things the shelf holds: the pages and the documents.
@@ -70,7 +78,10 @@ public final class MadePages {
     @discardableResult
     public func detail(_ id: MadeID) async throws(RequestError) -> MadeDetail {
         // What was kept last time shows at once, until the server's answer replaces it.
-        if details[id] == nil { details[id] = client.kept(ItoClient.Kept.made(id)) }
+        if details[id] == nil {
+            let kept: MadeDetail? = await client.kept(ItoClient.Kept.made(id))
+            if details[id] == nil { details[id] = kept }
+        }
         do {
             let fetched = try await client.madePage(id)
             // Two changes close together fetch twice: an older answer arriving last never wins.

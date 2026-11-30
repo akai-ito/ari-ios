@@ -455,9 +455,12 @@ struct PlaceActionCard: View {
 
 // MARK: - A Desk item
 
-/// What the chat can do with the Desk: find a card as it is now, and answer it. The app gives it
-/// from the session; elsewhere a Desk item only says where it is.
-struct DeskItems {
+/// What the chat can do with the Desk: find a card as it is now, and answer it, with what Kumo
+/// says back coming to `place`, the main chat or a thread. The app gives it from the session;
+/// elsewhere a Desk item only says where it is. Equal while it's the same session and place: the
+/// conversation gives it again each time an event redraws it, and were each one new, every card
+/// reading it would redraw with it.
+struct DeskItems: Equatable {
     enum Lookup {
         /// The Desk hasn't come yet.
         case loading
@@ -466,8 +469,23 @@ struct DeskItems {
         case settled
     }
 
-    var card: (CardID) -> Lookup = { _ in .loading }
-    var answer: ((CardID, CardAnswer) async throws -> Void)?
+    var session: Session?
+    var place: ThreadID?
+
+    func card(_ id: CardID) -> Lookup {
+        guard let desk = session?.desk else { return .loading }
+        return desk.waiting.first { $0.id == id }.map { .waiting($0) } ?? .settled
+    }
+
+    var canAnswer: Bool { session != nil }
+
+    func answer(_ card: CardID, _ answer: CardAnswer) async throws {
+        try await session?.answer(card, answer, in: place)
+    }
+
+    static func == (a: DeskItems, b: DeskItems) -> Bool {
+        a.session === b.session && a.place == b.place
+    }
 }
 
 extension EnvironmentValues {
@@ -487,9 +505,9 @@ struct DeskItemCard: View {
         switch desk.card(item.card) {
         case .waiting(let card):
             DeskCardView(card: card, context: Self.marker(card)) { answer in
-                try await desk.answer?(card.id, answer)
+                try await desk.answer(card.id, answer)
             }
-            .disabled(desk.answer == nil)
+            .disabled(!desk.canAnswer)
         case .settled:
             // A one-tap card you pressed keeps its still, and says what you did.
             if let card = hands?.commits[item.card],

@@ -161,6 +161,16 @@ public final class Session {
     @ObservationIgnored private let copies: LocalCopy?
     /// Whether to keep it: not once you're leaving the server.
     @ObservationIgnored private var keepsCopy = true
+    /// The threads kept last time, read just after the first frame: none of them is on screen
+    /// as Ari opens, and decoding them first held the first frame up.
+    @ObservationIgnored private var restoringThreads: Task<Void, Never>?
+    /// Whether the kept threads are in, so a copy written before then leaves them as they were.
+    @ObservationIgnored private var threadsRestored = true
+    /// Whether the stream has brought anything yet.
+    @ObservationIgnored private var heardEvents = false
+    /// How many snapshots the stream has brought. Each has what follows the stream (In motion, the
+    /// pages Kumo made, the dream) ask the server again, so the app needn't ask as well.
+    @ObservationIgnored public private(set) var snapshots = 0
     /// The copy being written, after any before it, so they land in order.
     @ObservationIgnored private var keeping: Task<Void, Never>?
     /// The copy to write shortly, once a run of changes has settled.
@@ -970,6 +980,7 @@ public final class Session {
         {
             adopt(draft, as: thread)
         }
+        heardEvents = true
         conversation.apply(event)
         for key in threadConversations.keys {
             threadConversations[key]!.apply(event)
@@ -983,6 +994,7 @@ public final class Session {
         understanding?.apply(event)
         switch event.payload {
         case .snapshot(let snapshot):
+            snapshots += 1
             desk = snapshot.desk
             hands?.follow(desk: snapshot.desk)
             // The browser's changes are compacted: no browser in the snapshot means it's idle.
@@ -1052,18 +1064,44 @@ public final class Session {
     /// How long a run of changes settles before the copy is written.
     public nonisolated static let copyDelay = Duration.seconds(3)
 
-    /// Starts from the copy kept last time: the chat, the threads you opened, the Desk and when Ari
-    /// last heard from the server.
+    /// Starts from the copy kept last time: the chat, the Desk and when Ari last heard from the
+    /// server at once, and the threads you opened just after, away from the main thread.
     private func restore(from copies: LocalCopy) {
         if let kept = copies.value(Conversation.Copy.self, Self.conversationCopy) {
             conversation = Conversation(copy: kept)
         }
-        for kept in copies.value([Conversation.Copy].self, Self.threadsCopy) ?? [] {
-            guard let thread = kept.place else { continue }
-            threadConversations[thread] = Conversation(copy: kept)
-        }
         desk = copies.value(Desk.self, ItoClient.Kept.desk)
         updatedAt = copies.value(Date.self, Self.updatedCopy)
+        threadsRestored = false
+        restoringThreads = Task { [weak self] in
+            let threads = await Self.threads(keptIn: copies)
+            self?.restore(threads)
+        }
+    }
+
+    @concurrent
+    private nonisolated static func threads(keptIn copies: LocalCopy) async -> [Conversation] {
+        (copies.value([Conversation.Copy].self, threadsCopy) ?? []).compactMap { kept in
+            kept.place == nil ? nil : Conversation(copy: kept)
+        }
+    }
+
+    /// The kept threads, each unless the server has already opened it. Once the stream has brought
+    /// anything, they may have missed it, so each opens again from the server, as a snapshot would
+    /// have had them do.
+    private func restore(_ threads: [Conversation]) {
+        threadsRestored = true
+        restoringThreads = nil
+        for kept in threads {
+            guard let thread = kept.place, threadConversations[thread] == nil else { continue }
+            threadConversations[thread] = kept
+            if heardEvents { Task { await self.openThread(thread) } }
+        }
+    }
+
+    /// Waits until the threads kept last time are in: they're read just after the first frame.
+    public func restoredThreads() async {
+        await restoringThreads?.value
     }
 
     /// The stream ended or Ari is leaving: what it shows is as of the last thing it heard.
@@ -1091,16 +1129,21 @@ public final class Session {
         guard let copies, keepsCopy else { return }
         let main = conversation.copy()
         // The threads you opened most lately: each opens again from the server once it's back.
-        let threads = threadConversations.values
-            .filter { $0.place.map { drafts[$0] == nil } ?? false }
-            .sorted {
-                ($0.thread?.lastAt.date ?? .distantPast) > ($1.thread?.lastAt.date ?? .distantPast)
-            }
-            .prefix(Self.threadsKept).map { $0.copy(keeping: 100) }
+        // Before the kept ones are in, those on the device stay as they are.
+        var threads: [Conversation.Copy]?
+        if threadsRestored {
+            threads = threadConversations.values
+                .filter { $0.place.map { drafts[$0] == nil } ?? false }
+                .sorted {
+                    ($0.thread?.lastAt.date ?? .distantPast)
+                        > ($1.thread?.lastAt.date ?? .distantPast)
+                }
+                .prefix(Self.threadsKept).map { $0.copy(keeping: 100) }
+        }
         let updated = [heardAt, updatedAt].compactMap(\.self).max()
-        after { [main, threads = Array(threads)] in
+        after { [main, threads] in
             copies.keep(main, as: Self.conversationCopy)
-            copies.keep(threads, as: Self.threadsCopy)
+            if let threads { copies.keep(threads, as: Self.threadsCopy) }
             if let updated { copies.keep(updated, as: Self.updatedCopy) }
         }
     }

@@ -3,12 +3,18 @@ import MapKit
 import SwiftUI
 
 /// What a reply's shapes can do: send a choice. The conversation gives it to each of Ari's replies;
-/// elsewhere, as on a page of memory, a shape only shows.
-struct ReplyActions {
+/// elsewhere, as on a page of memory, a shape only shows. Equal while it's for the same message
+/// and choosing is still open: the conversation makes new ones each time an event redraws it, and
+/// were each one new, every shape reading it would redraw with it.
+struct ReplyActions: Equatable {
     /// Sends a choice as your message; `nil` once the conversation has moved on.
     var choose: ((String) -> Void)?
     /// The message the shapes are in, for what you choose on its proposed changes.
     var message: MessageID?
+
+    static func == (a: ReplyActions, b: ReplyActions) -> Bool {
+        a.message == b.message && (a.choose == nil) == (b.choose == nil)
+    }
 }
 
 extension EnvironmentValues {

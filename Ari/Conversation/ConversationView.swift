@@ -95,13 +95,10 @@ struct ConversationView: View {
         screen
             .filesInChat(session: session, place: place)
             // A Desk card or a name card here answers, or asks, in this conversation: in a thread,
-            // what Kumo says back comes there.
-            .transformEnvironment(\.deskItems) { items in
-                items.answer = { [session, place] card, answer in
-                    try await session.answer(card, answer, in: place)
-                }
-            }
-            .environment(\.askKumo) { [session, place] in session.send($0, in: place) }
+            // what Kumo says back comes there. Both stay equal across redraws, so what reads
+            // them doesn't redraw with every event.
+            .environment(\.deskItems, DeskItems(session: session, place: place))
+            .environment(\.askKumo, AskKumo(session: session, place: place))
             // The pinned line, compact lines and the trail open what's in motion over the chat.
             .environment(
                 \.motionOpener,
@@ -114,13 +111,16 @@ struct ConversationView: View {
             .dropDestination(for: URL.self) { urls, _ in drop(urls) }
             .sensoryFeedback(.impact(weight: .light), trigger: sent)
             .sensoryFeedback(.impact(weight: .medium), trigger: stops)
-            // Links in replies open in place, over the conversation.
+            // Links in replies open in place, over the conversation. Made once and kept: a new
+            // action each time an event redraws the conversation redrew every reply with a link.
             .environment(
                 \.openURL,
-                OpenURLAction { url in
-                    guard WebPage.opens(url) else { return .systemAction }
-                    browsing = WebPage(url: url)
-                    return .handled
+                cache.opensLinks {
+                    OpenURLAction { url in
+                        guard WebPage.opens(url) else { return .systemAction }
+                        browsing = WebPage(url: url)
+                        return .handled
+                    }
                 }
             )
             #if os(iOS)
