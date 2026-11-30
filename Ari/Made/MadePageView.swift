@@ -99,7 +99,7 @@ struct MadeCardFace: View {
 }
 
 /// A page's cover: its picture, or Kumo's dots when it has none.
-private struct MadeCover: View {
+struct MadeCover: View {
     let page: Made
     let longest: Int
 
@@ -138,6 +138,7 @@ struct MadePageView: View {
 
     @Environment(MadePages.self) private var made: MadePages?
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.isPresented) private var isPresented
     @Environment(\.openInChat) private var openInChat
     @Environment(\.openThread) private var openThread
     @State private var open: Set<String>?
@@ -192,14 +193,17 @@ struct MadePageView: View {
     /// and share the page as text.
     private var buttons: some View {
         HStack {
-            Button {
-                dismiss()
-            } label: {
-                glyph("chevron.down")
+            // Shown in place, as beside the Mac's Made shelf, there's nothing to close.
+            if isPresented {
+                Button {
+                    dismiss()
+                } label: {
+                    glyph("chevron.down")
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.tint(.black.opacity(0.3)).interactive(), in: Circle())
+                .accessibilityLabel("Close")
             }
-            .buttonStyle(.plain)
-            .glassEffect(.regular.tint(.black.opacity(0.3)).interactive(), in: Circle())
-            .accessibilityLabel("Close")
             Spacer()
             if let detail = made?.details[id] {
                 ShareLink(item: MadeReading.shareText(detail), subject: Text(detail.made.title)) {

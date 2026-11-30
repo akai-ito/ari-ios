@@ -22,6 +22,9 @@ struct ConversationView: View {
     var openingThread: Binding<ThreadID?> = .constant(nil)
     /// Back to the main chat, from a thread.
     var close: () -> Void = {}
+    /// Where a thread opens instead of over the chat, such as beside it in the Mac's window, which
+    /// lists the threads itself. `nil` opens them over the chat, as the phone does.
+    var showThread: ((ThreadID) -> Void)?
 
     /// What's on screen: the main chat, or this thread.
     var conversation: Conversation { session.conversation(in: place) }
@@ -77,8 +80,10 @@ struct ConversationView: View {
     /// Each send and each Stop, for a light tap you can feel.
     @State var sent = 0
     @State var stops = 0
-    /// Calls with Ari.
-    @Environment(Talk.self) var talk: Talk?
+    #if os(iOS)
+        /// Calls with Ari.
+        @Environment(Talk.self) var talk: Talk?
+    #endif
     /// Whether the server can talk.
     @Environment(Voices.self) var voices: Voices?
     /// Recordings going up, for a thread's header and their cards.
@@ -118,9 +123,11 @@ struct ConversationView: View {
                     return .handled
                 }
             )
-            .sheet(item: $browsing) { page in
-                BrowserView(page: page).ignoresSafeArea()
-            }
+            #if os(iOS)
+                .sheet(item: $browsing) { page in
+                    BrowserView(page: page).ignoresSafeArea()
+                }
+            #endif
             .sheet(item: $sheet) { item in
                 switch item {
                 case .details(let error): DetailsSheet(error: error)
@@ -254,7 +261,7 @@ struct ConversationView: View {
             } else {
                 HeaderView(
                     header: header, name: name, openThreads: conversation.openThreads.count,
-                    openTopics: { showsThreads = true },
+                    openTopics: showThread == nil ? { showsThreads = true } : nil,
                     nudge: { header.nudge { pose(revealing: reveal.isRevealing) } })
             }
         }
@@ -293,12 +300,23 @@ struct ConversationView: View {
             .presentationDetents([.fraction(0.8), .large])
             .presentationBackground(.ariBackground)
         }
-        .fullScreenCover(item: $openedThread) { opened in
+        // Shown elsewhere, a thread goes there instead.
+        .onChange(of: openedThread) { _, opened in
+            guard let opened, let showThread else { return }
+            openedThread = nil
+            showThread(opened.id)
+        }
+        .fullScreenCover(
+            item: Binding(
+                get: { showThread == nil ? openedThread : nil }, set: { openedThread = $0 })
+        ) { opened in
             ConversationView(
                 session: session, name: name, connectAgain: connectAgain, place: opened.id,
                 close: { openedThread = nil }
             )
-            .environment(talk)
+            #if os(iOS)
+                .environment(talk)
+            #endif
             .environment(voices)
             .environment(bigUploads)
             .environment(hands)
@@ -329,12 +347,14 @@ struct ConversationView: View {
                 } else {
                     // While Ari waits for your answer, the composer takes it.
                     VStack(spacing: 0) {
-                        if let talk, let notice = talk.notice, talk.call == nil {
-                            TalkNotice(text: notice) { talk.notice = nil }
-                        }
-                        if let talk, let call = talk.call, !talk.showsCall {
-                            OnCallBar(call: call) { talk.showsCall = true }
-                        }
+                        #if os(iOS)
+                            if let talk, let notice = talk.notice, talk.call == nil {
+                                TalkNotice(text: notice) { talk.notice = nil }
+                            }
+                            if let talk, let call = talk.call, !talk.showsCall {
+                                OnCallBar(call: call) { talk.showsCall = true }
+                            }
+                        #endif
                         PinnedArea(holding: working)
                         ComposerArea(
                             session: session, attached: $attached, attachProblem: $attachProblem,
@@ -432,8 +452,12 @@ struct ConversationView: View {
 
     /// Talk, where Ari can take a call: on the iPhone.
     var talkAction: (() -> Void)? {
-        guard let talk else { return nil }
-        return { talk.start() }
+        #if os(iOS)
+            guard let talk else { return nil }
+            return { talk.start() }
+        #else
+            nil
+        #endif
     }
 
     /// Whether the server can talk now, so Talk shows as ready.
@@ -443,8 +467,12 @@ struct ConversationView: View {
 
     /// Back to the call a block opened, when it's this phone's and still on.
     func returnToCall(_ call: Call) -> (() -> Void)? {
-        guard let talk, call.isOn, talk.call?.id == call.id else { return nil }
-        return { talk.showsCall = true }
+        #if os(iOS)
+            guard let talk, call.isOn, talk.call?.id == call.id else { return nil }
+            return { talk.showsCall = true }
+        #else
+            nil
+        #endif
     }
 
     /// Whatever you send while Ari waits answers it. Returns whether it went, so the composer can

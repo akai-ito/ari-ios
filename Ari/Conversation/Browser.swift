@@ -1,5 +1,8 @@
-import SafariServices
 import SwiftUI
+
+#if os(iOS)
+    import SafariServices
+#endif
 
 /// A web page a reply links to, opened in place so the conversation is one swipe away.
 struct WebPage: Identifiable {
@@ -8,18 +11,25 @@ struct WebPage: Identifiable {
 
     /// Pages open in place; anything else, such as `mailto:`, goes to its own app.
     static func opens(_ url: URL) -> Bool {
-        ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+        #if os(iOS)
+            ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+        #else
+            // The Mac opens pages in your browser, beside Kumo's window.
+            false
+        #endif
     }
 }
 
-struct BrowserView: UIViewControllerRepresentable {
-    let page: WebPage
+#if os(iOS)
+    struct BrowserView: UIViewControllerRepresentable {
+        let page: WebPage
 
-    func makeUIViewController(context: Context) -> SFSafariViewController {
-        let browser = SFSafariViewController(url: page.url)
-        browser.dismissButtonStyle = .close
-        return browser
+        func makeUIViewController(context: Context) -> SFSafariViewController {
+            let browser = SFSafariViewController(url: page.url)
+            browser.dismissButtonStyle = .close
+            return browser
+        }
+
+        func updateUIViewController(_ browser: SFSafariViewController, context: Context) {}
     }
-
-    func updateUIViewController(_ browser: SFSafariViewController, context: Context) {}
-}
+#endif

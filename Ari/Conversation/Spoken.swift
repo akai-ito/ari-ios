@@ -97,11 +97,13 @@ final class AudioReplay: NSObject, AVAudioPlayerDelegate {
         guard let data = await bytes(id), let player = try? AVAudioPlayer(data: data) else {
             return
         }
-        // A call keeps its own audio session; otherwise play as media, out of the speaker.
-        if !CallEngine.isOn {
-            try? AVAudioSession.sharedInstance().setCategory(.playback)
-            try? AVAudioSession.sharedInstance().setActive(true)
-        }
+        #if os(iOS)
+            // A call keeps its own audio session; otherwise play as media, out of the speaker.
+            if !CallEngine.isOn {
+                try? AVAudioSession.sharedInstance().setCategory(.playback)
+                try? AVAudioSession.sharedInstance().setActive(true)
+            }
+        #endif
         player.delegate = self
         player.play()
         self.player = player

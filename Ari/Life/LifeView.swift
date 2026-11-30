@@ -81,10 +81,13 @@ struct LifeView: View {
             .modifier(KeptDestinations(memory: memory))
         }
         .environment(finder)
-        // Places loaded anywhere in Life: the phone guesses names for the unnamed ones that matter.
-        .onChange(of: places?.places.count ?? 0) {
-            if let places { PlaceGuesser.shared.guess(places) }
-        }
+        #if os(iOS)
+            // Places loaded anywhere in Life: the phone guesses names for the unnamed ones that
+            // matter.
+            .onChange(of: places?.places.count ?? 0) {
+                if let places { PlaceGuesser.shared.guess(places) }
+            }
+        #endif
         // Days follows today: at midnight, and when you come back to Ito on a new day.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { finder.rollOver() }
@@ -212,14 +215,23 @@ struct LifeSearchField: View {
 /// The search field, then the sections, the one you're on lit.
 struct LifeTop: View {
     @Environment(LifeFinder.self) private var finder
+    @Environment(\.lifeShowsTop) private var shows
 
     var body: some View {
         @Bindable var finder = finder
-        VStack(alignment: .leading, spacing: 12) {
-            LifeSearchField()
-            SectionsRow(section: $finder.section)
+        if shows {
+            VStack(alignment: .leading, spacing: 12) {
+                LifeSearchField()
+                SectionsRow(section: $finder.section)
+            }
         }
     }
+}
+
+extension EnvironmentValues {
+    /// Whether Life's sections show their search and the row of sections: not where the window
+    /// has its own, as the Mac's sidebar does.
+    @Entry var lifeShowsTop = true
 }
 
 /// A section of Life that scrolls, with the search and the sections at the top. With something

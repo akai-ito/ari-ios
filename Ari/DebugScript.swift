@@ -36,14 +36,17 @@ import SwiftUI
         static let opensSettings = !(environment["ARI_SETTINGS"] ?? "").isEmpty
         static let opensThreads = environment["ARI_THREADS"] != nil
         static let openThread = environment["ARI_OPEN_THREAD"].map(ThreadID.init(rawValue:))
-        /// `ARI_ONBOARDING` opens getting started, while it's on, at a step: `knowYou` or `checkIn`.
-        static let onboardingStep: OnboardingModel.Step? = {
-            switch environment["ARI_ONBOARDING"] {
-            case "knowYou": .knowYou
-            case "checkIn": .checkIn
-            default: nil
-            }
-        }()
+        #if os(iOS)
+            /// `ARI_ONBOARDING` opens getting started, while it's on, at a step: `knowYou` or
+            /// `checkIn`.
+            static let onboardingStep: OnboardingModel.Step? = {
+                switch environment["ARI_ONBOARDING"] {
+                case "knowYou": .knowYou
+                case "checkIn": .checkIn
+                default: nil
+                }
+            }()
+        #endif
         /// `ARI_MOODS` opens Ari on Kumo's moods side by side, without a server.
         static let showsMoods = environment["ARI_MOODS"] != nil
         /// Shows places' first-run ask, whatever was answered before.

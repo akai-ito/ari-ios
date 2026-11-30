@@ -1,11 +1,19 @@
 import AriKit
 import SwiftUI
-import UIKit
+
+#if os(iOS)
+    import UIKit
+#endif
 
 /// The system pasteboard, on either platform.
 enum Pasteboard {
     static func copy(_ text: String) {
-        UIPasteboard.general.string = text
+        #if os(iOS)
+            UIPasteboard.general.string = text
+        #else
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        #endif
     }
 }
 
@@ -252,6 +260,7 @@ struct DetailsSheet: View {
         .padding(22)
         .presentationDetents([.medium])
         .presentationBackground(.ariSurface)
+        .doneOnMac()
     }
 
     private var technical: String {
@@ -266,44 +275,82 @@ struct SelectTextSheet: View {
     var body: some View {
         let plain = ReplyDocument(markdown: text).plainText
         Group {
-            // SwiftUI's text on iPhone can only be copied whole; a text view lets you pick words.
-            SelectableText(text: plain)
+            #if os(iOS)
+                // SwiftUI's text on iPhone can only be copied whole; a text view lets you pick words.
+                SelectableText(text: plain)
+            #else
+                // On the Mac, SwiftUI's own text selects any part.
+                ScrollView {
+                    Text(plain)
+                        .font(.ariBody)
+                        .lineSpacing(Rhythm.ariLineSpacing)
+                        .foregroundStyle(.ariText)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(22)
+                }
+                .frame(minWidth: 480, minHeight: 360)
+            #endif
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(.ariSurface)
+        .doneOnMac()
     }
 }
 
-/// Read-only text you can select any part of, in Ari's serif.
-private struct SelectableText: UIViewRepresentable {
-    let text: String
-
-    func makeUIView(context: Context) -> UITextView {
-        let view = UITextView()
-        view.isEditable = false
-        view.isSelectable = true
-        view.backgroundColor = .clear
-        view.textContainerInset = UIEdgeInsets(top: 22, left: 18, bottom: 22, right: 18)
-        view.adjustsFontForContentSizeCategory = true
-        return view
+extension View {
+    /// Done, at the foot of a sheet on the Mac, which has no swipe down to close it.
+    func doneOnMac() -> some View {
+        modifier(DoneOnMac())
     }
+}
 
-    func updateUIView(_ view: UITextView, context: Context) {
-        let body = UIFont.preferredFont(forTextStyle: .body)
-        let serif = body.fontDescriptor.withDesign(.serif).map {
-            UIFont(descriptor: $0, size: 0)
+private struct DoneOnMac: ViewModifier {
+    @Environment(\.dismiss) private var dismiss
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+            content.toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+            }
+        #else
+            content
+        #endif
+    }
+}
+
+#if os(iOS)
+    /// Read-only text you can select any part of, in Ari's serif.
+    private struct SelectableText: UIViewRepresentable {
+        let text: String
+
+        func makeUIView(context: Context) -> UITextView {
+            let view = UITextView()
+            view.isEditable = false
+            view.isSelectable = true
+            view.backgroundColor = .clear
+            view.textContainerInset = UIEdgeInsets(top: 22, left: 18, bottom: 22, right: 18)
+            view.adjustsFontForContentSizeCategory = true
+            return view
         }
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineSpacing = Rhythm.ariLineSpacing
-        paragraph.paragraphSpacing = 10
-        view.attributedText = NSAttributedString(
-            string: text,
-            attributes: [
-                .font: UIFontMetrics(forTextStyle: .body).scaledFont(for: serif ?? body),
-                .foregroundColor: UIColor(Color.ariText), .paragraphStyle: paragraph,
-            ])
+
+        func updateUIView(_ view: UITextView, context: Context) {
+            let body = UIFont.preferredFont(forTextStyle: .body)
+            let serif = body.fontDescriptor.withDesign(.serif).map {
+                UIFont(descriptor: $0, size: 0)
+            }
+            let paragraph = NSMutableParagraphStyle()
+            paragraph.lineSpacing = Rhythm.ariLineSpacing
+            paragraph.paragraphSpacing = 10
+            view.attributedText = NSAttributedString(
+                string: text,
+                attributes: [
+                    .font: UIFontMetrics(forTextStyle: .body).scaledFont(for: serif ?? body),
+                    .foregroundColor: UIColor(Color.ariText), .paragraphStyle: paragraph,
+                ])
+        }
     }
-}
+#endif
 
 /// Something a sheet shows: a failure's details, or a reply to select from.
 enum SheetItem: Identifiable {

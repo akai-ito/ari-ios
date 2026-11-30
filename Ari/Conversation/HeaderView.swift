@@ -62,9 +62,11 @@ struct HeaderView: View {
                         .foregroundStyle(.ariText)
                         .lineLimit(1)
                         .contentTransition(.opacity)
-                    Image(systemName: "chevron.down")
-                        .font(.caption2.weight(.bold))
-                        .foregroundStyle(.ariTertiary)
+                    if openTopics != nil {
+                        Image(systemName: "chevron.down")
+                            .font(.caption2.weight(.bold))
+                            .foregroundStyle(.ariTertiary)
+                    }
                 }
                 .padding(.horizontal, 60)
                 .contentShape(Rectangle())

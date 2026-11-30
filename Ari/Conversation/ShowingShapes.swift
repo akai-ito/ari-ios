@@ -1,8 +1,11 @@
 import AriKit
 import EventKit
-import EventKitUI
 import MapKit
 import SwiftUI
+
+#if os(iOS)
+    import EventKitUI
+#endif
 
 // Replies that show: picks, tables with verdicts, the number that matters, and action cards for an
 // event, a place, a Desk item and a person. Each is a view of its own, so a page Kumo made, or any
@@ -288,18 +291,24 @@ struct EventActionCard: View {
                     .labelStyle(.titleAndIcon)
             } else {
                 DeskPill(title: "Add", acts: true, label: "Add \(event.title) to your calendar") {
-                    adding = true
+                    #if os(iOS)
+                        adding = true
+                    #else
+                        Task { added = await EventWriter.add(event) }
+                    #endif
                 }
             }
         }
         .deskCard(padding: 12, cornerRadius: 18)
-        .sheet(isPresented: $adding) {
-            EventEditor(event: event) { saved in
-                adding = false
-                if saved { added = true }
+        #if os(iOS)
+            .sheet(isPresented: $adding) {
+                EventEditor(event: event) { saved in
+                    adding = false
+                    if saved { added = true }
+                }
+                .ignoresSafeArea()
             }
-            .ignoresSafeArea()
-        }
+        #endif
     }
 
     /// "Thursday, 19:30 – 21:30", or the day alone for an all-day event.
@@ -340,44 +349,47 @@ struct DateLeaf: View {
     }
 }
 
-/// The phone's own sheet for a new event, filled in from Kumo's. On iOS 17 and later it runs
-/// outside the app, so adding an event this way needs no access to your calendars.
-private struct EventEditor: UIViewControllerRepresentable {
-    let event: ReplyShape.CalendarEvent
-    let done: (Bool) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator(done: done) }
-
-    func makeUIViewController(context: Context) -> EKEventEditViewController {
-        let store = EKEventStore()
-        let new = EKEvent(eventStore: store)
-        new.title = event.title
-        new.startDate = event.start
-        new.endDate = event.end ?? event.start.addingTimeInterval(event.allDay ? 0 : 3600)
-        new.isAllDay = event.allDay
-        new.location = event.place
-        new.notes = event.notes
-        let editor = EKEventEditViewController()
-        editor.eventStore = store
-        editor.event = new
-        editor.editViewDelegate = context.coordinator
-        return editor
-    }
-
-    func updateUIViewController(_ controller: EKEventEditViewController, context: Context) {}
-
-    final class Coordinator: NSObject, EKEventEditViewDelegate {
+#if os(iOS)
+    /// The phone's own sheet for a new event, filled in from Kumo's. On iOS 17 and later it runs
+    /// outside the app, so adding an event this way needs no access to your calendars.
+    private struct EventEditor: UIViewControllerRepresentable {
+        let event: ReplyShape.CalendarEvent
         let done: (Bool) -> Void
 
-        init(done: @escaping (Bool) -> Void) { self.done = done }
+        func makeCoordinator() -> Coordinator { Coordinator(done: done) }
 
-        func eventEditViewController(
-            _ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction
-        ) {
-            done(action == .saved)
+        func makeUIViewController(context: Context) -> EKEventEditViewController {
+            let store = EKEventStore()
+            let new = EKEvent(eventStore: store)
+            new.title = event.title
+            new.startDate = event.start
+            new.endDate = event.end ?? event.start.addingTimeInterval(event.allDay ? 0 : 3600)
+            new.isAllDay = event.allDay
+            new.location = event.place
+            new.notes = event.notes
+            let editor = EKEventEditViewController()
+            editor.eventStore = store
+            editor.event = new
+            editor.editViewDelegate = context.coordinator
+            return editor
+        }
+
+        func updateUIViewController(_ controller: EKEventEditViewController, context: Context) {}
+
+        final class Coordinator: NSObject, EKEventEditViewDelegate {
+            let done: (Bool) -> Void
+
+            init(done: @escaping (Bool) -> Void) { self.done = done }
+
+            func eventEditViewController(
+                _ controller: EKEventEditViewController,
+                didCompleteWith action: EKEventEditViewAction
+            ) {
+                done(action == .saved)
+            }
         }
     }
-}
+#endif
 
 // MARK: - A place
 
@@ -416,9 +428,12 @@ struct PlaceActionCard: View {
                 Task {
                     let item: MKMapItem? =
                         if let listing { listing } else { await PlaceLookup.find(place) }
-                    item?.openInMaps(launchOptions: [
-                        MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault
-                    ])
+                    // The plain call: in a task, the Mac would pick its async form, which waits.
+                    await MainActor.run {
+                        _ = item?.openInMaps(launchOptions: [
+                            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDefault
+                        ])
+                    }
                 }
             }
         }

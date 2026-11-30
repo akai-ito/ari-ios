@@ -34,8 +34,12 @@ struct PersonPhoto: View {
         .task(id: "\(photo?.rawValue ?? "")|\(card?.rawValue ?? "")") {
             if let photo, let data = await people?.photo(photo), let found = UIImage(data: data) {
                 image = found
-            } else if let data = await PhoneContacts.photo(card: card, name: name) {
-                image = UIImage(data: data)
+            } else {
+                #if os(iOS)
+                    if let data = await PhoneContacts.photo(card: card, name: name) {
+                        image = UIImage(data: data)
+                    }
+                #endif
             }
         }
     }
@@ -503,7 +507,9 @@ struct CircleOrderSheet: View {
             }
             .listStyle(.plain)
             .scrollContentBackground(.hidden)
-            .environment(\.editMode, .constant(.active))
+            #if os(iOS)
+                .environment(\.editMode, .constant(.active))
+            #endif
         }
         .padding(.horizontal, 20)
         .padding(.top, 26)
@@ -610,7 +616,9 @@ struct PersonPageView: View {
         .scrollIndicators(.hidden)
         .background(Color.ariBackground)
         .navigationBarTitleDisplayMode(.inline)
-        .contactCard(for: $card)
+        #if os(iOS)
+            .contactCard(for: $card)
+        #endif
         .task {
             do {
                 let page = try await people?.page(id)
@@ -792,8 +800,10 @@ struct ContactsSettingsView: View {
                         .buttonStyle(.borderedProminent).tint(.ariBone).foregroundStyle(
                             .ariBackground)
                     } else if status == .denied || status == .restricted {
-                        Button("Open iOS Settings", action: PlacesAsk.openSettings)
-                            .buttonStyle(.bordered).tint(.ariText)
+                        #if os(iOS)
+                            Button("Open iOS Settings", action: PlacesAsk.openSettings)
+                                .buttonStyle(.bordered).tint(.ariText)
+                        #endif
                     }
                 }
                 VStack(alignment: .leading, spacing: 8) {

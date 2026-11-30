@@ -1,6 +1,9 @@
 import AriKit
 import SwiftUI
-import UIKit
+
+#if os(iOS)
+    import UIKit
+#endif
 
 /// The one-tap card for something free: a still of the final page (tap it to see it whole), what it
 /// books in a line, where and as of when, and the site's own verb. It's bound to that page as it
