@@ -54,13 +54,15 @@ report_all "Animation timeline without a frame rate" "$found" \
 # 3. Nothing decodes, reads files or parses Markdown in a view body: that runs on the main thread
 #    on every redraw.
 # shellcheck disable=SC2086
+views=$(printf '%s\n' $sources | grep -E '^(Ari|Mac)/')
+# shellcheck disable=SC2086
 found=$(perl -ne '
   if (/^(\s*)var body: some (View|Scene) \{\s*$/) { $in = 1; $indent = length($1); }
   elsif ($in && /^(\s*)\}\s*$/ && length($1) == $indent) { $in = 0; }
   elsif ($in && /JSONDecoder\(\)|JSONEncoder\(\)|Data\(contentsOf:|Document\(parsing:|AttributedString\(markdown:|NSRegularExpression\(/) {
     print "$ARGV:$.\n";
   }
-  close ARGV if eof;' $(printf '%s\n' $sources | grep -E '^(Ari|Mac)/'))
+  close ARGV if eof;' $views)
 report_all "Heavy work in a view body" "$found" \
   "Work it out once (in the model, a cache or a .task) and hand the view the result."
 
