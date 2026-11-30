@@ -38,11 +38,12 @@ public final class MadePages {
     public func restore() async {
         let made: MadeList? = await client.kept(ItoClient.Kept.made)
         let files: FileList? = await client.kept(ItoClient.Kept.files)
-        if let made, load != .loaded {
+        guard load != .loaded else { return }
+        if let files, documents.isEmpty { documents = files.files }
+        if let made {
             all = Self.ordered(made.made)
             load = .loaded
         }
-        if let files, documents.isEmpty { documents = files.files }
     }
 
     /// How many things the shelf holds: the pages and the documents.

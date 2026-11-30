@@ -90,9 +90,10 @@ screen at about 0% CPU, and nothing heavier than drawing on the main thread.
 
 - The conversation is a plain `VStack` of at most 120 rows on purpose (see Things that bit us).
   Other long lists are lazy, with ids that come from the model and stay the same across updates.
-- A model shows what it kept on the device first (`restore()`), then refreshes. Two views asking
-  for the same thing share one request (`Session.fetches`). The event stream pushes changes: don't
-  poll the server; a timer is only for the clock, such as midnight.
+- A model shows what it kept on the device (`restore()`) while it asks the server, and the copy
+  never covers a newer answer. Two views asking for the same thing share one request
+  (`Session.fetches`). The event stream pushes changes: don't poll the server; a timer is only
+  for the clock, such as midnight.
 - As Ito opens, what's on screen asks first and the rest follow one at a time (`LaunchRefreshes`).
   Something new to fetch at launch is a part there, not another `.task` in `MainView`.
 - Work for the system is done for what changed: Spotlight indexes only pages new or changed since

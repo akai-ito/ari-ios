@@ -117,11 +117,12 @@ struct MainView: View {
             }
         )
         // The models are made at once and show what they kept on the device, read away from the
-        // main thread; then they ask the server, what's on screen first.
+        // main thread, while they ask the server, what's on screen first.
         .task {
             makeModels()
-            await restoreKept()
+            async let kept: Void = restoreKept()
             await refreshes.start(showing: place)
+            await kept
         }
         .onChange(of: place) { _, place in
             Task { await refreshes.show(place) }
