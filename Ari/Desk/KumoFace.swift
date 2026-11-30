@@ -41,7 +41,10 @@ struct KumoFace: View {
         Color.clear
             .frame(width: size, height: size * 0.92)
             .overlay {
-                TimelineView(.animation(paused: reduceMotion || still)) { context in
+                // Thirty frames a second: its slow breath and blinks look the same as at sixty, at
+                // half the cost of a face that's on the Desk for as long as you are.
+                TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion || still)) {
+                    context in
                     Canvas { canvas, area in
                         draw(
                             in: &canvas, area: area,
@@ -210,43 +213,58 @@ struct KumoFace: View {
                     arc, with: .color(ink), style: StrokeStyle(lineWidth: 2, lineCap: .round))
                 continue
             }
-            let (width, height): (Double, Double) =
-                switch mood {
-                case .bright: (4.8, 6.6)
-                case .calm: (4.8, 6.2)
-                case .focused, .cosy: (5, 6)
-                case .concerned: (4.4, 6.4)
-                case .drowsy: (5, 5.2)
-                case .proud: (0, 0)
-                }
-            let eye = Path(
-                ellipseIn: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
-            // The lid: what's above it is hidden.
-            var lid = Path()
-            switch mood {
-            case .focused:
-                lid.addRect(CGRect(x: -4, y: -1.3, width: 8, height: 8))
-            case .cosy:
-                lid.addRect(CGRect(x: -4, y: -0.1, width: 8, height: 8))
-            case .drowsy:
-                lid.addRect(CGRect(x: -4, y: 1.0, width: 8, height: 8))
-            case .concerned:
-                // Worried: the inner corner raised high, the outer one dropped, so each eye
-                // slants down and away from the middle.
-                let inner = -side
-                lid.move(to: CGPoint(x: 3 * inner, y: -4.6))
-                lid.addLine(to: CGPoint(x: -3 * inner, y: 1.4))
-                lid.addLine(to: CGPoint(x: -3 * inner, y: 5))
-                lid.addLine(to: CGPoint(x: 3 * inner, y: 5))
-                lid.closeSubpath()
-            default:
-                lid.addRect(CGRect(x: -4, y: -5, width: 8, height: 10))
-            }
-            let shape = eye.intersection(lid)
+            let shape = Self.eye(mood, side: side)
                 .applying(CGAffineTransform(scaleX: 1, y: closing))
                 .applying(CGAffineTransform(translationX: cx, y: cy))
             canvas.fill(shape, with: .color(ink))
         }
+    }
+
+    /// One eye for a mood, centred on its own origin, before it blinks or moves: worked out once,
+    /// since cutting the lid from it every frame cost more than drawing the whole face.
+    private static func eye(_ mood: FaceMood, side: Double) -> Path {
+        eyes[mood]?[side < 0 ? 0 : 1] ?? Path()
+    }
+
+    private static let eyes: [FaceMood: [Path]] = Dictionary(
+        uniqueKeysWithValues: FaceMood.allCases.map { mood in
+            (mood, [-1.0, 1.0].map { makeEye(mood, side: $0) })
+        })
+
+    private static func makeEye(_ mood: FaceMood, side: Double) -> Path {
+        let (width, height): (Double, Double) =
+            switch mood {
+            case .bright: (4.8, 6.6)
+            case .calm: (4.8, 6.2)
+            case .focused, .cosy: (5, 6)
+            case .concerned: (4.4, 6.4)
+            case .drowsy: (5, 5.2)
+            case .proud: (0, 0)
+            }
+        let eye = Path(
+            ellipseIn: CGRect(x: -width / 2, y: -height / 2, width: width, height: height))
+        // The lid: what's above it is hidden.
+        var lid = Path()
+        switch mood {
+        case .focused:
+            lid.addRect(CGRect(x: -4, y: -1.3, width: 8, height: 8))
+        case .cosy:
+            lid.addRect(CGRect(x: -4, y: -0.1, width: 8, height: 8))
+        case .drowsy:
+            lid.addRect(CGRect(x: -4, y: 1.0, width: 8, height: 8))
+        case .concerned:
+            // Worried: the inner corner raised high, the outer one dropped, so each eye slants
+            // down and away from the middle.
+            let inner = -side
+            lid.move(to: CGPoint(x: 3 * inner, y: -4.6))
+            lid.addLine(to: CGPoint(x: -3 * inner, y: 1.4))
+            lid.addLine(to: CGPoint(x: -3 * inner, y: 5))
+            lid.addLine(to: CGPoint(x: 3 * inner, y: 5))
+            lid.closeSubpath()
+        default:
+            lid.addRect(CGRect(x: -4, y: -5, width: 8, height: 10))
+        }
+        return eye.intersection(lid)
     }
 
     /// A twinkle when proud, drifting z's when drowsy.

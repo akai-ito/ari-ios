@@ -156,7 +156,9 @@ struct RailRow<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topLeading) {
                 GeometryReader { proxy in
-                    TimelineView(.animation(paused: !breathing || reduceMotion)) { context in
+                    TimelineView(
+                        .animation(minimumInterval: 1 / 30, paused: !breathing || reduceMotion)
+                    ) { context in
                         rail(at: context.date.timeIntervalSinceReferenceDate)
                     }
                     .frame(width: 14, height: proxy.size.height + (continues ? 16 : 0))

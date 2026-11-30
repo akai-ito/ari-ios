@@ -133,12 +133,11 @@ public enum LifeCalendar {
     }
 
     public static func format(_ date: Date, _ pattern: String) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.locale = Locale(identifier: "en_GB")
-        formatter.timeZone = .current
-        formatter.dateFormat = pattern
-        return formatter.string(from: date)
+        // Kept for each time zone, so a phone that crosses one writes the new zone's times.
+        KeptFormatters.fixed(
+            pattern, calendar: calendar, locale: Locale(identifier: "en_GB"), timeZone: .current
+        )
+        .string(from: date)
     }
 
     /// A time as the day's thread shows it, such as 08:10.
