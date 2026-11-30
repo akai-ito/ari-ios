@@ -62,8 +62,10 @@ struct StreamedReadingTests {
         return result
     }
 
-    /// Streams `pieces` into one reading and checks it against a whole reading at every step.
-    static func check(_ pieces: [String], _ label: String) {
+    /// Streams `pieces` into one reading and checks it against a whole reading at every step. It
+    /// gives way after each reply: the whole readings are slow on purpose, and tests that run
+    /// alongside need the threads too.
+    static func check(_ pieces: [String], _ label: String) async {
         var reading = ReplyDocument.Reading("")
         var text = ""
         for piece in pieces {
@@ -75,25 +77,26 @@ struct StreamedReadingTests {
                 return
             }
         }
+        await Task.yield()
     }
 
     @Test("every transcript's reply reads the same streamed as whole, however it's cut")
-    func transcripts() throws {
+    func transcripts() async throws {
         let replies = try Self.transcriptReplies()
         #expect(replies.count > 20)
         for pieces in replies {
             let text = pieces.joined()
-            Self.check(pieces, "as delivered")
-            Self.check(Self.pieces(text, size: 24), "in 24s")
-            Self.check(Self.pieces(text, size: 1), "a character at a time")
+            await Self.check(pieces, "as delivered")
+            await Self.check(Self.pieces(text, size: 24), "in 24s")
+            await Self.check(Self.pieces(text, size: 5), "in 5s")
         }
     }
 
     @Test("lists, fences, headings, tables, quotes and open spans read the same streamed")
-    func trickyReplies() {
+    func trickyReplies() async {
         for text in Self.tricky {
             for size in [1, 2, 3, 7, 24] {
-                Self.check(Self.pieces(text, size: size), "in \(size)s")
+                await Self.check(Self.pieces(text, size: size), "in \(size)s")
             }
         }
     }

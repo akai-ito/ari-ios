@@ -79,7 +79,9 @@ final class LaunchRefreshes {
         await withTaskGroup(of: Part.self) { group in
             for part in fresh {
                 guard let refresh = work[part] else { continue }
-                group.addTask {
+                // Started here, on the main thread, as far as its request: a task of its own would
+                // wait for the main thread, busiest with the first frames.
+                group.addImmediateTask {
                     await refresh()
                     return part
                 }
