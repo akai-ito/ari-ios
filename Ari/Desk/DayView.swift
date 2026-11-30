@@ -185,18 +185,10 @@ struct DayView: View {
                 Text(item.title)
                     .font(.subheadline)
                     .foregroundStyle(.ariSecondary)
-                    .background {
-                        Capsule()
-                            .strokeBorder(
-                                Color.ariTertiary.opacity(0.8),
-                                style: StrokeStyle(lineWidth: 1, dash: [2.5, 2.5])
-                            )
-                            .padding(.horizontal, -7)
-                            .padding(.vertical, -2.5)
-                    }
+                    .background { GuessOutline().padding(.horizontal, -7).padding(.vertical, -2.5) }
                     .padding(.leading, 7)
                     .layoutPriority(1)
-                tag("guess")
+                tag(GuessOutline.words)
                 overlapTag(item)
             case .checkIn(let plan):
                 HStack(alignment: .firstTextBaseline, spacing: 6) {

@@ -587,8 +587,10 @@ struct ConversationView: View {
 
     func liveStatus(revealing: Bool) -> StatusText? {
         if header.linkDown {
+            // Which server it's trying, quietly, so a wrong one is plain to see.
             return session.isOffline
-                ? .offline(OfflineNote.words(updatedAt: session.updatedAt)) : .quiet("Reconnecting")
+                ? .offline(OfflineNote.words(updatedAt: session.updatedAt))
+                : .quiet("Reconnecting to \(session.address.shown)")
         }
         let conversation = self.conversation
         if let turn = conversation.turn {

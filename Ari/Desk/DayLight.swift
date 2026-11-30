@@ -1,7 +1,9 @@
+import AriKit
 import SwiftUI
 
 /// The day's light behind the Desk: a soft glow by the hour, cool in the morning, golden late in
-/// the afternoon, lamp-warm in the evening and faint after midnight. It drifts very slowly, and
+/// the afternoon, lamp-warm in the evening, a dim dusk once Kumo winds down, and faint after
+/// midnight. It drifts very slowly, and
 /// holds still under Reduce Motion.
 struct DayLight: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -42,8 +44,10 @@ struct DayLight: View {
             (Color(red: 0.86, green: 0.83, blue: 0.75), 0.10, UnitPoint(x: 0.5, y: 0.1), 520)
         case 15..<19:
             (Color(red: 0.97, green: 0.71, blue: 0.38), 0.19, UnitPoint(x: 0.95, y: 0.22), 600)
-        case 19..<24:
+        case 19..<Double(DreamReading.windsDown):
             (Color(red: 0.98, green: 0.60, blue: 0.30), 0.15, UnitPoint(x: 0.12, y: 0.62), 560)
+        case Double(DreamReading.windsDown)..<24:
+            (Color(red: 0.70, green: 0.52, blue: 0.66), 0.10, UnitPoint(x: 0.2, y: 0.7), 500)
         default:
             (Color(red: 0.45, green: 0.50, blue: 0.70), 0.07, UnitPoint(x: 0.5, y: 0.25), 440)
         }

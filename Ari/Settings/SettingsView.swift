@@ -125,15 +125,25 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.server?.name ?? "Your server")
                         .font(.body.weight(.semibold))
-                    Text(model.lastAddress)
+                    Text(session.address.description)
                         .font(.footnote.monospaced())
                         .foregroundStyle(.ariTertiary)
                         .textSelection(.enabled)
+                    // Not answering: which server it's trying, as chat says it, so a wrong one is
+                    // plain to see.
+                    if let trying = Self.trying(session) {
+                        Text(trying)
+                            .font(.footnote)
+                            .foregroundStyle(.ariSecondary)
+                            .padding(.top, 2)
+                    }
                 }
                 Spacer()
-                Text(Self.describe(session.link))
-                    .font(.footnote)
-                    .foregroundStyle(.ariTertiary)
+                if Self.trying(session) == nil {
+                    Text(Self.describe(session.link))
+                        .font(.footnote)
+                        .foregroundStyle(.ariTertiary)
+                }
             }
             .padding(.vertical, 2)
             if let server = model.server {
@@ -257,6 +267,16 @@ struct SettingsView: View {
             default: "Another account"
             }
         return [kind, account.emailDomain].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// While the server isn't answering, "Reconnecting to studio.example.ts.net:8443".
+    private static func trying(_ session: Session) -> String? {
+        switch session.link {
+        case .connecting: "Connecting to \(session.address.shown)"
+        case .reconnecting: "Reconnecting to \(session.address.shown)"
+        // Offline, the phone has no network: the right side says so.
+        case .live, .paused, .offline: nil
+        }
     }
 
     private static func describe(_ link: Session.Link) -> String {

@@ -3,8 +3,8 @@ import SwiftUI
 
 /// The moon or the sun in Kumo's bone dots, as it hangs over Kumo's shoulder and heads its page: a
 /// halftone crescent with a faint dark side and two small stars, a halftone disc with dotted rays,
-/// or that disc low and amber for the evening. Drawn once; it doesn't move, so it costs nothing
-/// while it hangs there.
+/// that disc low and amber for the evening, or, at dusk, its last dim half sinking into a dotted
+/// horizon. Drawn once; it doesn't move, so it costs nothing while it hangs there.
 struct SkyGlyph: View {
     let sky: Sky
     var side: CGFloat = 46
@@ -28,7 +28,8 @@ struct SkyGlyph: View {
         let glow: Color =
             switch sky {
             case .moon: Color(red: 0.72, green: 0.78, blue: 0.95)
-            case .dusk: Color(red: 0.98, green: 0.6, blue: 0.3)
+            case .evening: Color(red: 0.98, green: 0.6, blue: 0.3)
+            case .dusk: duskGlow
             default: lamp
             }
         canvas.fill(
@@ -36,13 +37,66 @@ struct SkyGlyph: View {
                 ellipseIn: CGRect(
                     x: c.x - r * 1.6, y: c.y - r * 1.6, width: r * 3.2, height: r * 3.2)),
             with: .radialGradient(
-                Gradient(colors: [glow.opacity(sky == .dusk ? 0.18 : 0.22), .clear]),
+                Gradient(colors: [glow.opacity(Self.glow(sky)), .clear]),
                 center: c, startRadius: 0, endRadius: r * 1.6))
         switch sky {
         case .moon: moon(canvas, c, r, step)
-        case .dusk: sun(canvas, c, r, step, light: 0.72, warmth: 0.8)
+        case .evening: sun(canvas, c, r, step, light: 0.72, warmth: 0.8)
+        case .dusk: dusk(canvas, c, r, step)
         default: sun(canvas, c, r, step, light: 1, warmth: 0.35)
         }
+    }
+
+    /// Dusk's light: a muted rose, cooler and fainter than the evening's amber.
+    private static let duskGlow = Color(red: 0.78, green: 0.58, blue: 0.68)
+
+    private static func glow(_ sky: Sky) -> Double {
+        switch sky {
+        case .evening: 0.18
+        case .dusk: 0.1
+        default: 0.22
+        }
+    }
+
+    /// The sun's last half, dim, sinking into a dotted horizon, with a few faint rays left above.
+    private static func dusk(_ canvas: GraphicsContext, _ c: CGPoint, _ r: CGFloat, _ step: CGFloat)
+    {
+        let core = r * 0.84
+        // Sunk by a third, the half left shows centred where the whole sun would hang.
+        let centre = CGPoint(x: c.x, y: c.y + core * 0.3)
+        let horizon = centre.y + step * 0.2
+        var disc = Path()
+        var row = 0
+        for y in stride(from: centre.y - core, through: horizon, by: step * 0.87) {
+            let shift = row.isMultiple(of: 2) ? 0 : step / 2
+            row += 1
+            for x in stride(from: centre.x - core + shift, through: centre.x + core, by: step) {
+                let d = hypot(x - centre.x, y - centre.y)
+                guard d <= core else { continue }
+                // Fading towards the horizon, as the light goes.
+                let sink = 1 - 0.3 * (y - (centre.y - core)) / (horizon - (centre.y - core))
+                let s = step * 0.45 * sink * (1 - 0.25 * pow(d / core, 2))
+                disc.addEllipse(in: CGRect(x: x - s, y: y - s, width: 2 * s, height: 2 * s))
+            }
+        }
+        let colour = Color.ariDusk.mix(with: .ariBone, by: 0.55).mix(with: duskGlow, by: 0.3)
+        canvas.fill(disc, with: .color(colour.opacity(0.85)))
+        var rays = Path()
+        for degrees in [-150.0, -120, -90, -60, -30] {
+            let a = degrees * .pi / 180
+            let dist = core * 1.22
+            let s = step * 0.15
+            let p = CGPoint(x: centre.x + cos(a) * dist, y: centre.y + sin(a) * dist)
+            rays.addEllipse(in: CGRect(x: p.x - s, y: p.y - s, width: 2 * s, height: 2 * s))
+        }
+        canvas.fill(rays, with: .color(colour.opacity(0.5)))
+        var line = Path()
+        let y = horizon + step * 0.75
+        for x in stride(from: centre.x - r * 1.2, through: centre.x + r * 1.2, by: step * 0.7) {
+            let s = step * 0.13
+            line.addEllipse(in: CGRect(x: x - s, y: y - s, width: 2 * s, height: 2 * s))
+        }
+        canvas.fill(line, with: .color(colour.opacity(0.6)))
     }
 
     private static func moon(_ canvas: GraphicsContext, _ c: CGPoint, _ r: CGFloat, _ step: CGFloat)

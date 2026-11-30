@@ -260,6 +260,8 @@ struct SheetTitle: View {
 }
 
 /// A sheet resting over the map at a height, Maps-like but in Ito's surface. It scrolls inside.
+/// Its surface runs to the foot of the screen, under the tab bar, but what's in it stops above the
+/// bar, so the last row never rests under the bar, at rest or scrolled to the end.
 struct RestingSheet<Content: View>: View {
     let height: CGFloat
     /// Hears where the sheet's top is, in global coordinates, such as for the map's names.
@@ -267,40 +269,45 @@ struct RestingSheet<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 0) {
-                Capsule()
-                    .fill(Color.ariLine)
-                    .frame(width: 38, height: 5)
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 8)
-                    .padding(.bottom, 12)
-                    .accessibilityHidden(true)
-                ScrollView {
-                    content
-                        .padding(.horizontal, 20)
-                        .padding(.bottom, 110)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        // Read where the safe area ends, the tab bar and the home indicator below it, before the
+        // sheet reaches past it to the foot of the screen.
+        GeometryReader { proxy in
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 0) {
+                    Capsule()
+                        .fill(Color.ariLine)
+                        .frame(width: 38, height: 5)
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, 8)
+                        .padding(.bottom, 12)
+                        .accessibilityHidden(true)
+                    ScrollView {
+                        content
+                            .padding(.horizontal, 20)
+                            .padding(.bottom, 32)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .scrollIndicators(.hidden)
+                    .padding(.bottom, proxy.safeAreaInsets.bottom + 8)
                 }
-                .scrollIndicators(.hidden)
-            }
-            .frame(height: height, alignment: .top)
-            .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) {
-                $0.frame(in: .global).minY
-            } action: {
-                onTop?($0)
-            }
-            .background(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous
+                .frame(height: height, alignment: .top)
+                .frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.frame(in: .global).minY
+                } action: {
+                    onTop?($0)
+                }
+                .background(
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous
+                    )
+                    .fill(Color.ariSurface)
+                    .shadow(color: .black.opacity(0.4), radius: 20, y: -4)
                 )
-                .fill(Color.ariSurface)
-                .shadow(color: .black.opacity(0.4), radius: 20, y: -4)
-            )
+            }
+            .ignoresSafeArea(edges: .bottom)
         }
-        .ignoresSafeArea(edges: .bottom)
     }
 }
 

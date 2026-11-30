@@ -169,6 +169,18 @@ final class DeskSending {
     }
 }
 
+/// How one of Kumo's guesses at your time is marked wherever it shows, so it never reads as a real
+/// event: a dotted outline around it, and "my guess" beside it.
+struct GuessOutline: View {
+    static let words = "my guess"
+
+    var body: some View {
+        Capsule()
+            .strokeBorder(
+                Color.ariTertiary.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [2.5, 2.5]))
+    }
+}
+
 /// How a card's kind looks: its name and symbol, for its header or its row.
 enum CardLook {
     static func name(_ kind: CardKind) -> String {

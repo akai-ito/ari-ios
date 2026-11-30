@@ -193,9 +193,9 @@ above were taken: `ARI_SERVER` and `ARI_TOKEN` fill in the connect screen, `ARI_
 once Chat is open, `ARI_PLACE` opens a tab (`chat` or `life`), `ARI_OPEN_THREAD` opens a side
 thread, `ARI_DESK` opens part of the Desk (`needs`, `sky`, `lower`, `plans`, `know`, `knowyou`,
 `question`, `weave`, `day`, `problems` or `wrong`), and `ARI_MOTION` opens a thing in motion.
-`ARI_STILL` (`morning`, `afternoon`, `evening`, `asleep`, `dreaming`, `dreamt` or `asked`) runs the
-Desk and Life on made-up samples with no server, `ARI_CLOCK` (such as `07:40`) sets the time it
-shows, and `ARI_LIFE` opens a screen of Life on those samples (such as `day`, `week`, `year`,
+`ARI_STILL` (`morning`, `afternoon`, `evening`, `asleep`, `dreaming`, `dreamt`, `asked` or
+`fresh`) runs the Desk and Life on made-up samples with no server, `ARI_CLOCK` (such as `07:40`)
+sets the time it shows, and `ARI_LIFE` opens a screen of Life on those samples (such as `day`, `week`, `year`,
 `search`, `places`, `people`, `orbits`, `person`, `going` or `made`; the rest are in
 [LifeStills.swift](Ari/Life/LifeStills.swift)). `ARI_OFFLINE` takes the network away that many
 seconds after launch, to see Ari read from its copy.
