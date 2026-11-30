@@ -1,17 +1,39 @@
 import Foundation
 
 /// What hangs over Kumo's shoulder on the Desk: the moon from the night's dream until you've seen
-/// its record, then the sun by day, a low amber sun in the evening, and nothing from midnight until
-/// the dream, while Kumo sleeps.
+/// its record, then the sun by day, a low amber sun in the evening, dusk once Kumo winds down, and
+/// nothing from midnight until the dream, while Kumo sleeps.
 public enum Sky: String, Equatable, Sendable {
-    case none, moon, sun, dusk
+    case none, moon, sun, evening, dusk
 }
 
 public enum DreamReading {
     /// From this hour the sun is low and amber.
     public static let evening = 19
+    /// From this hour Kumo winds down: drowsy, under a dusk sky quieter than the evening's sun.
+    /// The one place bedtime lives, so it can follow yours later.
+    public static let windsDown = 22
     /// Kumo sleeps from midnight until this hour, and while it dreams.
     public static let wakes = 6
+
+    /// Whether Kumo is winding down for the night: from `windsDown` until it falls asleep at
+    /// midnight.
+    public static func windingDown(
+        now: Date, from bedtime: Int = windsDown, calendar: Calendar = .current
+    ) -> Bool {
+        calendar.component(.hour, from: now) >= bedtime
+    }
+
+    /// Kumo's mood on the Desk: its line's, except that once it winds down it's drowsy. Worry
+    /// still shows, so something wrong never looks sleepy.
+    public static func mood(_ line: KumoMood?, now: Date, calendar: Calendar = .current)
+        -> KumoMood?
+    {
+        guard windingDown(now: now, calendar: calendar), line?.shown != .concerned else {
+            return line
+        }
+        return .drowsy
+    }
 
     /// The sky over Kumo's shoulder now.
     public static func sky(now: Date, state: DreamState?, calendar: Calendar = .current) -> Sky {
@@ -24,7 +46,8 @@ public enum DreamReading {
         // From midnight until tonight's dream, Kumo is asleep and the sky is empty.
         if now < dreamTime, !dreamtTonight { return .none }
         if state?.latest?.isNew == true { return .moon }
-        return calendar.component(.hour, from: now) >= evening ? .dusk : .sun
+        if windingDown(now: now, calendar: calendar) { return .dusk }
+        return calendar.component(.hour, from: now) >= evening ? .evening : .sun
     }
 
     /// Whether Kumo is asleep on the Desk: from midnight until morning, and while it dreams.

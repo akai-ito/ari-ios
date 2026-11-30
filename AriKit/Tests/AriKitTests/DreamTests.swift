@@ -240,10 +240,36 @@ struct DreamTests {
         #expect(
             DreamReading.sky(now: at(1, 16, 30), state: state(seen), calendar: calendar) == .sun)
         #expect(
-            DreamReading.sky(now: at(1, 21, 30), state: state(seen), calendar: calendar) == .dusk)
+            DreamReading.sky(now: at(1, 21, 30), state: state(seen), calendar: calendar)
+                == .evening)
         #expect(
             DreamReading.sky(now: at(1, 21, 30), state: state(night), calendar: calendar) == .moon,
             "unseen, the moon stays into the evening")
+    }
+
+    @Test("from 22:00 Kumo winds down: dusk, and drowsy unless something's wrong")
+    func windingDown() {
+        let calendar = Self.london
+        let seen = dream(endedAt: at(1, 4, 31), seen: true)
+        #expect(
+            DreamReading.sky(now: at(1, 22, 0), state: state(seen), calendar: calendar) == .dusk)
+        #expect(
+            DreamReading.sky(now: at(1, 23, 50), state: state(seen), calendar: calendar) == .dusk)
+        let night = dream(endedAt: at(1, 4, 31), seen: false)
+        #expect(
+            DreamReading.sky(now: at(1, 22, 30), state: state(night), calendar: calendar) == .moon,
+            "the moon still only comes with the dream")
+        #expect(!DreamReading.windingDown(now: at(1, 21, 59), calendar: calendar))
+        #expect(DreamReading.windingDown(now: at(1, 22, 0), calendar: calendar))
+        #expect(
+            DreamReading.windingDown(now: at(1, 21, 0), from: 21, calendar: calendar),
+            "bedtime can move")
+        #expect(DreamReading.mood(.bright, now: at(1, 21, 0), calendar: calendar) == .bright)
+        #expect(DreamReading.mood(.bright, now: at(1, 22, 10), calendar: calendar) == .drowsy)
+        #expect(DreamReading.mood(nil, now: at(1, 22, 10), calendar: calendar) == .drowsy)
+        #expect(
+            DreamReading.mood(.concerned, now: at(1, 22, 10), calendar: calendar) == .concerned)
+        #expect(DreamReading.mood(nil, now: at(1, 12, 0), calendar: calendar) == nil)
     }
 
     @Test("nothing from midnight until the dream, nor while it runs")

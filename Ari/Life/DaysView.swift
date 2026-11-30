@@ -214,15 +214,24 @@ private struct DayZoom: View {
                     )
                     continue
                 }
-                let note = events.first { event in
+                // What happened there by the calendar: your own event before Kumo's plan, and its
+                // plan before its guess.
+                let note = events.filter { event in
                     guard let at = event.start.instant, let arrived = stop.arrivedAt?.date else {
                         return false
                     }
                     let left = stop.departedAt?.date ?? .distantFuture
                     return at >= arrived && at < left
-                }.map { event in
-                    [event.title, event.start.instant.map { LifeCalendar.format($0, "HH:mm") }]
-                        .compactMap(\.self).joined(separator: " · ")
+                }
+                .min { $0.standing < $1.standing }
+                .map { event in
+                    TrailNote(
+                        text: [
+                            event.title,
+                            event.start.instant.map { LifeCalendar.format($0, "HH:mm") },
+                        ]
+                        .compactMap(\.self).joined(separator: " · "),
+                        standing: event.standing)
                 }
                 rows.append(.stop(stop, now: isToday && stop.here, note: note))
             case .move(let move):
@@ -237,7 +246,7 @@ private struct DayZoom: View {
                 rows.append(
                     .ahead(
                         time: LifeCalendar.format(at, "HH:mm"), title: event.title,
-                        place: event.location))
+                        place: event.location, standing: event.standing))
             }
         }
         return rows
@@ -283,16 +292,72 @@ struct JournalLink: View {
 /// One line of the day's thread.
 enum TrailRow: Identifiable {
     case start(time: String, text: String)
-    case stop(PlaceStop, now: Bool, note: String?)
+    case stop(PlaceStop, now: Bool, note: TrailNote?)
     case move(String)
-    case ahead(time: String, title: String, place: String?)
+    case ahead(time: String, title: String, place: String?, standing: CalendarItem.Standing)
 
     var id: String {
         switch self {
         case .start(let time, _): "start \(time)"
         case .stop(let stop, _, _): "stop \(stop.place.rawValue) \(stop.arrivedAt?.rawValue ?? "")"
         case .move(let text): "move \(text)"
-        case .ahead(let time, let title, _): "ahead \(time) \(title)"
+        case .ahead(let time, let title, _, _): "ahead \(time) \(title)"
+        }
+    }
+}
+
+/// What the calendar says happened at a stop, "Lunch with Mira · 13:00", and whose word it is: your
+/// event, Kumo's plan, or only Kumo's guess.
+struct TrailNote: Equatable {
+    let text: String
+    let standing: CalendarItem.Standing
+}
+
+/// An item from the calendar on the day's thread, marked as what it is: your event as a filled
+/// chip, Kumo's plan outlined with "planned", and its guess in a dotted outline with "my guess",
+/// as the Desk's day marks them, so a guess never reads as something that happened.
+private struct TrailNoteChip: View {
+    let note: TrailNote
+
+    var body: some View {
+        HStack(spacing: 6) {
+            chip
+            if let tag { Text(tag).font(.caption2).foregroundStyle(.ariTertiary) }
+        }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var chip: some View {
+        let label = Text(note.text).font(.caption)
+        switch note.standing {
+        case .yours:
+            HStack(spacing: 6) {
+                Image(systemName: "calendar").font(.caption2)
+                label
+            }
+            .foregroundStyle(.ariSecondary)
+            .padding(.horizontal, 8).padding(.vertical, 4)
+            .background(Color.ariField, in: Capsule())
+        case .plan:
+            label
+                .foregroundStyle(.ariTertiary)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .overlay(Capsule().strokeBorder(Color.ariLine, lineWidth: 1))
+        case .guess:
+            label
+                .foregroundStyle(.ariSecondary)
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .overlay(GuessOutline())
+        }
+    }
+
+    private var tag: String? {
+        switch note.standing {
+        case .yours: nil
+        case .plan: "planned"
+        case .guess: GuessOutline.words
         }
     }
 }
@@ -335,7 +400,7 @@ private struct TrailRowView: View {
     private var time: String {
         switch row {
         case .stop(let stop, _, _): stop.arrivedAt.map(LifeCalendar.clock) ?? ""
-        case .ahead(let time, _, _), .start(let time, _): time
+        case .ahead(let time, _, _, _), .start(let time, _): time
         case .move: ""
         }
     }
@@ -379,16 +444,7 @@ private struct TrailRowView: View {
                     }
                     Text(LifeReading.stopDetail(stop)).font(.footnote).foregroundStyle(.ariTertiary)
                         .lineLimit(1)
-                    if let note {
-                        HStack(spacing: 6) {
-                            Image(systemName: "calendar").font(.caption2)
-                            Text(note).font(.caption).lineLimit(1)
-                        }
-                        .foregroundStyle(.ariSecondary)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(Color.ariField, in: Capsule())
-                        .padding(.top, 4)
-                    }
+                    if let note { TrailNoteChip(note: note).padding(.top, 4) }
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 14)
@@ -406,9 +462,26 @@ private struct TrailRowView: View {
                 .foregroundStyle(.ariTertiary)
                 .padding(.leading, 4)
                 .frame(maxHeight: .infinity)
-        case .ahead(_, let title, let place):
+        case .ahead(_, let title, let place, let standing):
             VStack(alignment: .leading, spacing: 1) {
-                Text(title).font(.subheadline).foregroundStyle(.ariSecondary)
+                HStack(spacing: 0) {
+                    if standing == .guess {
+                        Text(title).font(.subheadline).foregroundStyle(.ariSecondary)
+                            .background {
+                                GuessOutline().padding(.horizontal, -7).padding(.vertical, -2.5)
+                            }
+                            .padding(.leading, 7)
+                    } else {
+                        Text(title).font(.subheadline)
+                            .foregroundStyle(standing == .plan ? .ariTertiary : .ariSecondary)
+                    }
+                    switch standing {
+                    case .yours: EmptyView()
+                    case .plan: aheadTag("planned")
+                    case .guess: aheadTag(GuessOutline.words)
+                    }
+                }
+                .lineLimit(1)
                 if let place { Text(place).font(.caption).foregroundStyle(.ariTertiary) }
             }
             .padding(.leading, 4)
@@ -416,6 +489,11 @@ private struct TrailRowView: View {
             Text(text).font(.caption).foregroundStyle(.ariTertiary).padding(.leading, 4)
                 .padding(.top, 2)
         }
+    }
+
+    /// "  ·  my guess" beside one of Kumo's items still ahead, as the Desk's day tags it.
+    private func aheadTag(_ text: String) -> some View {
+        Text("  ·  \(text)").font(.footnote).foregroundStyle(.ariTertiary)
     }
 }
 

@@ -6,12 +6,13 @@ import SwiftUI
 /// - the bubble, "2 for you", only while something waits on you, which opens just that list and is
 ///   the only thing Kumo glances at;
 /// - over Kumo's shoulder, the moon from the night's dream until you've seen it, then the sun by
-///   day, low and amber in the evening, and nothing from midnight until the dream; either opens one
-///   page, last night above today's plans and what's done;
+///   day, low and amber in the evening, dusk once Kumo winds down from 22:00, and nothing from
+///   midnight until the dream; either opens one page, last night above today's plans and what's
+///   done;
 /// - Kumo itself, which opens what it knows about you, or, with a soft count on it while questions
 ///   wait, goes straight to them;
 /// - under Kumo, Plans: what Kumo will wake up for, with the next one's time.
-/// At night Kumo sleeps; while it dreams, its thoughts drift up and form words, and a tap watches
+/// From 22:00 Kumo winds down, drowsy. At night Kumo sleeps; while it dreams, its thoughts drift up and form words, and a tap watches
 /// the dream as a weave. The thread opens your day. Pages push as full pages with a back button;
 /// only quick actions, such as what waits on you, come up as sheets.
 struct DeskScreen: View {
@@ -74,7 +75,7 @@ struct DeskScreen: View {
                 VStack(spacing: 0) {
                     Spacer().frame(height: geometry.size.height / 6)
                     kumo(now: now, width: geometry.size.width, top: geometry.size.height / 6)
-                    words(asleep: DreamReading.asleep(now: now, state: dreams?.state))
+                    words(now: now, asleep: DreamReading.asleep(now: now, state: dreams?.state))
                         .padding(.top, 34)
                     Spacer(minLength: 16)
                     thread(now: now).padding(.bottom, 30)
@@ -137,7 +138,12 @@ struct DeskScreen: View {
         #endif
     }
 
-    private var mood: FaceMood { FaceMood(session.desk?.line?.mood) }
+    /// Kumo's mood: its line's, drowsy once it winds down for the night.
+    private func mood(at now: Date) -> FaceMood {
+        FaceMood(DreamReading.mood(session.desk?.line?.mood, now: now))
+    }
+
+    private var mood: FaceMood { mood(at: DeskClock.now()) }
 
     private var waiting: Int { session.desk?.waiting.count ?? 0 }
 
@@ -164,11 +170,14 @@ struct DeskScreen: View {
     }
 
     /// Where the weather would sit, the first time it could: once the Desk is up, until you've
-    /// answered, and never again after you closed it.
+    /// answered, and never again after you closed it. Places' ask covers location first, and the
+    /// weather follows its fixes, so this only offers on its own once you said Not now to places.
     #if os(iOS)
         private var offersWeather: Bool {
-            session.desk != nil && model.whereabouts.permission == .notAsked
-                && !model.declinedWeather
+            DeskReading.offersWeather(
+                deskUp: session.desk != nil, placesAsk: model.placesAsk,
+                locationAsked: model.whereabouts.permission != .notAsked,
+                declined: model.declinedWeather)
         }
     #endif
 
@@ -193,7 +202,7 @@ struct DeskScreen: View {
                     SleepingKumo(size: 150, dreaming: isDreaming, zs: sky == .none)
                 } else {
                     KumoFace(
-                        mood: mood, size: 150,
+                        mood: mood(at: now), size: 150,
                         glance: waiting > 0 ? CGPoint(x: 3.6, y: 0.2) : nil)
                 }
             }
@@ -202,7 +211,9 @@ struct DeskScreen: View {
         .buttonStyle(.plain)
         .accessibilityLabel(isDreaming ? "\(LeadName.current), dreaming" : "What I know about you")
         .accessibilityValue(
-            asleep ? "\(LeadName.current) is asleep" : "\(LeadName.current) looks \(mood.spoken)"
+            asleep
+                ? "\(LeadName.current) is asleep"
+                : "\(LeadName.current) looks \(mood(at: now).spoken)"
         )
         .accessibilityHint(
             isDreaming
@@ -299,8 +310,10 @@ struct DeskScreen: View {
     }
 
     /// Kumo's line, in its own hand, and under it, only while something on the server needs you,
-    /// "Something's wrong ›". While Kumo dreams, it says so, with a way to watch.
-    private func words(asleep: Bool) -> some View {
+    /// "Something's wrong ›". While Kumo dreams, it says so, with a way to watch. Before Kumo has a
+    /// line of its own, as on a fresh install or before its first dream, a quiet greeting for the
+    /// hour and its mood stands in, so the Desk never looks empty.
+    private func words(now: Date, asleep: Bool) -> some View {
         VStack(spacing: 14) {
             if isDreaming {
                 VStack(spacing: 10) {
@@ -327,6 +340,17 @@ struct DeskScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .id(line.at)
                     .transition(.opacity)
+            } else if session.desk != nil {
+                Text(
+                    DeskReading.greeting(
+                        now: now, mood: DreamReading.mood(nil, now: now), asleep: asleep)
+                )
+                .font(.system(.title2, design: .serif))
+                .foregroundStyle(.ariSecondary)
+                .lineSpacing(5)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .transition(.opacity)
             }
             if !session.problems.isEmpty {
                 Button {
@@ -377,13 +401,12 @@ struct DeskScreen: View {
         Group {
             switch opened {
             case .needsYou:
+                // A short list: the sheet fits it, and grows to open a card.
                 NeedsYouSheet(session: session, mood: mood)
             case .day:
-                day
+                day.presentationDetents([.large])
             }
         }
-        // What waits on you is a short list: half the screen, unless it's long.
-        .presentationDetents(opened == .needsYou ? [.medium, .large] : [.large])
         .presentationDragIndicator(.visible)
         .environment(dreams)
     }

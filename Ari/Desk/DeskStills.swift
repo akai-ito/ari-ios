@@ -15,6 +15,10 @@
     /// - `dreaming` (04:06): Kumo dreams; its record comes 40 seconds later.
     /// - `dreamt` (04:31): the dream just done, the moon arrived, Kumo still asleep.
     /// - `asked` (14:22): a dream you asked for at 14:20.
+    /// - `fresh` (any time): no line yet, as on a fresh install before the first dream.
+    ///
+    /// With `ARI_STILL_DOWN` set, the stills' server never answers the event stream, so Ari keeps
+    /// reconnecting, to see what it says while it does.
     enum DeskStills {
         static let scene = ProcessInfo.processInfo.environment["ARI_STILL"]
         static let address = try! ServerAddress("https://stills.example")
@@ -87,6 +91,10 @@
         }
 
         func open(_ request: HTTPRequest, to base: URL) async throws -> HTTPStream {
+            // `ARI_STILL_DOWN`: the server never answers, so Ari keeps reconnecting.
+            if ProcessInfo.processInfo.environment["ARI_STILL_DOWN"] != nil {
+                throw URLError(.cannotConnectToHost)
+            }
             let body = AsyncThrowingStream<Data, any Error> { continuation in
                 lock.withLock { stream = continuation }
                 continuation.yield(Data("id: e_1\nevent: snapshot\ndata: \(snapshot)\n\n".utf8))
@@ -178,13 +186,17 @@
 
         private var desk: String {
             let (text, mood) = line
+            let said =
+                scene == "fresh"
+                ? "" : #""line":{"text":"\#(text)","mood":"\#(mood)","at":"\#(at(7, 30))"},"#
             return
-                #"{"line":{"text":"\#(text)","mood":"\#(mood)","at":"\#(at(7, 30))"},"plans":[\#(plans.joined(separator: ","))],"coming_up":[\#(comingUp.joined(separator: ","))],"waiting":[\#(waiting.joined(separator: ","))],"handled":3}"#
+                #"{\#(said)"plans":[\#(plans.joined(separator: ","))],"coming_up":[\#(comingUp.joined(separator: ","))],"waiting":[\#(waiting.joined(separator: ","))],"handled":3}"#
         }
 
         private var comingUp: [String] {
             let home =
                 #""calendar":{"name":"Home","kumo":false},"status":"confirmed","all_day":false"#
+            let kumo = #""calendar":{"name":"Kumo","kumo":true},"all_day":false"#
             let morningRun = scene == "asleep" || scene == "dreaming" ? (8, 15) : (7, 30)
             return [
                 #"{"id":"run","uid":"run@stills","title":"Run with Leo","start":"\#(at(morningRun.0, morningRun.1))","end":"\#(at(morningRun.0 + 1, morningRun.1))",\#(home)}"#,
@@ -192,6 +204,10 @@
                 #"{"id":"evening-run","uid":"run2@stills","title":"Run with Leo","start":"\#(at(17, 30))","end":"\#(at(18, 15))",\#(home)}"#,
                 #"{"id":"kiln","uid":"kiln@stills","title":"Dinner at Kiln","start":"\#(at(19, 30))","end":"\#(at(21))","location":"Kiln",\#(home)}"#,
                 #"{"id":"mira","uid":"mira@stills","title":"Coffee with Mira","start":"\#(at(10, day: 1))","end":"\#(at(11, day: 1))",\#(home)}"#,
+                // Kumo's own: a guess at the morning, a plan, and a guess at the evening.
+                #"{"id":"guess-desk","uid":"guess-desk@stills","title":"Working","start":"\#(at(10))","end":"\#(at(12))",\#(kumo),"guess":{"activity":"working","why":"Your usual weekday at the desk, from the last four weeks."}}"#,
+                #"{"id":"prep","uid":"prep@stills","title":"Prep for Mira's coffee","start":"\#(at(16))","end":"\#(at(16, 30))",\#(kumo)}"#,
+                #"{"id":"guess-evening","uid":"guess-evening@stills","title":"Chilling","start":"\#(at(21, 30))","end":"\#(at(23))",\#(kumo),"guess":{"activity":"chilling","why":"Your evenings after a run, lately."}}"#,
             ]
         }
 

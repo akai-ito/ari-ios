@@ -49,6 +49,8 @@ final class AppModel {
     let photoSeeding = PhotoSeeding()
     /// Whether to show places' first-run ask: once, until you've answered it.
     private(set) var asksPlaces = false
+    /// Whether you've answered places' first-run ask, either way.
+    private(set) var answeredPlacesAsk = false
     /// Whether you closed the Desk's offer to show the weather, so it doesn't come back.
     private(set) var declinedWeather = false
     @ObservationIgnored private var pushToken: String?
@@ -77,6 +79,7 @@ final class AppModel {
         places = PlacesCollector(uploads: uploads, log: try? LiveLog.applicationSupport())
         whereabouts = WhereaboutsReporter(places: places)
         declinedWeather = defaults.bool(forKey: "declinedWeather")
+        answeredPlacesAsk = defaults.bool(forKey: "placesOffered")
         let notifications = notifications
         whereabouts.report = { [weak self] place in
             self?.session?.report(place, device: notifications.deviceID)
@@ -85,7 +88,8 @@ final class AppModel {
             // The Desk's stills: a server of samples in place of yours.
             if let still = DeskStills.server {
                 address = DeskStills.address
-                declinedWeather = true
+                // With places' ask on cue, the weather's offer follows it as it would for you.
+                declinedWeather = !DebugScript.asksPlaces
                 LeadName.remember("Kumo")
                 session = Session(
                     address: DeskStills.address, token: DeskStills.token,
@@ -150,14 +154,20 @@ final class AppModel {
             }
             if DeskStills.server != nil { return }
         #endif
-        guard !defaults.bool(forKey: "placesOffered"), !places.access.isEnough else { return }
+        guard !answeredPlacesAsk, !places.access.isEnough else { return }
         asksPlaces = true
     }
 
     /// You answered places' first-run ask, either way: Settings › Places can ask again.
     func answeredPlaces() {
         asksPlaces = false
+        answeredPlacesAsk = true
         defaults.set(true, forKey: "placesOffered")
+    }
+
+    /// Where places' first-run ask stands, for the Desk's weather offer, which waits on it.
+    var placesAsk: DeskReading.PlacesAsk {
+        asksPlaces ? .showing : answeredPlacesAsk ? .answered : .notYet
     }
 
     /// Ito is in front: what the trail has waiting goes, and a photo seeding cut short carries on.

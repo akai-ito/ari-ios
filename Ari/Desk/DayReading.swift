@@ -14,12 +14,10 @@ enum DayEntry: Identifiable, Equatable {
     case checkIn(WakeUp)
 
     init(_ item: CalendarItem) {
-        if item.guess != nil {
-            self = .guess(item)
-        } else if DayReading.isKumos(item) {
-            self = .block(item)
-        } else {
-            self = .event(item)
+        switch item.standing {
+        case .guess: self = .guess(item)
+        case .plan: self = .block(item)
+        case .yours: self = .event(item)
         }
     }
 
@@ -68,7 +66,7 @@ struct DayGroup: Equatable {
 enum DayReading {
     /// Kumo's own blocks, and times it's holding: shown faintly, as working notes rather than plans.
     static func isKumos(_ item: CalendarItem) -> Bool {
-        item.calendar.kumo || item.status == .hold
+        item.standing != .yours
     }
 
     /// A day's entries from the Desk: what's on the calendar that day (a trip you're on counts from
