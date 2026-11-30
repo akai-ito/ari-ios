@@ -1,0 +1,72 @@
+#!/bin/sh
+# Checks the Swift for the performance rules in AGENTS.md that a search can catch. CI runs it on
+# every pull request; run it yourself before pushing:
+#
+#   .github/scripts/check-swift-rules
+#
+# Each rule names the mistake it stops and what to do instead. A rule that's wrong for one line
+# isn't silenced here: change the rule, and AGENTS.md with it.
+
+set -eu
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+cd "$root"
+status=0
+
+report() {
+  # $1 file, $2 line, $3 title, $4 message
+  if [ "${GITHUB_ACTIONS:-}" = true ]; then
+    printf '::error file=%s,line=%s,title=%s::%s\n' "$1" "$2" "$3" "$4"
+  else
+    printf '%s:%s: %s\n  %s\n' "$1" "$2" "$3" "$4" >&2
+  fi
+  status=1
+}
+
+sources=$(find Ari Mac AriKit/Sources AriShare AriNotificationService AriControls Shared \
+  -name '*.swift' | sort)
+
+# Reports each "file:line" in $2 under the title $1 and the message $3.
+report_all() {
+  for found in $2; do
+    report "${found%%:*}" "${found##*:}" "$1" "$3"
+  done
+}
+
+# 1. A DateFormatter is made once and kept: making one costs ~60 µs, using one ~1 µs, and Life's
+#    rows made several each time they were drawn.
+# shellcheck disable=SC2086 # $sources is one path per word, and paths here have no spaces.
+found=$(grep -n 'DateFormatter()' $sources /dev/null \
+  | grep -v '^AriKit/Sources/AriKit/Reading/KeptFormatters.swift:' | cut -d: -f1,2 || true)
+report_all "DateFormatter made per call" "$found" \
+  "Use KeptFormatters (AriKit/Sources/AriKit/Reading/KeptFormatters.swift), or a FormatStyle."
+
+# 2. An animation timeline says how often it draws: TimelineView(.animation) with no
+#    minimumInterval runs at the display's rate for as long as it's on screen.
+# shellcheck disable=SC2086
+found=$(perl -0777 -ne '
+  while (/TimelineView\(\s*\.animation(\)|\((?![^()]*minimumInterval))/g) {
+    printf "%s:%d\n", $ARGV, (substr($_, 0, $-[0]) =~ tr/\n//) + 1;
+  }' $sources)
+report_all "Animation timeline without a frame rate" "$found" \
+  "Give .animation a minimumInterval (1 / 30 for ambient motion), and pause it when nothing moves."
+
+# 3. Nothing decodes, reads files or parses Markdown in a view body: that runs on the main thread
+#    on every redraw.
+# shellcheck disable=SC2086
+views=$(printf '%s\n' $sources | grep -E '^(Ari|Mac)/')
+# shellcheck disable=SC2086
+found=$(perl -ne '
+  if (/^(\s*)var body: some (View|Scene) \{\s*$/) { $in = 1; $indent = length($1); }
+  elsif ($in && /^(\s*)\}\s*$/ && length($1) == $indent) { $in = 0; }
+  elsif ($in && /JSONDecoder\(\)|JSONEncoder\(\)|Data\(contentsOf:|Document\(parsing:|AttributedString\(markdown:|NSRegularExpression\(/) {
+    print "$ARGV:$.\n";
+  }
+  close ARGV if eof;' $views)
+report_all "Heavy work in a view body" "$found" \
+  "Work it out once (in the model, a cache or a .task) and hand the view the result."
+
+if [ "$status" -eq 0 ] && [ "${GITHUB_ACTIONS:-}" != true ]; then
+  echo "check-swift-rules: all good"
+fi
+exit "$status"

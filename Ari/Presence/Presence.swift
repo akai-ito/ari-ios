@@ -84,6 +84,19 @@ struct PoseHistory: Equatable {
         if changes.count > 8 { changes.removeFirst(changes.count - 8) }
     }
 
+    /// How long until it has settled at rest: every pose blended away, the eyes faded and the
+    /// settling blink done, so only a sway too slight to see is left. `nil` while it isn't resting.
+    func settles(after now: Date) -> TimeInterval? {
+        guard current == .resting else { return nil }
+        // Resting from the start, it never had eyes to fade.
+        guard changes.count > 1, let last = changes.last else { return 0 }
+        return max(0, last.at.addingTimeInterval(Self.settling).timeIntervalSince(now))
+    }
+
+    /// From the last change to rest until it's settled: the eyes fade out from 1.3 to 2.7 seconds
+    /// after it, and everything else is still sooner.
+    static let settling: TimeInterval = 3
+
     static func == (lhs: PoseHistory, rhs: PoseHistory) -> Bool {
         lhs.changes.map(\.at) == rhs.changes.map(\.at)
             && lhs.changes.map(\.pose) == rhs.changes.map(\.pose)
@@ -101,6 +114,8 @@ struct PresenceView: View {
     var breath: (() -> Double)?
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Whether it has settled at rest, when a few frames a second draw all there is to see.
+    @State private var settled = false
 
     var body: some View {
         // The layout keeps the pebble's size; the canvas is wider and taller, so a prop has room
@@ -108,7 +123,10 @@ struct PresenceView: View {
         Color.clear
             .frame(width: size, height: size)
             .overlay {
-                TimelineView(.animation(paused: reduceMotion)) { context in
+                TimelineView(
+                    .animation(
+                        minimumInterval: settled ? Self.settledFrame : nil, paused: reduceMotion)
+                ) { context in
                     Canvas { canvas, area in
                         draw(in: &canvas, area: area, at: context.date)
                     }
@@ -116,7 +134,18 @@ struct PresenceView: View {
                 .frame(width: size * 2.3, height: size * 1.7)
             }
             .accessibilityHidden(true)
+            // At rest the chat's pebble only sways by a fraction of a point over ten seconds, yet
+            // drawing it every frame kept the main thread busy while you read.
+            .task(id: history) {
+                settled = false
+                guard breath == nil, let wait = history.settles(after: .now) else { return }
+                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                if !Task.isCancelled { settled = true }
+            }
     }
+
+    /// How often a settled pebble is drawn: its sway moves less than a pixel between frames.
+    static let settledFrame = 0.2
 
     private func draw(in canvas: inout GraphicsContext, area: CGSize, at now: Date) {
         let changes = history.changes

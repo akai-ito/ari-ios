@@ -194,10 +194,7 @@ public enum TripReading {
 
     /// The minutes between two local times, such as a train's departure and arrival.
     private static func minutes(from start: String?, to end: String?) -> Int? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+        let formatter = KeptFormatters.posixUTC("yyyy-MM-dd'T'HH:mm")
         guard let start = start.flatMap(formatter.date), let end = end.flatMap(formatter.date),
             end > start
         else { return nil }
@@ -351,18 +348,10 @@ public enum TripReading {
 
     /// A day, as noon UTC, so no time zone moves it to the day before.
     private static func day(_ text: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter.date(from: text + " 12:00")
+        KeptFormatters.posixUTC("yyyy-MM-dd HH:mm").date(from: text + " 12:00")
     }
 
     private static func format(_ template: String, locale: Locale) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter
+        KeptFormatters.template(template, locale: locale, timeZone: TimeZone(identifier: "UTC"))
     }
 }

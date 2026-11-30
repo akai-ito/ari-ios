@@ -149,17 +149,17 @@ public enum MadeReading {
         -> String
     {
         if calendar.isDate(date, equalTo: now, toGranularity: .weekOfYear) { return "This week" }
-        let month = DateFormatter()
-        month.locale = locale
-        month.calendar = calendar
-        month.timeZone = calendar.timeZone
+        func month(_ template: String) -> String {
+            KeptFormatters.template(
+                template, locale: locale, calendar: calendar, timeZone: calendar.timeZone
+            )
+            .string(from: date)
+        }
         if calendar.isDate(date, equalTo: now, toGranularity: .month) {
-            month.setLocalizedDateFormatFromTemplate("MMMM")
-            return "Earlier in \(month.string(from: date))"
+            return "Earlier in \(month("MMMM"))"
         }
         let sameYear = calendar.isDate(date, equalTo: now, toGranularity: .year)
-        month.setLocalizedDateFormatFromTemplate(sameYear ? "MMMM" : "MMMM y")
-        return month.string(from: date)
+        return month(sameYear ? "MMMM" : "MMMM y")
     }
 
     /// When it was made, as the shelf says it: "Today", "Tuesday" within the week, or "9 Nov".
@@ -167,13 +167,12 @@ public enum MadeReading {
         _ date: Date, now: Date = .now, calendar: Calendar = .current, locale: Locale = .current
     ) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
         let thisWeek = calendar.isDate(date, equalTo: now, toGranularity: .weekOfYear)
-        formatter.setLocalizedDateFormatFromTemplate(thisWeek ? "EEEE" : "d MMM")
-        return formatter.string(from: date)
+        return KeptFormatters.template(
+            thisWeek ? "EEEE" : "d MMM", locale: locale, calendar: calendar,
+            timeZone: calendar.timeZone
+        )
+        .string(from: date)
     }
 }
 

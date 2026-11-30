@@ -84,12 +84,9 @@ public enum MatterReading {
         time.isDay || (time.components.hour == 0 && time.components.minute == 0)
     }
 
+    /// A kept formatter: never change it.
     static func format(_ template: String, calendar: Calendar, locale: Locale) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter
+        KeptFormatters.template(
+            template, locale: locale, calendar: calendar, timeZone: calendar.timeZone)
     }
 }

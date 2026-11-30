@@ -109,10 +109,8 @@ public enum TrainingReading {
     ) -> String {
         var parts: [String] = []
         if let by = training.goal.by, let date = date(by) {
-            let formatter = DateFormatter()
-            formatter.locale = locale
-            formatter.timeZone = TimeZone(identifier: "UTC")
-            formatter.setLocalizedDateFormatFromTemplate("d MMMM")
+            let formatter = KeptFormatters.template(
+                "d MMMM", locale: locale, timeZone: TimeZone(identifier: "UTC"))
             parts.append("By \(formatter.string(from: date))")
         }
         if let week = currentWeek(of: training, now: now, calendar: calendar) {
@@ -129,11 +127,8 @@ public enum TrainingReading {
     /// A session's weekday, short: "Wed".
     public static func weekday(of session: Training.Session, locale: Locale = .current) -> String {
         guard let date = date(session.date) else { return session.date }
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.setLocalizedDateFormatFromTemplate("EEE")
-        return formatter.string(from: date)
+        return KeptFormatters.template("EEE", locale: locale, timeZone: TimeZone(identifier: "UTC"))
+            .string(from: date)
     }
 
     // MARK: - Days
@@ -152,10 +147,6 @@ public enum TrainingReading {
 
     /// A day, as noon UTC, so no time zone moves it to the day before.
     private static func date(_ text: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter.date(from: text + " 12:00")
+        KeptFormatters.posixUTC("yyyy-MM-dd HH:mm").date(from: text + " 12:00")
     }
 }

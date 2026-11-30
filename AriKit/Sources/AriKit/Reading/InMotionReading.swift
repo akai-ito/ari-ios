@@ -125,9 +125,6 @@ public enum CareerReading {
     }
 
     private static func format(_ time: LocalTime, template: String, locale: Locale) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = locale
-        formatter.setLocalizedDateFormatFromTemplate(template)
-        return formatter.string(from: time.date())
+        KeptFormatters.template(template, locale: locale).string(from: time.date())
     }
 }

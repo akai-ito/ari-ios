@@ -409,11 +409,7 @@ public enum BodyReading {
 
     /// A day as noon UTC, so no time zone moves it to the day before.
     public static func noon(_ day: String) -> Date? {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter.date(from: day + " 12:00")
+        KeptFormatters.posixUTC("yyyy-MM-dd HH:mm").date(from: day + " 12:00")
     }
 
     private static let utc: Calendar = {
