@@ -298,7 +298,7 @@
         }
 
         private var dreamState: String {
-            let state = lock.withLock { (dreaming, seen) }
+            let state = lock.withLock { (self.dreaming, self.seen) }
             let latest: String =
                 switch scene {
                 case "asleep": #""latest":\#(yesterdaysDream)"#
@@ -315,8 +315,8 @@
                 #"{"at":"\#(at(4, index))","group":"\#(step.0)","text":"\#(step.1)"}"#
             }
             let list = steps.joined(separator: ",")
-            let dreaming = #"{"since":"\#(at(4))","trigger":"scheduled","steps":[\#(list)]}"#
-            let under = state.0 ? #","dreaming":\#(dreaming)"# : ""
+            let underWay = #"{"since":"\#(at(4))","trigger":"scheduled","steps":[\#(list)]}"#
+            let under = state.0 ? #","dreaming":\#(underWay)"# : ""
             return #"{"time":"04:00","next_at":"\#(at(4, day: 1))"\#(under),\#(latest)}"#
         }
 

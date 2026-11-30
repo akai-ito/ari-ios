@@ -66,7 +66,8 @@ jobs:
           project: "true"
       - name: Build Kumo for the Mac, unsigned
         run: |
-          if ! xcodebuild build -project Ari.xcodeproj -scheme AriMac \
+          # Debug, so debug-only code (the stills and samples) is compiled too, as it is when you run it from Xcode.
+          if ! xcodebuild build -project Ari.xcodeproj -scheme AriMac -configuration Debug \
               -destination "generic/platform=macOS" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
               | xcbeautify --renderer github-actions; then
             echo "::error title=Build (Mac)::Kumo for the Mac doesn't build; the errors above say where. A view shared with the iPhone may need an #if os(iOS) guard, or a stand-in in Mac/Platform/PhoneShims.swift."
