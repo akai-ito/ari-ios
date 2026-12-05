@@ -165,7 +165,7 @@ final class DeskSending {
     func clearProblem() { problem = nil }
 
     static func words(for error: any Error) -> String {
-        (error as? RequestError)?.plainWords ?? "something went wrong."
+        (error as? ItoProblem)?.title ?? "something went wrong."
     }
 }
 
@@ -214,13 +214,4 @@ enum DeskTime {
     static let weekdayDay = Date.FormatStyle.dateTime.weekday(.abbreviated).day()
     static let weekdayDayMonth = Date.FormatStyle.dateTime.weekday(.abbreviated).day().month(
         .abbreviated)
-}
-
-extension When {
-    /// When it is, as a date on this phone: a timed event's instant, or an all-day event's day from
-    /// its start, in this calendar.
-    var date: Date {
-        if let instant { return instant }
-        return day.flatMap { Calendar.current.date(from: $0) } ?? .distantFuture
-    }
 }

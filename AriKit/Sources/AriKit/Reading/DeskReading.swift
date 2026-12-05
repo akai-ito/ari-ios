@@ -29,12 +29,14 @@ public enum DeskReading {
     /// A question's ask: the last sentence of its words when it's a short question, such as
     /// "Right?" from "I binned “Your account update”. Right?"; else its first option, asked.
     private static func question(_ card: DeskCard) -> String {
-        if let text = card.question?.text.trimmingCharacters(in: .whitespacesAndNewlines),
+        if let text = card.text?.trimmingCharacters(in: .whitespacesAndNewlines),
             text.hasSuffix("?")
         {
             let body = text.dropLast()
             let start =
-                body.range(of: #"[.!?…]\s"#, options: [.regularExpression, .backwards])?
+                body.range(
+                    of: #"[.!?…]\s"#,
+                    options: [String.CompareOptions.regularExpression, .backwards])?
                 .upperBound ?? body.startIndex
             let last = text[start...].trimmingCharacters(in: .whitespaces)
             if !last.isEmpty, last.count <= shortAsk { return last }
@@ -94,7 +96,7 @@ extension CalendarItem {
 
     public var standing: Standing {
         if guess != nil { return .guess }
-        if calendar.kumo || status == .hold { return .plan }
+        if calendar.kumo || block == .hold || block == .plan { return .plan }
         return .yours
     }
 }
@@ -110,4 +112,26 @@ extension ServerAddress {
         if !path.isEmpty, path != "/" { text += path }
         return text
     }
+}
+
+/// Kumo's mood, in its line on the Desk: how its face looks.
+public struct KumoMood: OpenValue {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+
+    public static let bright = KumoMood(rawValue: "bright")
+    public static let calm = KumoMood(rawValue: "calm")
+    public static let cosy = KumoMood(rawValue: "cosy")
+    public static let focused = KumoMood(rawValue: "focused")
+    public static let drowsy = KumoMood(rawValue: "drowsy")
+    public static let proud = KumoMood(rawValue: "proud")
+    public static let concerned = KumoMood(rawValue: "concerned")
+    public static let known = [bright, calm, cosy, focused, drowsy, proud, concerned]
+
+    /// The mood to draw: this one, or calm for one Ari doesn't know.
+    public var shown: KumoMood { Self.known.contains(self) ? self : .calm }
+}
+
+extension Wire.DeskLine {
+    public var kumoMood: KumoMood { KumoMood(rawValue: mood) }
 }

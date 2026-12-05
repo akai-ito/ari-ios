@@ -13,7 +13,7 @@ struct PlacesPage: View {
     @State private var confirmingEverything = false
     @State private var note: String?
     /// What the box keeps, once it's said.
-    @State private var held: LocationHeld?
+    @State private var held: Wire.Held?
 
     private var places: PlacesCollector { model.places }
     private var uploads: TrailUploads { model.places.uploads }
@@ -63,7 +63,9 @@ struct PlacesPage: View {
             }
             .listRowBackground(Color.ariSurface)
 
-            PhotoSeedSection(seeding: model.photoSeeding, start: model.seedFromPhotos)
+            PhotoSeedSection(
+                seeding: model.photoSeeding,
+                start: { model.photoSeeding.start(with: model.sync?.ito) })
 
             Section {
                 Button("Delete…", role: .destructive) { choosingDelete = true }
@@ -94,7 +96,7 @@ struct PlacesPage: View {
         }
         .alert("Delete everything?", isPresented: $confirmingEverything) {
             Button("Delete everything", role: .destructive) {
-                Task { note = await model.forgetPlaces(.everything) }
+                Task { note = await model.forgetPlaces(from: .distantPast, to: .now) }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -109,7 +111,7 @@ struct PlacesPage: View {
         }
         .task {
             await uploads.send()
-            held = try? await uploads.client?.location()
+            held = try? await uploads.client?.readLocation()
         }
     }
 }
@@ -251,22 +253,20 @@ enum PlacesWords {
     }
 
     /// "1,240 points · 86 visits · since 3 Mar 2026".
-    static func held(_ held: LocationHeld) -> String {
+    static func held(_ held: Wire.Held) -> String {
         var parts = ["\(held.samples.formatted()) points", "\(held.visits.formatted()) visits"]
         if held.photos > 0 { parts.append("\(held.photos.formatted()) photos") }
-        if let first = held.firstDay.flatMap({
-            try? Date($0, strategy: .iso8601.year().month().day())
-        }) {
+        if let first = held.firstDay?.start() {
             parts.append("since \(first.formatted(date: .abbreviated, time: .omitted))")
         }
         return parts.joined(separator: " · ")
     }
 
-    static func problem(_ error: RequestError) -> String {
+    static func problem(_ error: ItoProblem) -> String {
         if case .refused(status: 404, _, _) = error {
             return "Your box doesn't take places yet. Update Ito on it."
         }
-        return "The box didn't take the last batch: \(error.plainWords)"
+        return "The box didn't take the last batch: \(error.title)"
     }
 
     static func seeding(_ state: PhotoSeeding.State) -> String {

@@ -14,11 +14,11 @@ public final class TrailUploads {
     public private(set) var lastSent: Date?
     /// Why the last batch didn't go, until one does; being offline or out of reach, the usual
     /// reason, isn't one.
-    public private(set) var problem: RequestError?
+    public private(set) var problem: ItoProblem?
 
     @ObservationIgnored public let queue: TrailQueue
     /// The box to send to; with none, the trail waits.
-    @ObservationIgnored public var client: ItoClient?
+    @ObservationIgnored public var client: Ito?
     @ObservationIgnored private let carrier: any TrailCarrier
     @ObservationIgnored private let defaults: UserDefaults
 
@@ -53,7 +53,7 @@ public final class TrailUploads {
     }
 
     /// A batch's answer, from whichever carrier took it.
-    public func heard(_ id: TrailBatchID, _ answer: Result<Void, RequestError>) {
+    public func heard(_ id: TrailBatchID, _ answer: Result<Void, ItoProblem>) {
         switch answer {
         case .success:
             queue.remove(id)
@@ -61,7 +61,7 @@ public final class TrailUploads {
             defaults.set(lastSent, forKey: "trailLastSent")
             problem = nil
         case .failure(let error):
-            Self.log.notice("trail batch \(id.rawValue) waits: \(String(describing: error))")
+            Self.log.notice("trail batch \(id) waits: \(String(describing: error))")
             if case .network = error { problem = nil } else { problem = error }
         }
         waiting = queue.waiting()
@@ -78,7 +78,7 @@ public final class TrailUploads {
 @MainActor
 public protocol TrailCarrier: AnyObject {
     /// Starts sending these batches. Each answer goes to ``TrailUploads/heard(_:_:)``.
-    func carry(_ batches: [SealedBatch], with client: ItoClient, to uploads: TrailUploads)
+    func carry(_ batches: [SealedBatch], with client: Ito, to uploads: TrailUploads)
     /// The batches on their way now.
     func inFlight() async -> Set<TrailBatchID>
 }
@@ -91,15 +91,15 @@ public final class DirectTrailCarrier: TrailCarrier {
 
     public init() {}
 
-    public func carry(_ batches: [SealedBatch], with client: ItoClient, to uploads: TrailUploads) {
+    public func carry(_ batches: [SealedBatch], with client: Ito, to uploads: TrailUploads) {
         let fresh = batches.filter { !flying.contains($0.batch.id) }
         flying.formUnion(fresh.map(\.batch.id))
         Task {
             for sealed in fresh {
-                let answer: Result<Void, RequestError>
+                let answer: Result<Void, ItoProblem>
                 if let body = try? Data(contentsOf: sealed.file) {
-                    do throws(RequestError) {
-                        try await client.sendTrail(body)
+                    do throws(ItoProblem) {
+                        _ = try await client.send("POST", "/v1/location/batches", body: body)
                         answer = .success(())
                     } catch {
                         answer = .failure(error)
