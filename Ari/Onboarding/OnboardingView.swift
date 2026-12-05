@@ -182,7 +182,9 @@ private struct NotificationsStep: View {
             button: "Turn on notifications",
             next: {
                 Task {
-                    _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
+                    let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(
+                        options: [.alert, .sound, .badge, .timeSensitive])) ?? false
+                    if allowed { UIApplication.shared.registerForRemoteNotifications() }
                     next()
                 }
             }

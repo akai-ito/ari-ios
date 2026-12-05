@@ -3,7 +3,8 @@ import SwiftUI
 
 @main
 struct AriApp: App {
-    @State private var model = AppModel()
+    @UIApplicationDelegateAdaptor private var delegate: AppDelegate
+    private var model: AppModel { delegate.model }
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -16,6 +17,7 @@ struct AriApp: App {
                 // Only the background: Control Centre or a permission prompt make Ito inactive for
                 // a moment, and closing the stream for each made it reconnect.
                 .onChange(of: scenePhase, initial: true) { _, phase in
+                    model.isLooking = phase == .active
                     switch phase {
                     case .active: model.sync?.start()
                     case .background: model.sync?.pause()

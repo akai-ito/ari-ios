@@ -10,6 +10,7 @@ struct MainView: View {
     @Environment(Sync.self) private var sync
     @State private var place = Place.desk
     @State private var showsSettings = false
+    @State private var chatPath = NavigationPath()
 
     enum Place: Hashable { case desk, chat, life }
 
@@ -19,7 +20,7 @@ struct MainView: View {
                 DeskScreen()
             }
             Tab("Chat", systemImage: "bubble.left", value: .chat) {
-                NavigationStack {
+                NavigationStack(path: $chatPath) {
                     ChatScreen(thread: "main")
                         .toolbar {
                             ToolbarItem(placement: .principal) { ChatTitle() }
@@ -42,6 +43,14 @@ struct MainView: View {
         }
         .sheet(isPresented: $showsSettings) {
             SettingsView(model: model)
+        }
+        // A notification opens the thread it's about.
+        .onChange(of: model.opening) { _, thread in
+            guard let thread else { return }
+            place = .chat
+            chatPath = NavigationPath()
+            if thread != "main" { chatPath.append(ThreadLink(id: thread)) }
+            model.opening = nil
         }
         // Getting started covers the app until it's done; an older server says nothing of it.
         .fullScreenCover(isPresented: Binding(
