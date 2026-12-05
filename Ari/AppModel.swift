@@ -18,6 +18,13 @@ final class AppModel {
     /// A thread a notification opened, for the chat to show.
     var opening: String?
 
+    /// Where you've been, sent to the server in batches: visits and big moves always, live GPS
+    /// only while you're on the move.
+    let places: PlacesCollector
+    @ObservationIgnored let whereabouts = WhereaboutsReporter()
+    @ObservationIgnored let photoSeeding = PhotoSeeding()
+    @ObservationIgnored private let trailCarrier = DirectTrailCarrier()
+
     @ObservationIgnored private let tokens: any TokenStore
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let transport = URLSessionTransport()
@@ -27,6 +34,10 @@ final class AppModel {
     init(tokens: any TokenStore = KeychainTokenStore(), defaults: UserDefaults = .standard) {
         self.tokens = tokens
         self.defaults = defaults
+        let queue = (try? TrailQueue.applicationSupport()) ?? TrailQueue(directory: URL.temporaryDirectory.appending(path: "trail"))
+        places = PlacesCollector(
+            uploads: TrailUploads(queue: queue, carrier: trailCarrier, defaults: defaults), log: nil,
+            defaults: defaults)
         lastAddress = defaults.string(forKey: Self.addressKey) ?? ""
         if let address = try? ServerAddress(lastAddress),
             let token = try? tokens.token(for: address)
@@ -57,6 +68,30 @@ final class AppModel {
         let ito = Ito(address: address, token: token, transport: transport)
         sync = Sync(
             ito: ito, copy: StoreCopy.forServer(address), outbox: Outbox.forServer(address))
+        places.uploads.client = ito
+        let device = deviceID
+        whereabouts.report = { zone in Task { try? await ito.whereabouts(zone, device: device) } }
+    }
+
+    /// Forgets where you were over some days, on the server and waiting on this phone; answers
+    /// with what's left, or why it couldn't.
+    func forgetPlaces(from: Date, to: Date) async -> String? {
+        guard let ito = sync?.ito else { return nil }
+        let first = from == .distantPast ? Day(rawValue: "1970-01-01") : Day(from)
+        do {
+            let held = try await ito.forgetPlaces(Wire.Forget(start: first, end: Day(to)))
+            places.uploads.queue.removeAll()
+            return "Deleted. Your box keeps \(held.samples) points and \(held.visits) visits."
+        } catch {
+            return (error as? ItoProblem)?.title
+        }
+    }
+
+    /// Back on screen: send what the trail holds, the time zone, and guesses at unnamed places.
+    func cameBack() {
+        whereabouts.refresh()
+        Task { await places.uploads.send() }
+        if let sync { PlaceGuesser.shared.guess(Array(sync.store.places.values), with: sync.ito) }
     }
 
     /// Forgets the server: its token, its offline copy and what waited to be sent.

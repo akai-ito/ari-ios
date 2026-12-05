@@ -74,7 +74,7 @@ public struct TrailQueue: Sendable {
 
     /// The box has this batch.
     public func remove(_ id: TrailBatchID) {
-        for file in files() where file.id == id.rawValue {
+        for file in files() where file.id == id {
             try? FileManager.default.removeItem(at: file.url)
         }
     }
@@ -112,7 +112,7 @@ public struct TrailQueue: Sendable {
 
     private func change(_ edit: (inout TrailBatch) -> Void) throws {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var open = try readOpen() ?? TrailBatch(id: TrailBatchID(UUID().uuidString.lowercased()))
+        var open = try readOpen() ?? TrailBatch(id: UUID().uuidString.lowercased())
         edit(&open)
         if open.count >= batchSize {
             try write(open, sealedAs: nextSequence())
@@ -130,7 +130,7 @@ public struct TrailQueue: Sendable {
     }
 
     private func write(_ batch: TrailBatch, sealedAs sequence: Int) throws {
-        let name = String(format: "%012d", sequence) + "-" + batch.id.rawValue + ".json"
+        let name = String(format: "%012d", sequence) + "-" + batch.id + ".json"
         try Self.encoder.encode(batch).write(
             to: directory.appending(path: name), options: Self.writing)
     }

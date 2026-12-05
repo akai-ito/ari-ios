@@ -143,3 +143,13 @@ public enum ItoProblem: Error, Equatable, Sendable {
         }
     }
 }
+
+extension Ito {
+    /// What the server said to a batch of where you've been, sent in the background.
+    static func trailAnswer(status: Int, headers: [String: String], body: Data) -> Result<Void, ItoProblem> {
+        if (200..<300).contains(status) { return .success(()) }
+        let problem = try? Wire.decodeNow(Wire.Problem.self, from: body)
+        let after = headers.first { $0.key.lowercased() == "retry-after" }.flatMap { Double($0.value) }
+        return .failure(.refused(status: status, problem: problem, retryAfter: after.map { .seconds($0) }))
+    }
+}

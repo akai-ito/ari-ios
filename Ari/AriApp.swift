@@ -19,7 +19,9 @@ struct AriApp: App {
                 .onChange(of: scenePhase, initial: true) { _, phase in
                     model.isLooking = phase == .active
                     switch phase {
-                    case .active: model.sync?.start()
+                    case .active:
+                        model.sync?.start()
+                        model.cameBack()
                     case .background: model.sync?.pause()
                     default: break
                     }

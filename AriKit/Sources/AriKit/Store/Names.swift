@@ -15,3 +15,4 @@ public typealias Dream = Wire.Dream
 public typealias Track = Wire.Track
 public typealias Question = Wire.Question
 public typealias Issue = Wire.Issue
+public typealias Placemark = Wire.Placemark

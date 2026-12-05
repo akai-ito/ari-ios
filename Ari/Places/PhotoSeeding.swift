@@ -48,7 +48,7 @@ final class PhotoSeeding {
     var isRunning: Bool { running != nil }
 
     /// Asks for Photos, then reads and sends. Safe to call again: it carries on.
-    func start(with client: ItoClient?) {
+    func start(with client: Ito?) {
         guard running == nil, let client else { return }
         running = Task {
             await run(client)
@@ -58,7 +58,7 @@ final class PhotoSeeding {
 
     /// A seeding cut short last time carries on, if Photos is still allowed.
     /// Only one that got partway: one turned away at the start waits for you to try again.
-    func resumeIfStopped(with client: ItoClient?) {
+    func resumeIfStopped(with client: Ito?) {
         let access = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard case .stopped = state, defaults.integer(forKey: Keys.sent) > 0,
             access == .authorized || access == .limited
@@ -66,7 +66,7 @@ final class PhotoSeeding {
         start(with: client)
     }
 
-    private func run(_ client: ItoClient) async {
+    private func run(_ client: Ito) async {
         let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
         guard status == .authorized || status == .limited else {
             state = .refused
@@ -79,7 +79,7 @@ final class PhotoSeeding {
         defer { UIApplication.shared.endBackgroundTask(background) }
         state = .reading
         let photos = await Task.detached(priority: .utility) { Self.readPhotos() }.value
-        let named = await name(photos)
+        let named = photos
         let batches = stride(from: 0, to: named.count, by: Self.batchSize).map {
             Array(named[$0..<min($0 + Self.batchSize, named.count)])
         }
@@ -87,15 +87,12 @@ final class PhotoSeeding {
         if sent > batches.count { sent = 0 }
         state = .sending(done: sent, of: batches.count)
         while sent < batches.count {
-            let seeds = PhotoSeeds(
-                batch: "photos-\(sent + 1)-of-\(batches.count)", photos: batches[sent])
-            do throws(RequestError) {
-                _ = try await client.seedPhotos(seeds)
+            let seeds = Wire.Photos(photos: batches[sent])
+            do throws(ItoProblem) {
+                _ = try await client.sendPhotos(seeds)
             } catch {
-                Self.logger.notice("photo seeds wait: \(error.plainWords)")
-                state = .stopped(
-                    error == .refused(status: 404, error: nil, retryAfter: nil)
-                        ? "Your box doesn't take places yet." : "Stopped: \(error.plainWords)")
+                Self.logger.notice("photo seeds wait: \(error.title)")
+                state = .stopped(error.status == 404 ? "Your box doesn't take places yet." : "Stopped: \(error.title)")
                 return
             }
             sent += 1
@@ -109,12 +106,12 @@ final class PhotoSeeding {
     }
 
     /// Every photo and video with a place, oldest first: metadata only.
-    nonisolated private static func readPhotos() -> [PhotoSeed] {
+    nonisolated private static func readPhotos() -> [Wire.PhotoPoint] {
         let options = PHFetchOptions()
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
         options.includeHiddenAssets = false
         let assets = PHAsset.fetchAssets(with: options)
-        var seeds: [PhotoSeed] = []
+        var seeds: [Wire.PhotoPoint] = []
         seeds.reserveCapacity(assets.count)
         assets.enumerateObjects { asset, _, _ in
             guard let taken = asset.creationDate, let location = asset.location,
@@ -122,43 +119,11 @@ final class PhotoSeeding {
                 location.coordinate.latitude != 0 || location.coordinate.longitude != 0
             else { return }
             seeds.append(
-                PhotoSeed(
-                    takenAt: taken, latitude: location.coordinate.latitude,
+                Wire.PhotoPoint(
+                    at: taken, latitude: location.coordinate.latitude,
                     longitude: location.coordinate.longitude))
         }
         return seeds
-    }
-
-    /// Names one photo per day and area (about 10 km), each area asked of Apple's map data once:
-    /// most photos are taken near home, so a few hundred lookups cover years.
-    private func name(_ photos: [PhotoSeed]) async -> [PhotoSeed] {
-        var photos = photos
-        var firsts: [Int] = []
-        var seen = Set<String>()
-        let calendar = Calendar.current
-        for (index, photo) in photos.enumerated() {
-            let day = calendar.startOfDay(for: photo.takenAt)
-            if seen.insert("\(day.timeIntervalSince1970)|\(PhotoSeeding.cell(photo))").inserted {
-                firsts.append(index)
-            }
-        }
-        let cells = Array(Set(firsts.map { PhotoSeeding.cell(photos[$0]) }))
-        // Names already found, from a seeding cut short: kept so carrying on doesn't ask again.
-        var names = Self.namesFound()
-        let unnamed = cells.filter { names[$0] == nil }
-        for (done, cell) in unnamed.enumerated() {
-            state = .naming(done: done, of: unnamed.count)
-            let parts = cell.split(separator: ",").compactMap { Double($0) }
-            guard parts.count == 2 else { continue }
-            names[cell] = await Placemarks.name(latitude: parts[0], longitude: parts[1])
-            if done % 20 == 19 { Self.keep(names) }
-            // Apple's geocoder turns away a stream of lookups; one a second it takes.
-            try? await Task.sleep(for: .seconds(1))
-            if Task.isCancelled { break }
-        }
-        Self.keep(names)
-        for index in firsts { photos[index].placemark = names[PhotoSeeding.cell(photos[index])] }
-        return photos
     }
 
     private static var namesFile: URL? {
@@ -177,7 +142,7 @@ final class PhotoSeeding {
         try? JSONEncoder().encode(names).write(to: file, options: .atomic)
     }
 
-    private static func cell(_ photo: PhotoSeed) -> String {
+    private static func cell(_ photo: Wire.PhotoPoint) -> String {
         String(format: "%.1f,%.1f", photo.latitude, photo.longitude)
     }
 
@@ -196,12 +161,9 @@ enum Placemarks {
             let item = try? await request.mapItems.first
         else { return nil }
         let address = item.addressRepresentations
-        let category = item.pointOfInterestCategory?.rawValue
-            .replacingOccurrences(of: "MKPOICategory", with: "")
         let placemark = Placemark(
-            name: item.name, category: category, locality: address?.cityName,
-            country: address?.regionName,
+            name: item.name, locality: address?.cityName, country: address?.regionName,
             countryCode: address?.region?.identifier)
-        return placemark.isEmpty ? nil : placemark
+        return placemark.name == nil && placemark.locality == nil ? nil : placemark
     }
 }

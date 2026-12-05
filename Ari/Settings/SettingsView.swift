@@ -25,6 +25,9 @@ struct SettingsView: View {
                     }
                 }
                 KumoSection()
+                Section {
+                    NavigationLink("Places") { PlacesPage(model: model) }
+                }
                 NotificationsSection()
                 OnItsOwnSection()
                 CapabilitiesSection()
