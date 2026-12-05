@@ -125,50 +125,49 @@ come from a phone.</sub></p>
   dreams; Full access, after Face ID, lets Kumo work outside its sandbox, marked in the chat's
   header while it's on; and Hide Life puts the Life tab away while you show Ito to someone, until
   Face ID or your passcode brings it back.
-- **Notifications.** Every message from Kumo notifies, decrypted on the phone: Apple's push service
-  only carries ciphertext.
+- **Notifications.** Each kind of thing Kumo tells you notifies as you set it in Settings: off,
+  a notification, or urgent through Focus. Reply answers Kumo's question from the notification.
 
 ## How it's built
 
 | Path | What it is |
 | --- | --- |
-| [Ari](Ari) | The app, in SwiftUI for iOS 26: the Desk, Chat, Life, places, Talk and Settings |
-| [Mac](Mac) | Kumo for the Mac: what only the Mac has, around the app's own views ([below](#kumo-for-the-mac)) |
-| [AriKit](AriKit) | Everything but the screens: the protocol's models, the conversation store, the session and its networking, the outbox, the reading pace |
-| [AriNotificationService](AriNotificationService), [AriShare](AriShare), [AriControls](AriControls) | Extensions: decrypting notifications, sharing into Ito, a Control Center control |
-| [AriUITests](AriUITests) | UI tests that drive the app against the demo engine |
-| [protocol](protocol) | ito-core's client API, copied at the commit in [protocol.pin](protocol.pin) |
+| [Ari](Ari) | The app, in SwiftUI for iOS 26: the Desk, Chat, Life, places and Settings |
+| [AriKit](AriKit) | Everything but the screens: the wire types and calls, the store, sync, the outbox, the trail |
+| [AriShare](AriShare) | The share extension: share to Kumo from any app |
+| [protocol](protocol) | ito-core's spec and transcripts, copied at the commit in [protocol.pin](protocol.pin) |
+| [tools/wire.py](tools/wire.py) | Writes AriKit's wire types and calls from the spec |
 | [project.yml](project.yml) | The Xcode project, which XcodeGen generates |
 
-- **One store, fed by the server.** `Conversation` is a value built from the server's events,
-  applied in order. The app changes it ahead of the server only for what you do (your message the
-  moment you send it, Stop, Try again), and the server then confirms each.
-- **Tolerant decoding.** Every event decodes envelope first, so an event type the app doesn't know
-  is skipped while its id still moves the cursor, unknown fields are ignored, and unknown values
-  fall back as the protocol says, so what a newer server adds doesn't break an older app.
-- **A session that stays live.** `Session` resumes the event stream from the last event it
-  applied, reconnects with backoff the moment the network returns, and treats 45 seconds without
-  even a ping as a lost connection. A reply whose pieces don't line up asks for a fresh snapshot
-  rather than showing wrong text.
-- **Readable offline.** What you've loaded (the chat and its threads, the Desk, Life's days,
-  places, people and what's going on, memory and the pages Kumo made, with their photos) is kept
-  on the device and shows at once when Ari opens, with or without a connection, marked "Offline ·
-  updated 14:02" while it's the copy.
-  When the server is back, its snapshot replaces the copy in place. What the server must answer at
-  once, such as a card's answer or Undo, waits while offline; messages queue as ever. The copy is
-  readable only once the phone has been unlocked, stays out of backups, and goes when you leave the
-  server.
-- **Never lose a message.** Each message is saved on the device before it's sent, then sent in
-  order, with the same id until the server has it, even across a restart. Stop, Try again, calls
-  and the rest each have a lane of their own, so none waits behind a send or a reconnect.
-- **Reading at a person's pace.** `Reveal` shows a reply at a steady reading pace, catching up when
-  the screen falls behind. `ReplyDocument` parses Markdown with Apple's
-  [swift-markdown](https://github.com/swiftlang/swift-markdown) and keeps where each run sits in the
-  source, so text never reflows as it arrives.
+- **The protocol, generated.** `tools/wire.py` writes `Wire/Generated.swift` from
+  `protocol/openapi.json`: a struct for every object, an open type for every string enum that keeps
+  values this version doesn't know, an enum for every union with a case for the unknown, and a
+  typed call on `Ito` for each operation. A change in the spec is a regenerated file, and compile
+  errors wherever the app must follow. A test reads every answer and change in ito-core's
+  transcripts into these types.
+- **One store, fed by the server.** `Store` holds everything Ari knows, each kind by its id,
+  filled by reads and kept current by the change stream. Screens read it directly. A thread's
+  conversation is its own `ThreadLog`, so a streaming reply redraws only its thread. Each read
+  carries its cursor: a change no newer than its kind's read is already in, and a read older than
+  the stream steps the cursor back so the stream replays from there.
+- **Sync that stays live.** `Sync` puts back the offline copy at launch, reads what the first
+  screens show, then follows `GET /v1/changes` from the store's cursor. It reconnects with backoff
+  up to 30 seconds, treats 45 seconds without a word as a lost connection, and stops in the
+  background.
+- **Readable offline.** The store is the offline copy: kept on the device a moment after things
+  change, off the main thread, readable once the phone has been unlocked, out of backups, and gone
+  when you leave the server.
+- **Never lose a message.** Each message waits in the outbox until the server has it, across
+  restarts, with the same id, so sending again is safe. One the server refuses says why, with Try
+  again.
+- **Reading at a person's pace.** A streaming reply is revealed at reading pace without reflow:
+  `ReplyDocument` parses Markdown with Apple's
+  [swift-markdown](https://github.com/swiftlang/swift-markdown), read again only from where more
+  text can change it.
 - **A first connection that names the problem.** `Connector` checks the address (HTTPS, or plain
-  HTTP to this device only), that an Ito server answers, that it speaks the app's protocol (and if
-  not, which side to update), and then the token. Or it pairs with the one-time code `ito pair`
-  shows as a QR code. The token lives in the Keychain and is never printed in full.
+  HTTP to this device only), that an Ito server answers, that it speaks the app's protocol, then
+  pairs with the one-time code `ito pair` shows as a QR code. The token lives in the app group's
+  Keychain, where the share extension finds it, and is never printed in full.
 
 ## Build and run
 
@@ -180,74 +179,17 @@ open Ari.xcodeproj
 ```
 
 The app runs in the Simulator as it is. To try it without an agent or any accounts, run ito-core's
-demo engine on your Mac ([five-minute demo](https://github.com/akai-ito/ito-core#try-it-in-five-minutes))
-and connect to `http://127.0.0.1:8787` with the token it prints. A message with *trip* in it starts
-a sample trip, which shows in Life's Going on, *busy* walks a trail of steps, *mail* puts a draft
-on the Desk, *plan* lays out a day, *menu* answers with a table and picks, *guide* makes a page,
-*approve* asks before acting, and *long*, *fail* and *silent* try Stop, a failure and a timeout.
-The demo engine doesn't dream and has no places or people; the app's own samples, below, show
-those.
+demo engine on your Mac (`ito serve --engine demo --seed fictional`), make a token with
+`ito token new`, and connect to `http://127.0.0.1:8787` with it.
 
-In debug builds, environment variables drive the app without typing, which is how the screenshots
-above were taken: `ARI_SERVER` and `ARI_TOKEN` fill in the connect screen, `ARI_SAY` sends a message
-once Chat is open, `ARI_PLACE` opens a tab (`chat` or `life`), `ARI_OPEN_THREAD` opens a side
-thread, `ARI_DESK` opens part of the Desk (`needs`, `sky`, `lower`, `plans`, `know`, `knowyou`,
-`question`, `weave`, `day`, `problems` or `wrong`), and `ARI_MOTION` opens a thing in motion.
-`ARI_STILL` (`morning`, `afternoon`, `evening`, `asleep`, `dreaming`, `dreamt`, `asked` or
-`fresh`) runs the Desk and Life on made-up samples with no server, `ARI_CLOCK` (such as `07:40`)
-sets the time it shows, and `ARI_LIFE` opens a screen of Life on those samples (such as `day`,
-`week`, `year`, `search`, `places`, `people`, `orbits`, `person`, `going` or `made`; the rest are in
-[LifeStills.swift](Ari/Life/LifeStills.swift)). `ARI_OFFLINE` takes the network away that many
-seconds after launch, to see Ari read from its copy.
-[DebugScript.swift](Ari/DebugScript.swift) lists the rest. From `xcrun simctl launch`, prefix each
-with `SIMCTL_CHILD_`.
-
-To use your own server from your iPhone, reach it over your tailnet:
-`tailscale serve --bg --https=8443 8787` on the server gives an HTTPS address the app accepts. To
-run the app on your iPhone, copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig`, which
-git ignores, and set your Apple team there. If you sign with your own team, choose your own bundle
-identifier there too.
+In debug builds, environment variables drive the app without typing, which is how screenshots are
+taken: `ARI_ADDRESS` and `ARI_TOKEN` connect at once, and `ARI_OPEN` opens a place at launch:
+`chat`, `life` or `settings`, or part of the Desk: `needs`, `day`, `plans`, `today` or `know`.
 
 ## Kumo for the Mac
 
-Kumo, a small native Mac app for macOS 26 on Apple silicon, is built from this project too: one
-window for the chat, with side threads by day in the sidebar and Life at its foot (Journal,
-Places, People, Made); **Reflect** (⇧⌘R), a calm page for writing at length in a side thread of
-its own; a quick window over any app on **⌥Space**; the Desk in the menu bar; Mac notifications
-you can answer in the banner; and a small Settings page. The iPhone keeps Talk, Siri, Share,
-Controls, the browser takeover, places capture, onboarding, the Mail desk and the box's settings.
-
-To build and run it on your Mac:
-
-1. `xcodegen generate`, then open `Ari.xcodeproj`.
-2. In `Config/Local.xcconfig` (see above), set `DEVELOPMENT_TEAM`. The Mac app's bundle identifier
-   is the iPhone's with `.mac` on the end, so a bundle identifier of your own covers both.
-3. Choose the **AriMac** scheme and **My Mac**, and Run (⌘R). Or from Terminal:
-   `xcodebuild -project Ari.xcodeproj -scheme AriMac -configuration Release -derivedDataPath build`,
-   then copy `build/Build/Products/Release/Kumo.app` to `/Applications`.
-4. Connect with your box's address and a token or a fresh code from `ito pair`, as on the phone.
-   Clicking an `ito://pair` link on the Mac fills both in.
-
-⌘↩ sends and Return makes a new line (Settings can swap them); in the quick window Return sends.
-⌘N starts a thread, ⌘1 is Kumo and ⌘2 to ⌘5 open Life. If another app already has ⌥Space,
-Settings offers ⌃⌥Space. Kumo keeps its stream open while it runs, in the menu bar or its window,
-and notifies from it, so the Mac needs no push set up; closing the window leaves Kumo in the menu
-bar.
-
-**How it's shared.** The Mac target compiles the phone's views from `Ari/` in place, less the
-iPhone-only folders listed in `project.yml`, so a fix to the chat, a card or a Life page lands on
-both. Where the Mac differs, the shared file has a small `#if os(iOS)` guard;
-`Mac/Platform/PhoneShims.swift` stands in for the few UIKit names and iPhone-only modifiers the
-views use (`UIImage`, `fullScreenCover`, a navigation bar's title mode). `Mac/` holds only what's
-the Mac's own: the window and sidebar, Reflect, the quick window and its hot key, the menu bar
-Desk, notifications and Settings. Build (Mac) in CI keeps it building: when a phone change breaks
-it, guard the iPhone-only part or add a stand-in. A new screen lands on the phone first; the Mac
-gains one only for reading or writing that's clearly better on a big screen.
-
-In debug builds, `ARI_STILL` and `ARI_CLOCK` run the Mac on the phone's samples too, `ARI_PANE`
-opens `journal`, `places`, `people`, `made`, `reflect`, `desk` or `settings`, `ARI_QUICK` asks the
-quick window a question, and `ARI_SERVER`, `ARI_TOKEN`, `ARI_SAY` and `ARI_DRAFT` work as on the
-phone.
+Kumo for the Mac is moving onto the new store in its own pull request, after this one: until then
+this branch builds the iPhone app and its share extension only.
 
 ## Tests
 
@@ -326,15 +268,18 @@ read before changing these parts.
 
 [protocol](protocol) is ito-core's
 [protocol directory](https://github.com/akai-ito/ito-core/tree/main/protocol), copied byte for byte
-at the commit in [protocol.pin](protocol.pin): the spec, the guarantees and the transcripts, with
-the generator and TypeScript types its pages link to. Ari never changes it; the protocol changes in
-ito-core first. To move to a newer one:
+at the commit in [protocol.pin](protocol.pin): the spec and the transcripts. Ari never changes it;
+the protocol changes in ito-core first. To move to a newer one:
 
 ```sh
 .github/scripts/sync-protocol main   # or any commit on ito-core's main branch
+tools/wire.py                        # write the wire types again
 ```
 
-Then commit `protocol` and `protocol.pin` together. CI fails whenever the copy and the pin disagree.
+Then commit `protocol`, `protocol.pin` and `Wire/Generated.swift` together. CI fails whenever the
+copy and the pin disagree, or the wire types don't match the spec. While the app moves to a
+protocol still in review, [protocol.branch](protocol.branch) names ito-core's branch it's pinned
+on; it goes once that merges.
 
 ## Formatting
 
@@ -342,7 +287,7 @@ CI checks the Swift with the swift-format that comes with Xcode, configured in
 [.swift-format](.swift-format). To format everything:
 
 ```sh
-swift format format --in-place --recursive Ari Mac AriKit
+swift format format --in-place --recursive Ari AriShare AriKit
 ```
 
 ## Licence
