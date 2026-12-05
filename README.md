@@ -197,40 +197,14 @@ this branch builds the iPhone app and its share extension only.
 swift test --package-path AriKit
 ```
 
-Most tests play ito-core's [golden transcripts](protocol/transcripts), one per scenario, at two
-levels:
+They run against ito-core's own golden transcripts in [protocol/transcripts](protocol/transcripts),
+the same ones its server is tested with:
 
-- **The store.** Each event, send, Stop, Try again and answer in a transcript goes to the store.
-  It must end as the transcript's own messages do, read from its JSON, with no message shown
-  twice, no text revised and no status outliving its turn.
-- **The client.** The transcript's server sits behind the transport, its network drops and
-  restarts happen on cue, and a test clock stands in for time. Ari must make exactly the
-  transcript's requests, in order, and end with the store's conversation. More tests cover what the
-  transcripts don't: a silent connection, Stop while reconnecting or before the turn is announced,
-  Retry-After, a rejected token and a restart with messages waiting.
-
-Other tests check that every event and answer decodes, that what Ari doesn't know is tolerated,
-and that the models know every event type, required field and value in the pinned spec.
-
-A few tests run against a real server and are skipped unless you point them at one. In an
-[ito-core](https://github.com/akai-ito/ito-core) clone, run `node bin/ito.ts serve --engine demo`,
-which answers without an agent and prints a token on its first run; then:
-
-```sh
-ITO_SERVER=http://127.0.0.1:8787 ITO_TOKEN=<token> swift test --package-path AriKit
-```
-
-With `ITO_PAIRING_CODE` set to a fresh code from `node bin/ito.ts pair`, they pair too.
-
-The app's own interactions have UI tests in [AriUITests](AriUITests): sending, Stop, Try again,
-answering an ask, links, the trail, the long-press menu, Settings, and the
-conversation's scrolling (margins, following, the keyboard). They drive the app as you would,
-against the demo engine, so they're opt in: connect Ari to a demo server in the Simulator once,
-then run
-
-```sh
-xcodebuild test -project Ari.xcodeproj -scheme AriUITests -destination 'platform=iOS Simulator,name=<simulator>'
-```
+- **The wire.** Every answer and change the server recorded reads into the types generated from
+  its spec, and no change is of a kind the app doesn't know.
+- **The store.** Every transcript's changes apply in order and leave the cursor at the newest; a
+  streamed reply ends as the server says it, pieces heard twice included; a change no newer than
+  its kind's read is already in; and the offline copy comes back as it was.
 
 ## Things that bit us
 
