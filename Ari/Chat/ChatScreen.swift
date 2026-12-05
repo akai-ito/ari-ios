@@ -56,12 +56,15 @@ struct ChatScreen: View {
         }
     }
 
-    private func send(_ text: String) {
+    private func send(_ text: String, _ attachments: [String]) {
         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !words.isEmpty else { return }
+        guard !words.isEmpty || !attachments.isEmpty else { return }
         let said = replyingTo.map { ChatRowsCache.replying(to: $0, with: words) } ?? words
         replyingTo = nil
-        sync.send(Wire.NewMessage(id: "msg-\(UUID().uuidString.lowercased())", thread: thread, text: said))
+        sync.send(
+            Wire.NewMessage(
+                id: "msg-\(UUID().uuidString.lowercased())", thread: thread, text: said,
+                attachments: attachments.isEmpty ? nil : attachments))
     }
 
     private func stop(_ turn: String) {
@@ -138,7 +141,14 @@ private struct RowView: View {
         case .day(let day):
             DayDivider(day: Day(rawValue: day))
         case .yours(let message, let quote, let body):
-            YourBubble(text: body, quote: quote, at: message.at)
+            VStack(alignment: .trailing, spacing: 6) {
+                if !message.attachments.isEmpty {
+                    MessageAttachments(attachments: message.attachments)
+                        .padding(.trailing, 16)
+                }
+                if !body.isEmpty { YourBubble(text: body, quote: quote, at: message.at) }
+            }
+            .frame(maxWidth: .infinity, alignment: .trailing)
                 .swipeToReply { reply(message) }
                 .contextMenu { MessageMenu(text: message.text, reply: { reply(message) }) }
         case .sending(let message, let refused):
