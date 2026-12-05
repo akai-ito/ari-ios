@@ -36,6 +36,9 @@ struct MainView: View {
                         }
                 }
             }
+            Tab("Life", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", value: .life) {
+                LifeView()
+            }
         }
         .sheet(isPresented: $showsSettings) {
             SettingsView(model: model)
@@ -46,6 +49,7 @@ struct MainView: View {
                 switch ProcessInfo.processInfo.environment["ARI_OPEN"] {
                 case "settings": showsSettings = true
                 case "chat": place = .chat
+                case "life": place = .life
                 default: break
                 }
             }
