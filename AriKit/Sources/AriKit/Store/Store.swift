@@ -22,6 +22,8 @@ public final class Store {
     public internal(set) var comingUp: [Wire.CalendarItem] = []
     public internal(set) var backup: Wire.Backup?
     public internal(set) var onboarding: Wire.Onboarding?
+    /// Kumo's browser: idle, working, needing your hand, or taken over.
+    public internal(set) var browser: Wire.BrowserState?
     public internal(set) var circleOrder: [String] = []
 
     public internal(set) var threads: [String: Wire.Thread] = [:]
@@ -72,7 +74,7 @@ public final class Store {
         case settings, thread, message, turn, step, ask, done, card, deskLine = "desk_line"
         case wakeUp = "wake_up", issue, access, device, pause, page, attachment, file, motion, made
         case track, question, dream, capability, calendar, place, visit, circleOrder = "circle_order"
-        case share, backup, onboarding
+        case share, backup, onboarding, browser
     }
 
     // MARK: - Reads
@@ -260,6 +262,7 @@ public final class Store {
         case .share(let c): shares[c.key] = c.value
         case .backup(let c): backup = c.value
         case .onboarding(let c): onboarding = c.value
+        case .browser(let c): browser = c.value
         case .reset, .unknown: break
         }
     }
@@ -312,6 +315,7 @@ extension Wire.Change {
         case .share(let c): c.id
         case .backup(let c): c.id
         case .onboarding(let c): c.id
+        case .browser(let c): c.id
         case .message(.unknown), .card(.unknown), .wakeUp(.unknown), .issue(.unknown),
             .device(.unknown), .page(.unknown), .attachment(.unknown), .motion(.unknown),
             .made(.unknown), .reset, .unknown:
@@ -351,7 +355,15 @@ extension Wire.Change {
         case .share: .share
         case .backup: .backup
         case .onboarding: .onboarding
+        case .browser: .browser
         case .reset, .unknown: nil
         }
+    }
+}
+
+extension Store {
+    public func take(browser: Wire.BrowserState) {
+        self.browser = browser
+        revision &+= 1
     }
 }

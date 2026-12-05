@@ -733,6 +733,46 @@ extension Wire {
         public static let allCases: [BlockKind] = [.plan, .guess, .hold]
     }
 
+    public struct BrowserChange: Codable, Hashable, Sendable {
+        public var id: Int
+        public var at: Date
+        public var kind: String
+        public var op: String
+        public var key: String
+        public var value: Wire.BrowserState
+
+        enum CodingKeys: String, CodingKey {
+            case id = "id"
+            case at = "at"
+            case kind = "kind"
+            case op = "op"
+            case key = "key"
+            case value = "value"
+        }
+
+        public init(
+            id: Int, at: Date, kind: String = "browser", op: String = "put",
+            key: String = "browser", value: Wire.BrowserState
+        ) {
+            self.id = id
+            self.at = at
+            self.kind = kind
+            self.op = op
+            self.key = key
+            self.value = value
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(Int.self, forKey: .id)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "browser"
+            self.op = try c.decodeIfPresent(String.self, forKey: .op) ?? "put"
+            self.key = try c.decodeIfPresent(String.self, forKey: .key) ?? "browser"
+            self.value = try c.decode(Wire.BrowserState.self, forKey: .value)
+        }
+    }
+
     /// How Kumo's browser stands: idle, working, needing your hand, or taken over by you.
     public struct BrowserState: Codable, Hashable, Sendable {
         public var state: String
@@ -1292,6 +1332,7 @@ extension Wire {
         case ask(Wire.AskChange)
         case attachment(Wire.AttachmentChange)
         case backup(Wire.BackupChange)
+        case browser(Wire.BrowserChange)
         case calendar(Wire.CalendarChange)
         case capability(Wire.CapabilityChange)
         case card(Wire.CardChange)
@@ -1334,6 +1375,7 @@ extension Wire {
             case "ask": self = .ask(try Wire.AskChange(from: decoder))
             case "attachment": self = .attachment(try Wire.AttachmentChange(from: decoder))
             case "backup": self = .backup(try Wire.BackupChange(from: decoder))
+            case "browser": self = .browser(try Wire.BrowserChange(from: decoder))
             case "calendar": self = .calendar(try Wire.CalendarChange(from: decoder))
             case "capability": self = .capability(try Wire.CapabilityChange(from: decoder))
             case "card": self = .card(try Wire.CardChange(from: decoder))
@@ -1371,6 +1413,7 @@ extension Wire {
             case .ask(let value): try value.encode(to: encoder)
             case .attachment(let value): try value.encode(to: encoder)
             case .backup(let value): try value.encode(to: encoder)
+            case .browser(let value): try value.encode(to: encoder)
             case .calendar(let value): try value.encode(to: encoder)
             case .capability(let value): try value.encode(to: encoder)
             case .card(let value): try value.encode(to: encoder)

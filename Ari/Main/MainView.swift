@@ -41,6 +41,7 @@ struct MainView: View {
                 LifeView()
             }
         }
+        .overlay(alignment: .top) { BrowserBanner() }
         .sheet(isPresented: $showsSettings) {
             SettingsView(model: model)
         }
