@@ -1,3 +1,4 @@
+import AppIntents
 import AriKit
 import UIKit
 import UserNotifications
@@ -15,6 +16,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         _ application: UIApplication,
         didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        // Siri's and Shortcuts' intents send through the same model.
+        let model = model
+        AppDependencyManager.shared.add(dependency: model)
         let center = UNUserNotificationCenter.current()
         center.delegate = self
         let reply = UNTextInputNotificationAction(

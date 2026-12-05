@@ -17,6 +17,8 @@ enum LifeRoute: Hashable {
 /// Life: your days, places, people, what's going on and what Kumo keeps, with a search over all of
 /// it that Kumo answers first.
 struct LifeView: View {
+    var opening: Binding<String?> = .constant(nil)
+
     @Environment(Store.self) private var store
     @State private var path = NavigationPath()
     @State private var section = Section.days
@@ -68,6 +70,11 @@ struct LifeView: View {
                     }
                     .accessibilityLabel("What Kumo knows about you")
                 }
+            }
+            .onChange(of: opening.wrappedValue, initial: true) { _, address in
+                guard let address else { return }
+                path.append(LifeRoute.page(address))
+                opening.wrappedValue = nil
             }
             .navigationDestination(for: LifeRoute.self) { route in
                 switch route {

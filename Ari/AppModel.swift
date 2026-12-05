@@ -17,6 +17,8 @@ final class AppModel {
     var isLooking = false
     /// A thread a notification opened, for the chat to show.
     var opening: String?
+    /// A page of memory Spotlight opened, for Life to show.
+    var openingPage: String?
 
     /// Where you've been, sent to the server in batches: visits and big moves always, live GPS
     /// only while you're on the move.

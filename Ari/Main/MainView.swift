@@ -1,4 +1,5 @@
 import AriKit
+import CoreSpotlight
 import SwiftUI
 
 /// Ito's places: the Desk, where Kumo is; Chat, the one conversation with Kumo; and Life. Settings
@@ -38,10 +39,17 @@ struct MainView: View {
                 }
             }
             Tab("Life", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", value: .life) {
-                LifeView()
+                LifeView(opening: Binding(get: { model.openingPage }, set: { model.openingPage = $0 }))
             }
         }
         .overlay(alignment: .top) { BrowserBanner() }
+        .onChange(of: store.pages.count, initial: true) { _, _ in Spotlight.update(store.pages) }
+        // A page found in Spotlight opens in Life.
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let address = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+            place = .life
+            model.openingPage = address
+        }
         .sheet(isPresented: $showsSettings) {
             SettingsView(model: model)
         }
