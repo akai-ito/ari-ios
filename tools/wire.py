@@ -315,7 +315,7 @@ class Generator:
             if "application/json" in content:
                 swift, nullable = self.type_of(content["application/json"].get("schema", {}))
                 result = swift + ("?" if nullable else "")
-            elif content:
+            elif content or (method == "get" and status != "204"):
                 result = "Data"
         o = self.out
         o += doc(op.get("description") or op.get("summary"), "    ")

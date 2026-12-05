@@ -28,16 +28,8 @@ targets:
     sources:
       - path: Ari
         type: syncedFolder
-      # Code the app shares with its extensions.
-      - path: Shared
     dependencies:
       - package: AriKit
-      # The notification service extension decrypts each push on the iPhone.
-      - target: AriNotificationService
-      # Share to Ari, from any app's share sheet.
-      - target: AriShare
-      # Talk to Ari from Control Centre, the Lock Screen or the Action button.
-      - target: AriControls
     settings:
       base:
         # Push, time-sensitive asks, and the app group the notification extension shares.
@@ -54,9 +46,6 @@ targets:
         # Only to bring back Life after you hid it to show Ito to someone, and before Kumo
         # gets full access to your box.
         INFOPLIST_KEY_NSFaceIDUsageDescription: "Ito checks it's you before it shows Life again or gives Kumo full access to your box."
-        # Talking with Kumo on a call, or answering its question aloud: your voice goes to your
-        # server.
-        INFOPLIST_KEY_NSMicrophoneUsageDescription: "Ito listens on a call, or when you answer Kumo aloud, and sends your voice to your server."
         # Opening an event from Coming up in Apple's own event view.
         INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription: "Ito opens the events on your Desk in Calendar's own view, so you can see and edit them."
         # Location: the town for the weather on the Desk, with While Using; and Places, the trail
@@ -91,9 +80,8 @@ targets:
         CFBundleURLTypes:
           - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).pair
             CFBundleURLSchemes: [ito]
-        # A call with Ari carries on locked and in your pocket; places' live GPS carries on while
-        # you're moving with Ito closed.
-        UIBackgroundModes: [audio, voip, location]
+        # Places' live GPS carries on while you're moving with Ito closed.
+        UIBackgroundModes: [location]
         # Siri answers to Kumo as well as Ito: "Ask Kumo".
         INAlternativeAppNames:
           - INAlternativeAppName: Kumo
@@ -113,183 +101,3 @@ targets:
     scheme:
       testTargets:
         - package: AriKit/AriKitTests
-  AriNotificationService:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: AriNotificationService
-        excludes: ["*.entitlements"]
-    dependencies:
-      - package: AriKit
-    info:
-      path: AriNotificationService/Info.plist
-      properties:
-        CFBundleDisplayName: Ito
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.usernotifications.service
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).NotificationService
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(ARI_BUNDLE_ID).NotificationService
-        CODE_SIGN_ENTITLEMENTS: AriNotificationService/AriNotificationService.entitlements
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
-        TARGETED_DEVICE_FAMILY: "1"
-        # The system calls the extension off the main thread.
-        SWIFT_APPROACHABLE_CONCURRENCY: YES
-  AriShare:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: AriShare
-        excludes: ["*.entitlements"]
-      # Ari's colours.
-      - path: Ari/Assets.xcassets
-    dependencies:
-      - package: AriKit
-    info:
-      path: AriShare/Info.plist
-      properties:
-        CFBundleDisplayName: Ito
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.share-services
-          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).ShareViewController
-          NSExtensionAttributes:
-            NSExtensionActivationRule:
-              NSExtensionActivationSupportsText: true
-              NSExtensionActivationSupportsWebURLWithMaxCount: 1
-              NSExtensionActivationSupportsImageWithMaxCount: 10
-              NSExtensionActivationSupportsFileWithMaxCount: 10
-              NSExtensionActivationSupportsAttachmentsWithMaxCount: 10
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(ARI_BUNDLE_ID).Share
-        CODE_SIGN_ENTITLEMENTS: AriShare/AriShare.entitlements
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
-        TARGETED_DEVICE_FAMILY: "1"
-        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
-        SWIFT_APPROACHABLE_CONCURRENCY: YES
-        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
-  AriControls:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: AriControls
-      # The control's button runs the app's intent, which starts a call.
-      - path: Shared
-    info:
-      path: AriControls/Info.plist
-      properties:
-        CFBundleDisplayName: Ito
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: $(ARI_BUNDLE_ID).Controls
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
-        TARGETED_DEVICE_FAMILY: "1"
-        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
-        SWIFT_APPROACHABLE_CONCURRENCY: YES
-  # Kumo for the Mac: a small app for writing, quick questions and reading back. It draws with the
-  # phone's own views, compiled from Ari/ in place, less what only the iPhone does; Mac/ holds what
-  # only the Mac has. See README's "Kumo for the Mac".
-  AriMac:
-    type: application
-    platform: macOS
-    sources:
-      - path: Ari
-        excludes:
-          # The iPhone app itself: its scene, delegate, model and tabs.
-          - AriApp.swift
-          - AppDelegate.swift
-          - AppModel.swift
-          - Main/MainView.swift
-          - Main/LaunchRefreshes.swift
-          - "*.entitlements"
-          # What only the iPhone does: Talk, Siri, onboarding, scanning a code, places capture,
-          # the phone's contacts, the browser takeover, and the box's settings.
-          - Talk
-          - Siri
-          - Onboarding
-          - Connect/CodeScanner.swift
-          - Places
-          - Whereabouts
-          - People
-          - Hands/TakeoverWindow.swift
-          - Hands/TakeoverScreen.swift
-          - Hands/PageSurface.swift
-          - Settings/AppIcon.swift
-          - Settings/CapabilityView.swift
-          - Settings/DreamingSettings.swift
-          - Settings/FullAccessSettings.swift
-          - Settings/KumoSettings.swift
-          - Settings/MemoryBackupView.swift
-          - Settings/ModelPickerView.swift
-          - Settings/SettingsView.swift
-          - Settings/SetupSheet.swift
-      - path: Mac
-        excludes: ["*.entitlements"]
-    dependencies:
-      - package: AriKit
-    settings:
-      base:
-        PRODUCT_NAME: Kumo
-        # Its own app beside the iPhone's, named after the same identifier.
-        PRODUCT_BUNDLE_IDENTIFIER: $(ARI_BUNDLE_ID).mac
-        # Sandboxed: the box over the network, files you pick to attach, and the events you add.
-        CODE_SIGN_ENTITLEMENTS: Mac/Kumo.entitlements
-        ENABLE_HARDENED_RUNTIME: YES
-        MARKETING_VERSION: "0.1.0"
-        CURRENT_PROJECT_VERSION: "1"
-        GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Kumo
-        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        # Add, on an event Kumo suggests: the Mac has no sheet for a new event as the phone does.
-        INFOPLIST_KEY_NSCalendarsWriteOnlyAccessUsageDescription: "Kumo adds the events it suggests to your calendar when you tap Add."
-        ENABLE_PREVIEWS: YES
-        ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: YES
-        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-        SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
-        SWIFT_APPROACHABLE_CONCURRENCY: YES
-    # ito://pair links from `ito pair`, and a thread's link, open in Kumo too.
-    info:
-      path: Config/Kumo-Info.plist
-      properties:
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        CFBundleURLTypes:
-          - CFBundleURLName: $(PRODUCT_BUNDLE_IDENTIFIER).pair
-            CFBundleURLSchemes: [ito]
-    preBuildScripts:
-      - name: Check the project is up to date
-        basedOnDependencyAnalysis: false
-        inputFiles:
-          - $(SRCROOT)/project.yml
-          - $(PROJECT_FILE_PATH)/project.pbxproj
-        script: |
-          if [ "$SRCROOT/project.yml" -nt "$PROJECT_FILE_PATH/project.pbxproj" ]; then
-            echo "error: project.yml has changed since Ari.xcodeproj was made. Run xcodegen generate."
-            exit 1
-          fi
-  # The app's interactions, driven as you would on the phone. Opt in: they need ito-core's demo
-  # engine running and Ari connected to it in the Simulator, so CI doesn't run them (see README).
-  AriUITests:
-    type: bundle.ui-testing
-    platform: iOS
-    sources: [AriUITests]
-    dependencies:
-      - target: Ari
-    settings:
-      base:
-        GENERATE_INFOPLIST_FILE: YES
-        TEST_TARGET_NAME: Ari
-    scheme:
-      testTargets: [AriUITests]

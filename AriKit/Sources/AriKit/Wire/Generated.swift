@@ -7930,8 +7930,8 @@ extension Ito {
     }
 
     /// Download an attachment's bytes. A Range header gets part of them.
-    public func getAttachment(attachment: String) async throws(ItoProblem) {
-        _ = try await send(
+    public func getAttachment(attachment: String) async throws(ItoProblem) -> Data {
+        return try await send(
             "GET", "/v1/attachments/\(Wire.segment(attachment))", query: [], body: nil,
             type: "application/json")
     }

@@ -101,7 +101,7 @@ struct ConnectView: View {
                     .buttonStyle(.plain)
             }
             Spacer()
-            Text("Ito speaks protocol \(ProtocolVersion.supported.description)")
+            Text("Ito speaks protocol \(Connector.protocolVersion)")
                 .font(.caption)
                 .foregroundStyle(.ariTertiary)
         }
@@ -115,7 +115,7 @@ struct ConnectView: View {
             guard let link = URL(string: text.trimmingCharacters(in: .whitespaces)),
                 let pairing = Connector.pairing(from: link)
             else { return }
-            use(PairingLink(address: pairing.address, code: pairing.code))
+            use(pairing)
         }
         .task {
             if let pairing { use(pairing) }
@@ -126,16 +126,19 @@ struct ConnectView: View {
                     guard let link = URL(string: text), let pairing = Connector.pairing(from: link)
                     else { return false }
                     scanning = false
-                    use(PairingLink(address: pairing.address, code: pairing.code))
+                    use(pairing)
                     return true
                 }
             }
         #endif
         #if DEBUG
+            // ARI_ADDRESS and ARI_TOKEN connect at once, for the Simulator and screenshots.
             .task {
-                guard let debug = DebugScript.connection else { return }
-                address = debug.address
-                token = debug.token
+                let environment = ProcessInfo.processInfo.environment
+                guard let given = environment["ARI_ADDRESS"], let secret = environment["ARI_TOKEN"]
+                else { return }
+                address = given
+                token = secret
                 connect()
             }
         #endif
@@ -166,8 +169,7 @@ struct ConnectView: View {
                         address: address, code: secret, deviceName: Self.deviceName)
                     : try await Connector().connect(to: address, token: Token(secret))
                 let server = connection.server
-                reached =
-                    "Reached Ito \(server.version) on \(server.name) · protocol \(server.protocolVersion)"
+                reached = "Reached Ito \(server.version) on \(server.name) · protocol \(server.protocol)"
                 poses.set(.resting)
                 try? await Task.sleep(for: .seconds(1.2))
                 connected(connection)
@@ -182,34 +184,8 @@ struct ConnectView: View {
         }
     }
 
-    /// Each problem in plain words, saying what to do about it where there's something to do.
     static func describe(_ error: ConnectError) -> String {
-        switch error {
-        case .address(.empty):
-            "Enter your server's address."
-        case .address(.notAnAddress):
-            "That doesn't look like an address. Try one like studio.your-tailnet.ts.net:8787."
-        case .address(.insecure):
-            "Ito only connects over HTTPS, except to this device."
-        case .unreachable:
-            "Nothing answered at that address. Is the server running, and on your tailnet?"
-        case .notIto:
-            "Something answered, but it isn't an Ito server."
-        case .protocolMismatch(let mismatch):
-            switch mismatch.update {
-            case .ari: "This server speaks a newer protocol than this Ito. Update Ito."
-            case .server:
-                "This server speaks an older protocol than Ito. Update Ito on your server."
-            }
-        case .pairingCodeRejected(let refusal):
-            [refusal?.message, refusal?.detail].compactMap(\.self).joined(separator: " ").nonEmpty
-                ?? "That pairing code has expired or was already used. Run ito pair for a new one."
-        case .tokenRejected(let refusal):
-            refusal?.message
-                ?? "The server didn't accept that token. Check it, or make a new one with ito token new."
-        case .refused(let status, let refusal):
-            refusal?.message ?? "The server refused, with status \(status)."
-        }
+        error.message
     }
 }
 
@@ -222,16 +198,6 @@ extension ConnectView {
             Host.current().localizedName ?? "Mac"
         #endif
     }
-}
-
-/// The address and code from `ito pair`'s QR code: `ito://pair?address=…&code=…`.
-struct PairingLink: Equatable, Sendable {
-    let address: String
-    let code: String
-}
-
-extension String {
-    fileprivate var nonEmpty: String? { isEmpty ? nil : self }
 }
 
 /// A field in a thin outline, with its name above it.
