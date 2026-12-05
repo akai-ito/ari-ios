@@ -31,7 +31,9 @@ final class AppModel {
 
     private static let addressKey = "server-address"
 
-    init(tokens: any TokenStore = KeychainTokenStore(), defaults: UserDefaults = .standard) {
+    @ObservationIgnored let group = AppGroup.forThisApp()
+
+    init(tokens: any TokenStore = AppGroup.forThisApp().tokens, defaults: UserDefaults = .standard) {
         self.tokens = tokens
         self.defaults = defaults
         let queue = (try? TrailQueue.applicationSupport()) ?? TrailQueue(directory: URL.temporaryDirectory.appending(path: "trail"))
@@ -50,6 +52,8 @@ final class AppModel {
     func connected(_ connection: Connection) {
         try? tokens.save(connection.token, for: connection.address)
         defaults.set(connection.address.description, forKey: Self.addressKey)
+        // The share extension reads the server from the app group.
+        group.address = connection.address
         lastAddress = connection.address.description
         pairing = nil
         sync?.close()
@@ -87,8 +91,12 @@ final class AppModel {
         }
     }
 
-    /// Back on screen: send what the trail holds, the time zone, and guesses at unnamed places.
+    /// Back on screen: send what the trail holds, the time zone, shares that waited, and guesses at
+    /// unnamed places.
     func cameBack() {
+        if let ito = sync?.ito, let folder = group.waitingShares {
+            Task { await WaitingShare.sendWaiting(in: folder, with: ito) }
+        }
         whereabouts.refresh()
         Task { await places.uploads.send() }
         if let sync { PlaceGuesser.shared.guess(Array(sync.store.places.values), with: sync.ito) }
