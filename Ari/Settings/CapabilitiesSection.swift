@@ -48,7 +48,7 @@ struct CapabilitiesSection: View {
 extension Wire.Capability: Identifiable {}
 
 /// One capability: set it up, sign in, or turn it off.
-private struct CapabilitySheet: View {
+struct CapabilitySheet: View {
     let id: String
 
     @Environment(Store.self) private var store

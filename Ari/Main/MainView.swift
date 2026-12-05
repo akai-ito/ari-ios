@@ -43,6 +43,15 @@ struct MainView: View {
         .sheet(isPresented: $showsSettings) {
             SettingsView(model: model)
         }
+        // Getting started covers the app until it's done; an older server says nothing of it.
+        .fullScreenCover(isPresented: Binding(
+            get: { store.onboarding.map { $0.state != .done } ?? false },
+            set: { _ in }
+        )) {
+            OnboardingView()
+                .environment(store)
+                .environment(sync)
+        }
         #if DEBUG
             // ARI_OPEN opens a place at launch, for checking it and for screenshots.
             .task {
