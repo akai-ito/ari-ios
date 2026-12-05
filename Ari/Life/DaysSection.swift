@@ -10,7 +10,9 @@ struct DaysSection: View {
     @State private var read: Wire.LifeDays?
 
     enum Zoom: String, CaseIterable, Identifiable {
-        case week = "Week", month = "Month", year = "Year"
+        case week = "Week"
+        case month = "Month"
+        case year = "Year"
         var id: String { rawValue }
     }
 
@@ -42,10 +44,13 @@ struct DaysSection: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ForEach(weeks, id: \.start) { week in
                         HStack(alignment: .firstTextBaseline) {
-                            Text(week.start.start()?.formatted(.dateTime.day().month(.abbreviated)) ?? week.start.rawValue)
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.ariTertiary)
-                                .frame(width: 56, alignment: .leading)
+                            Text(
+                                week.start.start()?.formatted(.dateTime.day().month(.abbreviated))
+                                    ?? week.start.rawValue
+                            )
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.ariTertiary)
+                            .frame(width: 56, alignment: .leading)
                             Text(week.line ?? "").font(.subheadline).foregroundStyle(.ariSecondary)
                         }
                     }
@@ -65,7 +70,8 @@ struct DaysSection: View {
                 ForEach(read?.days ?? [], id: \.day) { day in
                     NavigationLink(value: LifeRoute.day(day.day)) {
                         LifeRow(
-                            title: day.day.start()?.formatted(.dateTime.weekday(.wide).day().month(.wide)) ?? day.day.rawValue,
+                            title: day.day.start()?.formatted(
+                                .dateTime.weekday(.wide).day().month(.wide)) ?? day.day.rawValue,
                             detail: day.gist,
                             trailing: day.places.map { $0 == 0 ? nil : "\($0) places" } ?? nil)
                     }
@@ -88,7 +94,8 @@ struct DaysSection: View {
         case .month:
             let start = calendar.dateInterval(of: .month, for: now)?.start ?? now
             let first = calendar.date(byAdding: .month, value: offset, to: start) ?? start
-            let last = calendar.date(byAdding: DateComponents(month: 1, day: -1), to: first) ?? first
+            let last =
+                calendar.date(byAdding: DateComponents(month: 1, day: -1), to: first) ?? first
             return (Day(first), Day(last))
         case .year:
             let start = calendar.dateInterval(of: .year, for: now)?.start ?? now
@@ -103,7 +110,8 @@ struct DaysSection: View {
         guard let start = first.start() else { return first.rawValue }
         switch zoom {
         case .week:
-            return "\(start.formatted(.dateTime.day().month(.abbreviated)))–\(last.start()?.formatted(.dateTime.day().month(.abbreviated)) ?? "")"
+            return
+                "\(start.formatted(.dateTime.day().month(.abbreviated)))–\(last.start()?.formatted(.dateTime.day().month(.abbreviated)) ?? "")"
         case .month: return start.formatted(.dateTime.month(.wide).year())
         case .year: return start.formatted(.dateTime.year())
         }
@@ -140,17 +148,24 @@ struct DayPage: View {
                                 VisitLine(visit: visit, place: place.shownName)
                             }
                         } else {
-                            VisitLine(visit: visit, place: visit.candidates.isEmpty ? "Somewhere" : "One of \(visit.candidates.count) places")
+                            VisitLine(
+                                visit: visit,
+                                place: visit.candidates.isEmpty
+                                    ? "Somewhere" : "One of \(visit.candidates.count) places")
                         }
                     } else if let move = item.move {
-                        Text("\(move.minutes) min · \(move.kilometres, format: .number.precision(.fractionLength(1))) km")
-                            .font(.caption)
-                            .foregroundStyle(.ariTertiary)
+                        Text(
+                            "\(move.minutes) min · \(move.kilometres, format: .number.precision(.fractionLength(1))) km"
+                        )
+                        .font(.caption)
+                        .foregroundStyle(.ariTertiary)
                     }
                 }
             }
         }
-        .navigationTitle(day.start()?.formatted(.dateTime.weekday(.wide).day().month(.wide)) ?? day.rawValue)
+        .navigationTitle(
+            day.start()?.formatted(.dateTime.weekday(.wide).day().month(.wide)) ?? day.rawValue
+        )
         .navigationBarTitleDisplayMode(.inline)
         .task { thread = try? await sync.ito.dayThread(day: day) }
     }
@@ -162,13 +177,17 @@ struct VisitLine: View {
 
     var body: some View {
         HStack {
-            Text(visit.arrivedAt.formatted(DeskTime.time)).font(.subheadline.monospacedDigit()).foregroundStyle(.ariSecondary)
+            Text(visit.arrivedAt.formatted(DeskTime.time)).font(.subheadline.monospacedDigit())
+                .foregroundStyle(.ariSecondary)
             Text(place)
             Spacer()
             if let left = visit.departedAt {
-                Text(Duration.seconds(left.timeIntervalSince(visit.arrivedAt)).formatted(.units(allowed: [.hours, .minutes], width: .narrow)))
-                    .font(.caption)
-                    .foregroundStyle(.ariTertiary)
+                Text(
+                    Duration.seconds(left.timeIntervalSince(visit.arrivedAt)).formatted(
+                        .units(allowed: [.hours, .minutes], width: .narrow))
+                )
+                .font(.caption)
+                .foregroundStyle(.ariTertiary)
             }
         }
     }

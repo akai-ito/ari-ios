@@ -87,9 +87,11 @@ private struct Conversation: View {
         ScrollView {
             VStack(spacing: 0) {
                 ForEach(rows) { row in
-                    RowView(row: row, timesPull: timesPull, loadingEarlier: loadingEarlier,
-                        reply: reply, loadEarlier: loadEarlier)
-                        .id(row.id)
+                    RowView(
+                        row: row, timesPull: timesPull, loadingEarlier: loadingEarlier,
+                        reply: reply, loadEarlier: loadEarlier
+                    )
+                    .id(row.id)
                 }
             }
             .padding(.vertical, 12)
@@ -149,8 +151,8 @@ private struct RowView: View {
                 if !body.isEmpty { YourBubble(text: body, quote: quote, at: message.at) }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-                .swipeToReply { reply(message) }
-                .contextMenu { MessageMenu(text: message.text, reply: { reply(message) }) }
+            .swipeToReply { reply(message) }
+            .contextMenu { MessageMenu(text: message.text, reply: { reply(message) }) }
         case .sending(let message, let refused):
             SendingBubble(message: message, refused: refused)
         case .kumo(let message, let document, let from, let streaming):

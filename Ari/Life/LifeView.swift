@@ -26,7 +26,11 @@ struct LifeView: View {
     @State private var searching = false
 
     enum Section: String, CaseIterable, Identifiable {
-        case days = "Days", places = "Places", people = "People", goingOn = "Going on", library = "Library"
+        case days = "Days"
+        case places = "Places"
+        case people = "People"
+        case goingOn = "Going on"
+        case library = "Library"
         var id: String { rawValue }
     }
 
@@ -110,21 +114,27 @@ private struct LifeSearchResults: View {
                 if !found.places.isEmpty {
                     Section("Places") {
                         ForEach(found.places, id: \.id) { place in
-                            NavigationLink(value: LifeRoute.place(place.id)) { Text(place.shownName) }
+                            NavigationLink(value: LifeRoute.place(place.id)) {
+                                Text(place.shownName)
+                            }
                         }
                     }
                 }
                 if !found.people.isEmpty {
                     Section("People") {
                         ForEach(found.people, id: \.address) { person in
-                            NavigationLink(value: LifeRoute.person(person.address)) { Text(person.name) }
+                            NavigationLink(value: LifeRoute.person(person.address)) {
+                                Text(person.name)
+                            }
                         }
                     }
                 }
                 if !found.goingOn.isEmpty {
                     Section("Going on") {
                         ForEach(found.goingOn, id: \.id) { motion in
-                            NavigationLink(value: LifeRoute.motion(motion.id)) { Text(motion.title) }
+                            NavigationLink(value: LifeRoute.motion(motion.id)) {
+                                Text(motion.title)
+                            }
                         }
                     }
                 }
@@ -186,8 +196,11 @@ struct LifeRow: View {
                 }
             }
             Spacer(minLength: 8)
-            if let trailing { Text(trailing).font(.footnote.monospacedDigit()).foregroundStyle(.ariTertiary) }
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.ariTertiary)
+            if let trailing {
+                Text(trailing).font(.footnote.monospacedDigit()).foregroundStyle(.ariTertiary)
+            }
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(
+                .ariTertiary)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)

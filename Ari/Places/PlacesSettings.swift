@@ -63,7 +63,9 @@ struct PlacesPage: View {
             }
             .listRowBackground(Color.ariSurface)
 
-            PhotoSeedSection(seeding: model.photoSeeding, start: { model.photoSeeding.start(with: model.sync?.ito) })
+            PhotoSeedSection(
+                seeding: model.photoSeeding,
+                start: { model.photoSeeding.start(with: model.sync?.ito) })
 
             Section {
                 Button("Delete…", role: .destructive) { choosingDelete = true }

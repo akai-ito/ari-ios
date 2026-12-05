@@ -25,7 +25,9 @@ struct PlacesSection: View {
                 .buttonStyle(.plain)
             }
         }
-        .task { await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.listPlaces() } }
+        .task {
+            await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.listPlaces() }
+        }
     }
 }
 
@@ -49,7 +51,9 @@ struct PlacePageView: View {
             if let place {
                 Section {
                     LabeledContent("Kind", value: place.kind.rawValue.capitalized)
-                    LabeledContent("Time there", value: "\(Int(place.hours.rounded())) h over \(place.visits) visits")
+                    LabeledContent(
+                        "Time there",
+                        value: "\(Int(place.hours.rounded())) h over \(place.visits) visits")
                     if let guess = place.guess, place.name == nil {
                         LabeledContent("The map suggests", value: guess.name)
                     }
@@ -57,10 +61,14 @@ struct PlacePageView: View {
             }
             Section("Visits") {
                 ForEach(page?.visits ?? [], id: \.id) { visit in
-                    VisitLine(visit: visit, place: visit.arrivedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
-                        .swipeActions {
-                            Button("Wrong place?") { wrong = visit }.tint(.ariLine)
-                        }
+                    VisitLine(
+                        visit: visit,
+                        place: visit.arrivedAt.formatted(
+                            .dateTime.weekday(.abbreviated).day().month(.abbreviated))
+                    )
+                    .swipeActions {
+                        Button("Wrong place?") { wrong = visit }.tint(.ariLine)
+                    }
                 }
             }
         }
@@ -71,7 +79,9 @@ struct PlacePageView: View {
                 Menu {
                     Button("Edit", systemImage: "pencil") { editing = true }
                     Button("Split into two", systemImage: "square.split.2x1") { splitting = true }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                }
             }
         }
         .task(id: store.places[id]) { page = try? await sync.ito.placePage(place: id) }
@@ -114,7 +124,9 @@ private struct PlaceEditSheet: View {
                             Button(option.rawValue.capitalized) { kind = option }
                                 .font(.subheadline.weight(.medium))
                                 .frame(maxWidth: .infinity, minHeight: 36)
-                                .background(kind == option ? Color.ariText : Color.ariSurface, in: Capsule())
+                                .background(
+                                    kind == option ? Color.ariText : Color.ariSurface, in: Capsule()
+                                )
                                 .foregroundStyle(kind == option ? Color.ariBackground : .ariText)
                                 .buttonStyle(.plain)
                         }
@@ -124,14 +136,18 @@ private struct PlaceEditSheet: View {
                 Section {
                     Toggle("My home", isOn: $home)
                 } footer: {
-                    Text("Your one home: trips and days away are worked out from it. Naming another place Home doesn't change it.")
+                    Text(
+                        "Your one home: trips and days away are worked out from it. Naming another place Home doesn't change it."
+                    )
                 }
                 Section {
                     Button("This isn't a place", role: .destructive) {
                         save(Wire.PlaceEdit(notAPlace: true))
                     }
                 } footer: {
-                    Text("Such as a station you change at: it leaves your places, and visits there stay unnamed.")
+                    Text(
+                        "Such as a station you change at: it leaves your places, and visits there stay unnamed."
+                    )
                 }
                 if let problem = sending.problem { Text(problem).foregroundStyle(.ariSecondary) }
             }
@@ -142,10 +158,11 @@ private struct PlaceEditSheet: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         let trimmed = name.trimmingCharacters(in: .whitespaces)
-                        save(Wire.PlaceEdit(
-                            name: trimmed.isEmpty ? nil : trimmed,
-                            kind: kind == place.kind ? nil : kind,
-                            home: home == place.home ? nil : home))
+                        save(
+                            Wire.PlaceEdit(
+                                name: trimmed.isEmpty ? nil : trimmed,
+                                kind: kind == place.kind ? nil : kind,
+                                home: home == place.home ? nil : home))
                     }
                 }
             }
@@ -161,7 +178,9 @@ private struct PlaceEditSheet: View {
         let ito = sync.ito
         let id = place.id
         Task {
-            if await sending.send("save", { _ = try await ito.editPlace(edit, place: id) }) { dismiss() }
+            if await sending.send("save", { _ = try await ito.editPlace(edit, place: id) }) {
+                dismiss()
+            }
         }
     }
 }
@@ -187,7 +206,10 @@ private struct SplitSheet: View {
                 }
                 Section("Visits") {
                     ForEach(visits, id: \.id) { visit in
-                        VisitLine(visit: visit, place: visit.arrivedAt.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                        VisitLine(
+                            visit: visit,
+                            place: visit.arrivedAt.formatted(
+                                .dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                     }
                 }
                 if let problem = sending.problem { Text(problem).foregroundStyle(.ariSecondary) }
@@ -201,9 +223,14 @@ private struct SplitSheet: View {
                     Button("Split") {
                         let ito = sync.ito
                         let trimmed = name.trimmingCharacters(in: .whitespaces)
-                        let split = Wire.PlaceSplit(visits: Array(chosen), name: trimmed.isEmpty ? nil : trimmed)
+                        let split = Wire.PlaceSplit(
+                            visits: Array(chosen), name: trimmed.isEmpty ? nil : trimmed)
                         Task {
-                            if await sending.send("split", { _ = try await ito.splitPlace(split, place: id) }) { dismiss() }
+                            if await sending.send(
+                                "split", { _ = try await ito.splitPlace(split, place: id) })
+                            {
+                                dismiss()
+                            }
                         }
                     }
                     .disabled(chosen.isEmpty || chosen.count == visits.count)
@@ -252,7 +279,9 @@ private struct WrongPlaceSheet: View {
             }
             .navigationTitle("Wrong place?")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            }
         }
     }
 
@@ -266,7 +295,9 @@ private struct WrongPlaceSheet: View {
         let ito = sync.ito
         let id = visit.id
         Task {
-            if await sending.send("move", { _ = try await ito.moveVisit(edit, visit: id) }) { dismiss() }
+            if await sending.send("move", { _ = try await ito.moveVisit(edit, visit: id) }) {
+                dismiss()
+            }
         }
     }
 }

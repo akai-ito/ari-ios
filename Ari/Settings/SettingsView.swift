@@ -16,7 +16,8 @@ struct SettingsView: View {
             Form {
                 if !store.issues.isEmpty {
                     Section("What's wrong") {
-                        ForEach(store.issues.values.sorted { $0.since > $1.since }, id: \.id) { issue in
+                        ForEach(store.issues.values.sorted { $0.since > $1.since }, id: \.id) {
+                            issue in
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(issue.title).font(.subheadline.weight(.semibold))
                                 Text(issue.fix).font(.caption).foregroundStyle(.ariSecondary)
@@ -50,7 +51,9 @@ struct SettingsView: View {
                         model.disconnect()
                     }
                 } footer: {
-                    Text("Disconnecting forgets this server's token and the copy kept on this phone.")
+                    Text(
+                        "Disconnecting forgets this server's token and the copy kept on this phone."
+                    )
                 }
             }
             .formStyle(.grouped)
@@ -62,7 +65,9 @@ struct SettingsView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .task {
-                await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.listCapabilities() }
+                await sync.refresh { ito async throws(ItoProblem) in
+                    _ = try await ito.listCapabilities()
+                }
             }
         }
     }
@@ -98,31 +103,43 @@ private struct KumoSection: View {
                         let trimmed = name.trimmingCharacters(in: .whitespaces)
                         if !trimmed.isEmpty { saveSettings(sync) { $0.leadName = trimmed } }
                     }
-                Picker("Model", selection: Binding(
-                    get: { settings.model ?? "" },
-                    set: { picked in saveSettings(sync) { $0.model = picked.isEmpty ? nil : picked } }
-                )) {
+                Picker(
+                    "Model",
+                    selection: Binding(
+                        get: { settings.model ?? "" },
+                        set: { picked in
+                            saveSettings(sync) { $0.model = picked.isEmpty ? nil : picked }
+                        }
+                    )
+                ) {
                     Text("Codex's default").tag("")
                     ForEach(models, id: \.id) { option in Text(option.name).tag(option.id) }
                 }
                 if let chosen = models.first(where: { $0.id == settings.model }) ?? models.first {
-                    Picker("Thinks", selection: Binding(
-                        get: { settings.effort ?? chosen.defaultEffort },
-                        set: { effort in saveSettings(sync) { $0.effort = effort } }
-                    )) {
+                    Picker(
+                        "Thinks",
+                        selection: Binding(
+                            get: { settings.effort ?? chosen.defaultEffort },
+                            set: { effort in saveSettings(sync) { $0.effort = effort } }
+                        )
+                    ) {
                         ForEach(chosen.efforts, id: \.self) { effort in
                             Text(effort.rawValue.capitalized).tag(effort)
                         }
                     }
                 }
-                DatePicker("Dreams at", selection: Binding(
-                    get: { Self.time(settings.dreamAt) },
-                    set: { picked in saveSettings(sync) { $0.dreamAt = Self.clock(picked) } }
-                ), displayedComponents: .hourAndMinute)
-                Toggle("Compacts long chats", isOn: Binding(
-                    get: { settings.compaction.allowed },
-                    set: { on in saveSettings(sync) { $0.compaction.allowed = on } }
-                ))
+                DatePicker(
+                    "Dreams at",
+                    selection: Binding(
+                        get: { Self.time(settings.dreamAt) },
+                        set: { picked in saveSettings(sync) { $0.dreamAt = Self.clock(picked) } }
+                    ), displayedComponents: .hourAndMinute)
+                Toggle(
+                    "Compacts long chats",
+                    isOn: Binding(
+                        get: { settings.compaction.allowed },
+                        set: { on in saveSettings(sync) { $0.compaction.allowed = on } }
+                    ))
             }
             .task {
                 if let read = try? await sync.ito.listModels() { models = read.models }
@@ -133,7 +150,8 @@ private struct KumoSection: View {
     static func time(_ clock: String) -> Date {
         let parts = clock.split(separator: ":").compactMap { Int($0) }
         return Calendar.current.date(
-            bySettingHour: parts.first ?? 4, minute: parts.dropFirst().first ?? 0, second: 0, of: .now)
+            bySettingHour: parts.first ?? 4, minute: parts.dropFirst().first ?? 0, second: 0,
+            of: .now)
             ?? .now
     }
 
@@ -168,7 +186,11 @@ private struct NotificationsSection: View {
         _ title: String, _ value: Wire.LevelField,
         _ set: @escaping (inout Wire.Settings, Wire.LevelField) -> Void
     ) -> some View {
-        Picker(title, selection: Binding(get: { value }, set: { picked in saveSettings(sync) { set(&$0, picked) } })) {
+        Picker(
+            title,
+            selection: Binding(
+                get: { value }, set: { picked in saveSettings(sync) { set(&$0, picked) } })
+        ) {
             Text("Off").tag(Wire.LevelField.off)
             Text("Notify").tag(Wire.LevelField.normal)
             Text("Urgent").tag(Wire.LevelField.urgent)
@@ -186,41 +208,55 @@ private struct OnItsOwnSection: View {
     var body: some View {
         Section {
             if let settings = store.settings {
-                Toggle("Sends low-stakes mail itself", isOn: Binding(
-                    get: { settings.autoSend },
+                Toggle(
+                    "Sends low-stakes mail itself",
+                    isOn: Binding(
+                        get: { settings.autoSend },
+                        set: { on in
+                            Task {
+                                let allowed =
+                                    on ? await Self.itsYou("let Kumo send mail for you") : true
+                                if allowed { saveSettings(sync) { $0.autoSend = on } }
+                            }
+                        }
+                    ))
+            }
+            Toggle(
+                "Full access to your box",
+                isOn: Binding(
+                    get: { store.access?.mode == .full },
                     set: { on in
                         Task {
-                            let allowed = on ? await Self.itsYou("let Kumo send mail for you") : true
-                            if allowed { saveSettings(sync) { $0.autoSend = on } }
+                            let allowed =
+                                on ? await Self.itsYou("give Kumo full access to your box") : true
+                            guard allowed else { return }
+                            let ito = sync.ito
+                            if let access = try? await ito.putAccess(
+                                Wire.AccessEdit(mode: on ? .full : .sandboxed))
+                            {
+                                sync.store.take(access: access)
+                            }
                         }
                     }
                 ))
-            }
-            Toggle("Full access to your box", isOn: Binding(
-                get: { store.access?.mode == .full },
-                set: { on in
-                    Task {
-                        let allowed = on ? await Self.itsYou("give Kumo full access to your box") : true
-                        guard allowed else { return }
-                        let ito = sync.ito
-                        if let access = try? await ito.putAccess(Wire.AccessEdit(mode: on ? .full : .sandboxed)) {
-                            sync.store.take(access: access)
-                        }
-                    }
-                }
-            ))
             if let problem { Text(problem).font(.caption).foregroundStyle(.ariSecondary) }
         } header: {
             Text("On its own")
         } footer: {
-            Text("Mail Kumo sends waits two minutes, with Undo. Anything with money, a commitment or feelings stays a draft. With full access Kumo can change anything on your box; it shows on Chat while it's on.")
+            Text(
+                "Mail Kumo sends waits two minutes, with Undo. Anything with money, a commitment or feelings stays a draft. With full access Kumo can change anything on your box; it shows on Chat while it's on."
+            )
         }
     }
 
     static func itsYou(_ reason: String) async -> Bool {
         let context = LAContext()
         var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else { return true }
-        return (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)) ?? false
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+            return true
+        }
+        return
+            (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason))
+            ?? false
     }
 }

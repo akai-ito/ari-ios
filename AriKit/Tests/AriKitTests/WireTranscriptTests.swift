@@ -45,7 +45,8 @@ struct WireTranscriptTests {
                     let template = Self.template(for: asked.method, path: asked.path),
                     let type = Wire.answerTypes[template]
                 {
-                    let data = try JSONSerialization.data(withJSONObject: body, options: [.fragmentsAllowed])
+                    let data = try JSONSerialization.data(
+                        withJSONObject: body, options: [.fragmentsAllowed])
                     do {
                         _ = try Wire.decodeNow(type, from: data)
                         answers += 1

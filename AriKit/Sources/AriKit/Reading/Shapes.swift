@@ -269,7 +269,6 @@ extension ReplyDocument {
     }
 }
 
-
 /// A picture Kumo showed from the web, kept on the server as an attachment, with its source.
 public struct Photo: Sendable, Equatable, Decodable {
     public let attachment: String

@@ -20,7 +20,8 @@ struct ShapeView: View {
         case .desk(let item): DeskShape(card: item.card)
         case .person(let person): LinkShape(symbol: "person", title: person.page, link: person.page)
         case .made(let made): MadeShape(id: made.made)
-        case .file(let file): LinkShape(symbol: "doc", title: "File, version \(file.version)", link: nil)
+        case .file(let file):
+            LinkShape(symbol: "doc", title: "File, version \(file.version)", link: nil)
         }
     }
 }
@@ -53,14 +54,21 @@ private struct PlaceShape: View {
         Card {
             if let lat = place.lat, let lon = place.lon {
                 let at = CLLocationCoordinate2D(latitude: lat, longitude: lon)
-                Map(initialPosition: .region(MKCoordinateRegion(center: at, latitudinalMeters: 600, longitudinalMeters: 600)), interactionModes: []) {
+                Map(
+                    initialPosition: .region(
+                        MKCoordinateRegion(
+                            center: at, latitudinalMeters: 600, longitudinalMeters: 600)),
+                    interactionModes: []
+                ) {
                     Marker(place.name, coordinate: at)
                 }
                 .frame(height: 140)
                 .clipShape(.rect(cornerRadius: 12, style: .continuous))
             }
             Text(place.name).font(.headline).foregroundStyle(.ariText)
-            if let address = place.address { Text(address).font(.footnote).foregroundStyle(.ariSecondary) }
+            if let address = place.address {
+                Text(address).font(.footnote).foregroundStyle(.ariSecondary)
+            }
             if let note = place.note { Text(note).font(.footnote).foregroundStyle(.ariSecondary) }
             if let url = place.url {
                 Link("Open", destination: url).font(.footnote.weight(.semibold))
@@ -111,7 +119,8 @@ private struct MotionShape: View {
             HStack(spacing: 10) {
                 Image(systemName: "arrow.triangle.2.circlepath").foregroundStyle(.ariTertiary)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(motion.title).font(.subheadline.weight(.semibold)).foregroundStyle(.ariText)
+                    Text(motion.title).font(.subheadline.weight(.semibold)).foregroundStyle(
+                        .ariText)
                     Text(motion.summary).font(.footnote).foregroundStyle(.ariSecondary).lineLimit(2)
                 }
             }
@@ -128,10 +137,14 @@ private struct PicksShape: View {
             if let title = picks.title { Text(title).font(.headline).foregroundStyle(.ariText) }
             ForEach(Array(picks.picks.enumerated()), id: \.offset) { index, pick in
                 HStack(alignment: .firstTextBaseline, spacing: 10) {
-                    Text("\(index + 1)").font(.footnote.monospacedDigit()).foregroundStyle(.ariTertiary)
+                    Text("\(index + 1)").font(.footnote.monospacedDigit()).foregroundStyle(
+                        .ariTertiary)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(pick.name).font(.subheadline.weight(.semibold)).foregroundStyle(.ariText)
-                        if let detail = pick.detail { Text(detail).font(.footnote).foregroundStyle(.ariSecondary) }
+                        Text(pick.name).font(.subheadline.weight(.semibold)).foregroundStyle(
+                            .ariText)
+                        if let detail = pick.detail {
+                            Text(detail).font(.footnote).foregroundStyle(.ariSecondary)
+                        }
                         Text(pick.why).font(.footnote).foregroundStyle(.ariSecondary)
                     }
                 }
@@ -155,7 +168,8 @@ private struct TableShape: View {
                 ForEach(Array(table.rows.enumerated()), id: \.offset) { _, row in
                     GridRow {
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(row.name).font(.subheadline.weight(.semibold)).foregroundStyle(.ariText)
+                            Text(row.name).font(.subheadline.weight(.semibold)).foregroundStyle(
+                                .ariText)
                             if let verdict = row.verdict {
                                 Text(verdict.label).font(.caption2).foregroundStyle(.ariSecondary)
                             }
@@ -179,7 +193,9 @@ private struct NumberShape: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(number.value).font(.system(.largeTitle, design: .serif)).foregroundStyle(.ariText)
             Text(number.label).font(.footnote.weight(.semibold)).foregroundStyle(.ariSecondary)
-            if let context = number.context { Text(context).font(.footnote).foregroundStyle(.ariTertiary) }
+            if let context = number.context {
+                Text(context).font(.footnote).foregroundStyle(.ariTertiary)
+            }
         }
         .padding(.vertical, 4)
     }
@@ -192,16 +208,22 @@ private struct EventShape: View {
         Card {
             HStack(spacing: 12) {
                 VStack(spacing: 0) {
-                    Text(event.start, format: .dateTime.month(.abbreviated)).font(.caption2.weight(.semibold))
+                    Text(event.start, format: .dateTime.month(.abbreviated)).font(
+                        .caption2.weight(.semibold))
                     Text(event.start, format: .dateTime.day()).font(.title3.weight(.semibold))
                 }
                 .foregroundStyle(.ariText)
                 .frame(width: 44)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(event.title).font(.subheadline.weight(.semibold)).foregroundStyle(.ariText)
-                    Text(event.allDay ? "All day" : event.start.formatted(date: .omitted, time: .shortened))
-                        .font(.footnote).foregroundStyle(.ariSecondary)
-                    if let place = event.place { Text(place).font(.footnote).foregroundStyle(.ariTertiary) }
+                    Text(
+                        event.allDay
+                            ? "All day" : event.start.formatted(date: .omitted, time: .shortened)
+                    )
+                    .font(.footnote).foregroundStyle(.ariSecondary)
+                    if let place = event.place {
+                        Text(place).font(.footnote).foregroundStyle(.ariTertiary)
+                    }
                 }
                 Spacer()
                 if event.onCalendar {
@@ -220,7 +242,9 @@ private struct DeskShape: View {
         if let found = store.cards[card] {
             Card {
                 Text(found.title).font(.subheadline.weight(.semibold)).foregroundStyle(.ariText)
-                if let text = found.text { Text(text).font(.footnote).foregroundStyle(.ariSecondary) }
+                if let text = found.text {
+                    Text(text).font(.footnote).foregroundStyle(.ariSecondary)
+                }
                 Text("On your Desk").font(.caption).foregroundStyle(.ariTertiary)
             }
         }

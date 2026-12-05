@@ -131,7 +131,8 @@ public enum ConnectError: Error, Equatable, Sendable {
         case .refused(401, let given, _): self = .tokenRejected(given?.title)
         case .refused(404, _, _): self = .notIto
         case .refused(429, _, _): self = .slowDown
-        case .refused(let status, let given, _): self = .refused(status: status, title: given?.title)
+        case .refused(let status, let given, _):
+            self = .refused(status: status, title: given?.title)
         case .unreadable: self = .notIto
         }
     }
@@ -142,7 +143,8 @@ public enum ConnectError: Error, Equatable, Sendable {
         case .address(.empty): "Type your server's address."
         case .address(.notAnAddress): "That isn't a web address."
         case .address(.insecure): "Use https: a token mustn't cross the network unencrypted."
-        case .unreachable: "Nothing answered there. Is the server on, and this phone on its network?"
+        case .unreachable:
+            "Nothing answered there. Is the server on, and this phone on its network?"
         case .notIto: "Something answered, but it isn't an Ito server."
         case .protocolMismatch(let server):
             "The server speaks protocol \(server.joined(separator: ", ")), and this app \(Connector.protocolVersion): update the older one."

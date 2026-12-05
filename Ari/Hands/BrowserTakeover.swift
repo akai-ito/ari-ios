@@ -71,7 +71,9 @@ struct TakeoverView: View {
                 Button("Hand back") {
                     let ito = sync.ito
                     Task {
-                        if let state = try? await ito.handBackBrowser() { sync.store.take(browser: state) }
+                        if let state = try? await ito.handBackBrowser() {
+                            sync.store.take(browser: state)
+                        }
                         dismiss()
                     }
                 }
@@ -108,8 +110,10 @@ struct TakeoverView: View {
                     .textFieldStyle(.roundedBorder)
                     .onSubmit(sendTyping)
                 Button("Send", action: sendTyping)
-                Button("Return", systemImage: "return") { stream.send(["kind": "key", "text": "Enter"]) }
-                    .labelStyle(.iconOnly)
+                Button("Return", systemImage: "return") {
+                    stream.send(["kind": "key", "text": "Enter"])
+                }
+                .labelStyle(.iconOnly)
             }
             .padding(12)
         }
@@ -128,7 +132,9 @@ struct TakeoverView: View {
         let scale = min(size.width / page.width, size.height / page.height)
         let width = page.width * scale
         let height = page.height * scale
-        return CGRect(x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height)
+        return CGRect(
+            x: (size.width - width) / 2, y: (size.height - height) / 2, width: width, height: height
+        )
     }
 }
 
@@ -149,7 +155,9 @@ final class PageStream {
         parts.path = "/v1/capabilities/browser/stream"
         guard let url = parts.url else { return }
         var request = URLRequest(url: url)
-        if let token = ito.token { request.setValue("Bearer \(token.secret)", forHTTPHeaderField: "Authorization") }
+        if let token = ito.token {
+            request.setValue("Bearer \(token.secret)", forHTTPHeaderField: "Authorization")
+        }
         let socket = URLSession.shared.webSocketTask(with: request)
         self.socket = socket
         socket.resume()
@@ -189,7 +197,8 @@ final class PageStream {
 
     @concurrent
     static func decode(_ text: String) async -> Image? {
-        guard let data = Data(base64Encoded: text), let image = await Pictures.decoded(data, side: 400)
+        guard let data = Data(base64Encoded: text),
+            let image = await Pictures.decoded(data, side: 400)
         else { return nil }
         return Image(uiImage: image)
     }

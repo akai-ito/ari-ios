@@ -18,7 +18,10 @@ struct OnboardingView: View {
                 .padding(.top, 12)
             ZStack {
                 page.id(step).transition(
-                    reduceMotion ? .opacity : .asymmetric(insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity))
+                    reduceMotion
+                        ? .opacity
+                        : .asymmetric(
+                            insertion: .opacity.combined(with: .offset(y: 14)), removal: .opacity))
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -66,8 +69,10 @@ private struct StepFrame<Content: View>: View {
     var body: some View {
         VStack(spacing: 20) {
             VStack(spacing: 10) {
-                Text(title).font(.system(.largeTitle, design: .serif)).multilineTextAlignment(.center)
-                Text(words).font(.body).foregroundStyle(.ariSecondary).multilineTextAlignment(.center)
+                Text(title).font(.system(.largeTitle, design: .serif)).multilineTextAlignment(
+                    .center)
+                Text(words).font(.body).foregroundStyle(.ariSecondary).multilineTextAlignment(
+                    .center)
             }
             .padding(.top, 28)
             .padding(.horizontal, 28)
@@ -97,7 +102,8 @@ private struct MeetStep: View {
     var body: some View {
         StepFrame(
             title: "Hi, I'm \(store.settings?.leadName ?? "Kumo")",
-            words: "I keep track of your life so you don't have to: your mail, your days, what's coming up. I ask before anything that matters.",
+            words:
+                "I keep track of your life so you don't have to: your mail, your days, what's coming up. I ask before anything that matters.",
             next: next
         ) {
             KumoFace(mood: .bright, size: 160, glance: nil)
@@ -112,11 +118,14 @@ private struct ConnectStep: View {
     @State private var open: Wire.Capability?
 
     var body: some View {
-        let mail = store.capabilities.values.filter { ["icloud", "gmail", "outlook"].contains($0.id) }
-            .sorted { $0.title < $1.title }
+        let mail = store.capabilities.values.filter {
+            ["icloud", "gmail", "outlook"].contains($0.id)
+        }
+        .sorted { $0.title < $1.title }
         StepFrame(
             title: "Your mail",
-            words: "Connect where your mail is. I read the last three months to catch up, and never send anything without asking.",
+            words:
+                "Connect where your mail is. I read the last three months to catch up, and never send anything without asking.",
             button: mail.contains { $0.state == .on } ? "Continue" : "Not now",
             next: next
         ) {
@@ -128,7 +137,8 @@ private struct ConnectStep: View {
                         HStack {
                             Text(capability.title).font(.headline)
                             Spacer()
-                            Text(CapabilitiesSection.state(capability.state)).foregroundStyle(.ariSecondary)
+                            Text(CapabilitiesSection.state(capability.state)).foregroundStyle(
+                                .ariSecondary)
                         }
                         .padding(16)
                         .background(.ariSurface, in: .rect(cornerRadius: 16, style: .continuous))
@@ -138,7 +148,11 @@ private struct ConnectStep: View {
             }
             .padding(.horizontal, 24)
         }
-        .task { await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.listCapabilities() } }
+        .task {
+            await sync.refresh { ito async throws(ItoProblem) in
+                _ = try await ito.listCapabilities()
+            }
+        }
         .sheet(item: $open) { CapabilitySheet(id: $0.id).presentationDetents([.medium, .large]) }
     }
 }
@@ -151,7 +165,8 @@ private struct TalkStep: View {
         VStack(spacing: 0) {
             if let progress = store.onboarding?.progress, progress.mailsTotal > 0 {
                 VStack(spacing: 6) {
-                    ProgressView(value: Double(progress.mailsRead), total: Double(progress.mailsTotal))
+                    ProgressView(
+                        value: Double(progress.mailsRead), total: Double(progress.mailsTotal))
                     Text("Reading your mail · \(progress.mailsRead) of \(progress.mailsTotal)")
                         .font(.caption)
                         .foregroundStyle(.ariSecondary)
@@ -178,18 +193,22 @@ private struct NotificationsStep: View {
     var body: some View {
         StepFrame(
             title: "When I need you",
-            words: "I only notify you when something's worth it, and you choose how each kind reaches you in Settings.",
+            words:
+                "I only notify you when something's worth it, and you choose how each kind reaches you in Settings.",
             button: "Turn on notifications",
-            next: {
-                Task {
-                    let allowed = (try? await UNUserNotificationCenter.current().requestAuthorization(
-                        options: [.alert, .sound, .badge, .timeSensitive])) ?? false
-                    if allowed { UIApplication.shared.registerForRemoteNotifications() }
-                    next()
-                }
-            }
+            next: turnOn
         ) {
             Image(systemName: "bell.badge").font(.system(size: 64)).foregroundStyle(.ariSecondary)
+        }
+    }
+
+    private func turnOn() {
+        Task {
+            let allowed =
+                (try? await UNUserNotificationCenter.current().requestAuthorization(
+                    options: [.alert, .sound, .badge, .timeSensitive])) ?? false
+            if allowed { UIApplication.shared.registerForRemoteNotifications() }
+            next()
         }
     }
 }
@@ -205,7 +224,9 @@ private struct RevealStep: View {
         let onboarding = store.onboarding
         StepFrame(
             title: onboarding?.state == .ready ? "Here's what I found" : "Still reading",
-            words: onboarding?.state == .ready ? "Tell me if I've got anything wrong." : "This takes a few minutes. You can finish now and see it later.",
+            words: onboarding?.state == .ready
+                ? "Tell me if I've got anything wrong."
+                : "This takes a few minutes. You can finish now and see it later.",
             button: "Done",
             next: finish
         ) {
@@ -217,7 +238,9 @@ private struct RevealStep: View {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Text(belief.text)
                                     if let answer = belief.answer {
-                                        Text(answer == .corrected ? "Corrected" : "Confirmed").font(.caption).foregroundStyle(.ariTertiary)
+                                        Text(answer == .corrected ? "Corrected" : "Confirmed").font(
+                                            .caption
+                                        ).foregroundStyle(.ariTertiary)
                                     } else {
                                         HStack(spacing: 12) {
                                             DeskPill(title: "Right") { answer(belief, nil) }
@@ -231,7 +254,10 @@ private struct RevealStep: View {
                     if !proposal.added.isEmpty {
                         Section("On your calendar") {
                             ForEach(proposal.added, id: \.uid) { item in
-                                LabeledContent(item.title, value: item.start.formatted(.dateTime.day().month(.abbreviated)))
+                                LabeledContent(
+                                    item.title,
+                                    value: item.start.formatted(.dateTime.day().month(.abbreviated))
+                                )
                             }
                         }
                     }
@@ -246,7 +272,10 @@ private struct RevealStep: View {
             }
             .scrollContentBackground(.hidden)
         }
-        .alert("What's right?", isPresented: Binding(get: { correcting != nil }, set: { if !$0 { correcting = nil } })) {
+        .alert(
+            "What's right?",
+            isPresented: Binding(get: { correcting != nil }, set: { if !$0 { correcting = nil } })
+        ) {
             TextField("In your words", text: $text)
             Button("Tell Kumo") {
                 if let belief = correcting { answer(belief, text) }
@@ -259,7 +288,9 @@ private struct RevealStep: View {
     private func answer(_ belief: Wire.Belief, _ correction: String?) {
         let ito = sync.ito
         Task {
-            if let updated = try? await ito.answerBelief(Wire.BeliefReply(correction: correction), belief: belief.id) {
+            if let updated = try? await ito.answerBelief(
+                Wire.BeliefReply(correction: correction), belief: belief.id)
+            {
                 sync.store.take(onboarding: updated)
             }
         }

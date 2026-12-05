@@ -74,7 +74,8 @@ public struct StoreCopy: Sendable {
         try? FileManager.default.createDirectory(
             at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         #if os(iOS)
-            try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try? data.write(
+                to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         #else
             try? data.write(to: file, options: .atomic)
         #endif
@@ -92,7 +93,8 @@ extension Store {
     func snapshot() -> StoreSnapshot {
         StoreSnapshot(
             cursor: cursor,
-            readAt: Dictionary(readAt.map { ($0.key.rawValue, $0.value) }, uniquingKeysWith: { $1 }),
+            readAt: Dictionary(
+                readAt.map { ($0.key.rawValue, $0.value) }, uniquingKeysWith: { $1 }),
             settings: settings, access: access, pause: pause, deskLine: deskLine,
             handledToday: handledToday, comingUp: comingUp, backup: backup, onboarding: onboarding,
             circleOrder: circleOrder, threads: Array(threads.values), cards: Array(cards.values),
@@ -109,7 +111,8 @@ extension Store {
                     thread: log.thread, messages: messages,
                     turns: log.turns.values.filter { turnIDs.contains($0.id) },
                     steps: turnIDs.flatMap { log.steps[$0] ?? [] },
-                    asks: Array(log.asks.values), more: log.more || messages.count < log.messages.count)
+                    asks: Array(log.asks.values),
+                    more: log.more || messages.count < log.messages.count)
             })
     }
 

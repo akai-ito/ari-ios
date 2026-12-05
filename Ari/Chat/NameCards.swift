@@ -49,14 +49,17 @@ struct NameCard: View {
                 }
                 if let page {
                     ScrollView {
-                        ReplyView(document: ReplyDocument(markdown: page.markdown), position: .infinity)
+                        ReplyView(
+                            document: ReplyDocument(markdown: page.markdown), position: .infinity)
                     }
                 }
             case .motion(let id):
-                Text(store.motions[id]?.title ?? "A thing in motion").font(.system(.title2, design: .serif))
+                Text(store.motions[id]?.title ?? "A thing in motion").font(
+                    .system(.title2, design: .serif))
                 Text(store.motions[id]?.summary ?? "").foregroundStyle(.ariSecondary)
             case .made(let id):
-                Text(store.made[id]?.title ?? "A page Kumo made").font(.system(.title2, design: .serif))
+                Text(store.made[id]?.title ?? "A page Kumo made").font(
+                    .system(.title2, design: .serif))
                 Text(store.made[id]?.summary ?? "").foregroundStyle(.ariSecondary)
             }
             Spacer(minLength: 0)

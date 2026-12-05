@@ -20,7 +20,8 @@ enum Spotlight {
             let attributes = CSSearchableItemAttributeSet(contentType: .text)
             attributes.title = page.title
             attributes.contentDescription = page.gist
-            return CSSearchableItem(uniqueIdentifier: page.address, domainIdentifier: domain, attributeSet: attributes)
+            return CSSearchableItem(
+                uniqueIdentifier: page.address, domainIdentifier: domain, attributeSet: attributes)
         }
         for page in fresh { indexed[page.address] = page.changedAt ?? .now }
         for address in gone { indexed[address] = nil }

@@ -25,7 +25,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             identifier: Self.reply, title: "Reply", options: [],
             textInputButtonTitle: "Send", textInputPlaceholder: "Your answer")
         center.setNotificationCategories([
-            UNNotificationCategory(identifier: Self.askCategory, actions: [reply], intentIdentifiers: [])
+            UNNotificationCategory(
+                identifier: Self.askCategory, actions: [reply], intentIdentifiers: [])
         ])
         Task { @MainActor in
             let settings = await center.notificationSettings()
@@ -37,13 +38,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func application(
-        _ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
+        _ application: UIApplication,
+        didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
         Task { @MainActor in model.register(pushToken: token) }
     }
 
-    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: any Error) {}
+    func application(
+        _ application: UIApplication,
+        didFailToRegisterForRemoteNotificationsWithError error: any Error
+    ) {}
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification

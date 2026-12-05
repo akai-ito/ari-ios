@@ -9,7 +9,8 @@ struct TodayPage: View {
     @State private var wrong: DoneEntry?
 
     var body: some View {
-        let state = DreamState(dreams: store.dreams.values, time: store.settings?.dreamAt ?? "04:00")
+        let state = DreamState(
+            dreams: store.dreams.values, time: store.settings?.dreamAt ?? "04:00")
         let today = store.done.values.filter { Calendar.current.isDateInToday($0.at) && !$0.quiet }
             .sorted { $0.at > $1.at }
         List {
@@ -42,7 +43,9 @@ struct TodayPage: View {
         }
         .navigationTitle("Today")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.readDone() } }
+        .task {
+            await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.readDone() }
+        }
         .sheet(item: $wrong) { entry in
             ThatWasWrong(entry: entry)
                 .presentationDetents([.medium])
@@ -107,9 +110,13 @@ private struct ThatWasWrong: View {
                         let id = entry.id
                         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
                         Task {
-                            if await sending.send("wrong", {
-                                _ = try await ito.markWrong(Wire.Wrong(text: words.isEmpty ? nil : words), entry: id)
-                            }) {
+                            if await sending.send(
+                                "wrong",
+                                {
+                                    _ = try await ito.markWrong(
+                                        Wire.Wrong(text: words.isEmpty ? nil : words), entry: id)
+                                })
+                            {
                                 dismiss()
                             }
                         }
@@ -145,7 +152,9 @@ struct PlansPage: View {
         }
         .navigationTitle("Plans")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.listWakeUps() } }
+        .task {
+            await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.listWakeUps() }
+        }
     }
 
     @ViewBuilder
@@ -192,7 +201,9 @@ struct KnowYouPage: View {
     @Environment(Sync.self) private var sync
 
     var body: some View {
-        let open = store.questions.values.filter { $0.state == .open }.sorted { $0.askedAt < $1.askedAt }
+        let open = store.questions.values.filter { $0.state == .open }.sorted {
+            $0.askedAt < $1.askedAt
+        }
         let tracks = store.tracks.values.sorted { $0.since > $1.since }
         List {
             if !open.isEmpty {
@@ -207,16 +218,23 @@ struct KnowYouPage: View {
                         HStack {
                             Text(track.name)
                             Spacer()
-                            Text(Self.stage(track.stage)).font(.caption).foregroundStyle(.ariSecondary)
+                            Text(Self.stage(track.stage)).font(.caption).foregroundStyle(
+                                .ariSecondary)
                         }
-                        if let note = track.note { Text(note).font(.caption).foregroundStyle(.ariTertiary) }
+                        if let note = track.note {
+                            Text(note).font(.caption).foregroundStyle(.ariTertiary)
+                        }
                     }
                 }
             }
         }
         .navigationTitle("What I know about you")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.readUnderstanding() } }
+        .task {
+            await sync.refresh { ito async throws(ItoProblem) in
+                _ = try await ito.readUnderstanding()
+            }
+        }
     }
 
     static func stage(_ stage: Wire.Stage) -> String {

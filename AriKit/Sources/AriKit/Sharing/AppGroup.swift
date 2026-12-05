@@ -67,7 +67,8 @@ public struct WaitingShare: Codable, Sendable {
     /// Sends it: its files first, then the share itself. Sending again is safe: both are by id.
     public func send(with ito: Ito) async throws(ItoProblem) {
         for file in files {
-            _ = try await ito.putAttachment(file.bytes, type: file.type, attachment: file.id, name: file.name)
+            _ = try await ito.putAttachment(
+                file.bytes, type: file.type, attachment: file.id, name: file.name)
         }
         _ = try await ito.share(share)
     }
@@ -82,7 +83,9 @@ public struct WaitingShare: Codable, Sendable {
     /// Sends every share that waited; each that goes is forgotten.
     @concurrent
     public static func sendWaiting(in folder: URL, with ito: Ito) async {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: nil)) ?? []
         for file in files where file.pathExtension == "json" {
             guard let data = try? Data(contentsOf: file),
                 let waiting = try? Wire.decodeNow(WaitingShare.self, from: data)

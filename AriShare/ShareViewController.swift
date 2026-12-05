@@ -31,7 +31,10 @@ private struct ShareSheet: View {
     @State private var note = ""
     @State private var state = Sending.ready
 
-    enum Sending: Equatable { case ready, sending, sent, kept, failed(String) }
+    enum Sending: Equatable {
+        case ready, sending, sent, kept
+        case failed(String)
+    }
 
     private let group = AppGroup.forThisApp()
 
@@ -41,7 +44,9 @@ private struct ShareSheet: View {
                 if let url { Section("Link") { Text(url.absoluteString).lineLimit(3) } }
                 if !text.isEmpty { Section("Text") { Text(text).lineLimit(6) } }
                 if !files.isEmpty {
-                    Section("Attached") { ForEach(files, id: \.id) { Label($0.name, systemImage: "doc") } }
+                    Section("Attached") {
+                        ForEach(files, id: \.id) { Label($0.name, systemImage: "doc") }
+                    }
                 }
                 Section("A note for Kumo") {
                     TextField("Optional", text: $note, axis: .vertical).lineLimit(2...5)
@@ -58,7 +63,8 @@ private struct ShareSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel", action: done) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Send", action: send).disabled(state == .sending || state == .sent || group.ito() == nil)
+                    Button("Send", action: send).disabled(
+                        state == .sending || state == .sent || group.ito() == nil)
                 }
             }
         }
@@ -68,23 +74,27 @@ private struct ShareSheet: View {
     private func read() async {
         for provider in providers {
             if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
-                let found = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL
+                let found = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier)
+                    as? URL
             {
                 if found.isFileURL, let data = try? Data(contentsOf: found) {
-                    files.append(file(data, name: found.lastPathComponent, ext: found.pathExtension))
+                    files.append(
+                        file(data, name: found.lastPathComponent, ext: found.pathExtension))
                 } else {
                     url = found
                 }
             } else if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier),
                 let found = try? await provider.loadItem(forTypeIdentifier: UTType.image.identifier)
             {
-                if let image = found as? UIImage, let data = image.jpegData(compressionQuality: 0.8) {
+                if let image = found as? UIImage, let data = image.jpegData(compressionQuality: 0.8)
+                {
                     files.append(file(data, name: "photo.jpg", ext: "jpg"))
                 } else if let at = found as? URL, let data = try? Data(contentsOf: at) {
                     files.append(file(data, name: at.lastPathComponent, ext: at.pathExtension))
                 }
             } else if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
-                let found = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String
+                let found = try? await provider.loadItem(
+                    forTypeIdentifier: UTType.plainText.identifier) as? String
             {
                 text += (text.isEmpty ? "" : "\n\n") + found
             }
@@ -94,7 +104,8 @@ private struct ShareSheet: View {
     private func file(_ data: Data, name: String, ext: String) -> WaitingShare.File {
         WaitingShare.File(
             id: "att-\(UUID().uuidString.lowercased())", name: name,
-            type: UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream", bytes: data)
+            type: UTType(filenameExtension: ext)?.preferredMIMEType ?? "application/octet-stream",
+            bytes: data)
     }
 
     private func send() {

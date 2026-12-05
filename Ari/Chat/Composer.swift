@@ -54,7 +54,9 @@ struct ComposerBar: View {
                     CircleButton(symbol: "stop.fill", label: "Stop") { stop(running) }
                         .transition(.scale.combined(with: .opacity))
                 } else {
-                    CircleButton(symbol: "arrow.up", label: "Send", disabled: blank || pending.isSending) {
+                    CircleButton(
+                        symbol: "arrow.up", label: "Send", disabled: blank || pending.isSending
+                    ) {
                         send(text, pending.ids)
                         text = ""
                         pending.clear()

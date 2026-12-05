@@ -35,7 +35,8 @@ public enum DeskReading {
             let body = text.dropLast()
             let start =
                 body.range(
-                    of: #"[.!?…]\s"#, options: [String.CompareOptions.regularExpression, .backwards])?
+                    of: #"[.!?…]\s"#,
+                    options: [String.CompareOptions.regularExpression, .backwards])?
                 .upperBound ?? body.startIndex
             let last = text[start...].trimmingCharacters(in: .whitespaces)
             if !last.isEmpty, last.count <= shortAsk { return last }

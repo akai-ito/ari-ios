@@ -35,12 +35,16 @@ final class AppModel {
 
     @ObservationIgnored let group = AppGroup.forThisApp()
 
-    init(tokens: any TokenStore = AppGroup.forThisApp().tokens, defaults: UserDefaults = .standard) {
+    init(tokens: any TokenStore = AppGroup.forThisApp().tokens, defaults: UserDefaults = .standard)
+    {
         self.tokens = tokens
         self.defaults = defaults
-        let queue = (try? TrailQueue.applicationSupport()) ?? TrailQueue(directory: URL.temporaryDirectory.appending(path: "trail"))
+        let queue =
+            (try? TrailQueue.applicationSupport())
+            ?? TrailQueue(directory: URL.temporaryDirectory.appending(path: "trail"))
         places = PlacesCollector(
-            uploads: TrailUploads(queue: queue, carrier: trailCarrier, defaults: defaults), log: nil,
+            uploads: TrailUploads(queue: queue, carrier: trailCarrier, defaults: defaults),
+            log: nil,
             defaults: defaults)
         lastAddress = defaults.string(forKey: Self.addressKey) ?? ""
         if let address = try? ServerAddress(lastAddress),
@@ -130,12 +134,17 @@ final class AppModel {
             let environment = Wire.Environment.production
         #endif
         let device = deviceID
-        Task { _ = try? await ito.registerDevice(Wire.DeviceRegistration(token: token, environment: environment), device: device) }
+        Task {
+            _ = try? await ito.registerDevice(
+                Wire.DeviceRegistration(token: token, environment: environment), device: device)
+        }
     }
 
     /// An answer typed into a notification goes where the ask is, and keeps in the outbox.
     func answerFromNotification(_ text: String, in thread: String) {
-        sync?.send(Wire.NewMessage(id: "msg-\(UUID().uuidString.lowercased())", thread: thread, text: text))
+        sync?.send(
+            Wire.NewMessage(id: "msg-\(UUID().uuidString.lowercased())", thread: thread, text: text)
+        )
     }
 
     /// An `ito://pair` link pairs; anything else is ignored.

@@ -26,7 +26,9 @@ struct MainView: View {
                         .toolbar {
                             ToolbarItem(placement: .principal) { ChatTitle() }
                             ToolbarItem(placement: .topBarTrailing) {
-                                Button("Settings", systemImage: "gearshape") { showsSettings = true }
+                                Button("Settings", systemImage: "gearshape") {
+                                    showsSettings = true
+                                }
                             }
                             ToolbarItem(placement: .topBarLeading) { ThreadsButton() }
                         }
@@ -38,15 +40,20 @@ struct MainView: View {
                         }
                 }
             }
-            Tab("Life", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath", value: .life) {
-                LifeView(opening: Binding(get: { model.openingPage }, set: { model.openingPage = $0 }))
+            Tab(
+                "Life", systemImage: "point.bottomleft.forward.to.point.topright.scurvepath",
+                value: .life
+            ) {
+                LifeView(
+                    opening: Binding(get: { model.openingPage }, set: { model.openingPage = $0 }))
             }
         }
         .overlay(alignment: .top) { BrowserBanner() }
         .onChange(of: store.pages.count, initial: true) { _, _ in Spotlight.update(store.pages) }
         // A page found in Spotlight opens in Life.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
-            guard let address = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String else { return }
+            guard let address = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String
+            else { return }
             place = .life
             model.openingPage = address
         }
@@ -62,10 +69,12 @@ struct MainView: View {
             model.opening = nil
         }
         // Getting started covers the app until it's done; an older server says nothing of it.
-        .fullScreenCover(isPresented: Binding(
-            get: { store.onboarding.map { $0.state != .done } ?? false },
-            set: { _ in }
-        )) {
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { store.onboarding.map { $0.state != .done } ?? false },
+                set: { _ in }
+            )
+        ) {
             OnboardingView()
                 .environment(store)
                 .environment(sync)

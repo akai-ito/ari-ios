@@ -30,9 +30,14 @@ struct StoreTests {
             id: "m1", thread: "main", turn: "t1", role: .kumo, kind: .reply, text: "",
             at: .now, position: 1, outcome: nil)
         store.apply(.message(.put(Wire.MessagePut(id: 1, at: .now, key: "m1", value: message))))
-        for (id, offset, text) in [(2, 0, "Hello"), (3, 5, ", Mira"), (4, 5, ", Mira"), (5, 11, "!")] {
+        for (id, offset, text) in [
+            (2, 0, "Hello"), (3, 5, ", Mira"), (4, 5, ", Mira"), (5, 11, "!"),
+        ] {
             store.apply(
-                .message(.append(Wire.MessageAppend(id: id, at: .now, key: "m1", offset: offset, text: text))))
+                .message(
+                    .append(
+                        Wire.MessageAppend(id: id, at: .now, key: "m1", offset: offset, text: text))
+                ))
         }
         #expect(store.log("main").messages.first?.text == "Hello, Mira!")
     }

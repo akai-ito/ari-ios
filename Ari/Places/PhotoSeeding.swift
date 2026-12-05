@@ -92,7 +92,9 @@ final class PhotoSeeding {
                 _ = try await client.sendPhotos(seeds)
             } catch {
                 Self.logger.notice("photo seeds wait: \(error.title)")
-                state = .stopped(error.status == 404 ? "Your box doesn't take places yet." : "Stopped: \(error.title)")
+                state = .stopped(
+                    error.status == 404
+                        ? "Your box doesn't take places yet." : "Stopped: \(error.title)")
                 return
             }
             sent += 1

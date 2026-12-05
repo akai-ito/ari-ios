@@ -169,7 +169,8 @@ struct ConnectView: View {
                         address: address, code: secret, deviceName: Self.deviceName)
                     : try await Connector().connect(to: address, token: Token(secret))
                 let server = connection.server
-                reached = "Reached Ito \(server.version) on \(server.name) · protocol \(server.protocol)"
+                reached =
+                    "Reached Ito \(server.version) on \(server.name) · protocol \(server.protocol)"
                 poses.set(.resting)
                 try? await Task.sleep(for: .seconds(1.2))
                 connected(connection)

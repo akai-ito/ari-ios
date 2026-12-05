@@ -23,8 +23,7 @@ report() {
   status=1
 }
 
-sources=$(find Ari Mac AriKit/Sources AriShare AriNotificationService AriControls Shared \
-  -name '*.swift' | sort)
+sources=$(find Ari AriKit/Sources AriShare -name '*.swift' | sort)
 
 # Reports each "file:line" in $2 under the title $1 and the message $3.
 report_all() {

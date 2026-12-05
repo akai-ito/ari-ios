@@ -71,9 +71,12 @@ public final class Store {
     var keptLogs: [ThreadLog] { Array(logs.values) }
 
     public enum Kind: String, Codable, Sendable, CaseIterable {
-        case settings, thread, message, turn, step, ask, done, card, deskLine = "desk_line"
-        case wakeUp = "wake_up", issue, access, device, pause, page, attachment, file, motion, made
-        case track, question, dream, capability, calendar, place, visit, circleOrder = "circle_order"
+        case settings, thread, message, turn, step, ask, done, card
+        case deskLine = "desk_line"
+        case wakeUp = "wake_up"
+        case issue, access, device, pause, page, attachment, file, motion, made
+        case track, question, dream, capability, calendar, place, visit
+        case circleOrder = "circle_order"
         case share, backup, onboarding, browser
     }
 
@@ -217,7 +220,8 @@ public final class Store {
         case .settings(let c): settings = c.value
         case .thread(let c): threads[c.key] = c.value
         case .message(.put(let c)): log(c.value.thread).put(c.value)
-        case .message(.append(let c)): logContaining(message: c.key)?.append(c.key, c.offset, c.text)
+        case .message(.append(let c)):
+            logContaining(message: c.key)?.append(c.key, c.offset, c.text)
         case .message(.unknown): break
         case .turn(let c): log(c.value.thread).put(c.value)
         case .step(let c): log(c.value.thread).put(c.value)

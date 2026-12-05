@@ -36,10 +36,17 @@ struct PersonPageView: View {
                     if let card = page.card {
                         VStack(alignment: .leading, spacing: 4) {
                             ForEach(card.phones, id: \.self) { phone in
-                                Link(phone, destination: URL(string: "tel:\(phone.filter { !$0.isWhitespace })") ?? URL(string: "tel:")!)
+                                Link(
+                                    phone,
+                                    destination: URL(
+                                        string: "tel:\(phone.filter { !$0.isWhitespace })") ?? URL(
+                                            string: "tel:")!)
                             }
                             ForEach(card.emails, id: \.self) { email in
-                                Link(email, destination: URL(string: "mailto:\(email)") ?? URL(string: "mailto:")!)
+                                Link(
+                                    email,
+                                    destination: URL(string: "mailto:\(email)") ?? URL(
+                                        string: "mailto:")!)
                             }
                         }
                         .font(.subheadline)
@@ -65,7 +72,11 @@ struct GoingOnSection: View {
     var body: some View {
         let order = ["loud": 0, "normal": 1, "quiet": 2]
         let active = store.motions.values.filter { $0.status == .active }
-            .sorted { (order[$0.salience.rawValue] ?? 1, $1.changedAt) < (order[$1.salience.rawValue] ?? 1, $0.changedAt) }
+            .sorted {
+                (order[$0.salience.rawValue] ?? 1, $1.changedAt) < (
+                    order[$1.salience.rawValue] ?? 1, $0.changedAt
+                )
+            }
         let made = store.made.values.sorted { $0.madeAt > $1.madeAt }
         LazyVStack(alignment: .leading, spacing: 0) {
             LifeHeading(title: "In motion")
@@ -109,15 +120,20 @@ struct MotionPage: View {
         let motion = store.motions[id] ?? detail?.motion
         List {
             if let motion {
-                Text(motion.summary).font(.system(.title3, design: .serif)).listRowSeparator(.hidden)
+                Text(motion.summary).font(.system(.title3, design: .serif)).listRowSeparator(
+                    .hidden)
             }
             if let content = detail?.content {
-                ContentSections(content: content, ticked: ticked) { list, item, done in tick(list, item, done) }
+                ContentSections(content: content, ticked: ticked) { list, item, done in
+                    tick(list, item, done)
+                }
             }
         }
         .navigationTitle(motion?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: store.motions[id]?.version) { detail = try? await sync.ito.readMotion(motion: id) }
+        .task(id: store.motions[id]?.version) {
+            detail = try? await sync.ito.readMotion(motion: id)
+        }
     }
 
     private var ticked: Set<String> {
@@ -146,9 +162,12 @@ struct MadePage: View {
     var body: some View {
         let made = store.made[id] ?? detail?.made
         List {
-            if let made { Text(made.summary).font(.system(.title3, design: .serif)).listRowSeparator(.hidden) }
+            if let made {
+                Text(made.summary).font(.system(.title3, design: .serif)).listRowSeparator(.hidden)
+            }
             if let content = detail?.content {
-                ContentSections(content: content, ticked: Set((detail?.ticks ?? [:]).keys)) { _, item, done in
+                ContentSections(content: content, ticked: Set((detail?.ticks ?? [:]).keys)) {
+                    _, item, done in
                     let ito = sync.ito
                     let id = id
                     Task {
@@ -193,7 +212,9 @@ private struct ContentSections: View {
             }
         case .object(let fields):
             ForEach(fields.keys.sorted(), id: \.self) { field in
-                LabeledContent(field.replacingOccurrences(of: "_", with: " ").capitalized, value: fields[field]?.shown ?? "")
+                LabeledContent(
+                    field.replacingOccurrences(of: "_", with: " ").capitalized,
+                    value: fields[field]?.shown ?? "")
             }
         case .null: EmptyView()
         }
@@ -228,7 +249,8 @@ extension JSONValue {
         case .array(let items): items.map(\.shown).joined(separator: ", ")
         case .object(let fields):
             fields["text"]?.shown ?? fields["title"]?.shown ?? fields["name"]?.shown
-                ?? fields.keys.sorted().map { "\($0): \(fields[$0]?.shown ?? "")" }.joined(separator: " · ")
+                ?? fields.keys.sorted().map { "\($0): \(fields[$0]?.shown ?? "")" }.joined(
+                    separator: " · ")
         case .null: ""
         }
     }
@@ -248,7 +270,9 @@ struct LibrarySection: View {
             LifeHeading(title: "Shelves")
             ForEach(shelves, id: \.shelf) { shelf in
                 NavigationLink(value: LifeRoute.shelf(shelf.shelf)) {
-                    LifeRow(title: shelf.shelf.rawValue.replacingOccurrences(of: "-", with: " ").capitalized, trailing: "\(shelf.pages)")
+                    LifeRow(
+                        title: shelf.shelf.rawValue.replacingOccurrences(of: "-", with: " ")
+                            .capitalized, trailing: "\(shelf.pages)")
                 }
                 .buttonStyle(.plain)
             }
@@ -270,13 +294,19 @@ struct ShelfPage: View {
             NavigationLink(value: LifeRoute.page(page.address)) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(page.title)
-                    if let gist = page.gist { Text(gist).font(.caption).foregroundStyle(.ariSecondary).lineLimit(2) }
+                    if let gist = page.gist {
+                        Text(gist).font(.caption).foregroundStyle(.ariSecondary).lineLimit(2)
+                    }
                 }
             }
         }
         .navigationTitle(shelf.rawValue.capitalized)
         .navigationBarTitleDisplayMode(.inline)
-        .task { await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.listPages(shelf: shelf) } }
+        .task {
+            await sync.refresh { ito async throws(ItoProblem) in
+                _ = try await ito.listPages(shelf: shelf)
+            }
+        }
     }
 }
 
@@ -293,7 +323,9 @@ struct MemoryPageView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let page {
-                    if let gist = page.gist { Text(gist).font(.subheadline).foregroundStyle(.ariSecondary) }
+                    if let gist = page.gist {
+                        Text(gist).font(.subheadline).foregroundStyle(.ariSecondary)
+                    }
                     ReplyView(document: ReplyDocument(markdown: page.markdown), position: .infinity)
                         .opensPages()
                     if let changed = page.changedAt {
@@ -357,8 +389,11 @@ struct RecentChangesPage: View {
         List(changes, id: \.version) { change in
             VStack(alignment: .leading, spacing: 4) {
                 Text(change.what)
-                if let learnt = change.learnt { Text(learnt).font(.caption).foregroundStyle(.ariSecondary) }
-                Text(change.at.formatted(.relative(presentation: .named))).font(.caption2).foregroundStyle(.ariTertiary)
+                if let learnt = change.learnt {
+                    Text(learnt).font(.caption).foregroundStyle(.ariSecondary)
+                }
+                Text(change.at.formatted(.relative(presentation: .named))).font(.caption2)
+                    .foregroundStyle(.ariTertiary)
             }
         }
         .navigationTitle("What changed")

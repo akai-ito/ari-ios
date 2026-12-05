@@ -14,7 +14,10 @@ final class PendingAttachments {
         var preview: Image?
         var state: State
 
-        enum State: Equatable { case sending, sent, failed(String) }
+        enum State: Equatable {
+            case sending, sent
+            case failed(String)
+        }
     }
 
     private(set) var items: [Item] = []
@@ -50,7 +53,9 @@ final class PendingAttachments {
                 mark(id, .failed("Couldn't read \(name)"))
                 return
             }
-            let type = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+            let type =
+                UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+                ?? "application/octet-stream"
             await send(id, data, type: type, name: name, ito: ito)
         }
     }
@@ -99,7 +104,8 @@ struct PendingStrip: View {
                 ForEach(pending.items) { item in
                     HStack(spacing: 6) {
                         if let preview = item.preview {
-                            preview.resizable().scaledToFill().frame(width: 28, height: 28).clipShape(.rect(cornerRadius: 6))
+                            preview.resizable().scaledToFill().frame(width: 28, height: 28)
+                                .clipShape(.rect(cornerRadius: 6))
                         } else {
                             Image(systemName: "doc").frame(width: 28, height: 28)
                         }
@@ -137,7 +143,10 @@ struct MessageAttachments: View {
                 HStack(spacing: 6) {
                     ForEach(pictures, id: \.id) { picture in
                         AttachmentImage(id: picture.id)
-                            .frame(width: pictures.count == 1 ? 220 : 120, height: pictures.count == 1 ? 220 : 120)
+                            .frame(
+                                width: pictures.count == 1 ? 220 : 120,
+                                height: pictures.count == 1 ? 220 : 120
+                            )
                             .clipShape(.rect(cornerRadius: 16, style: .continuous))
                     }
                 }

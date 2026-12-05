@@ -133,7 +133,9 @@ struct DeskScreen: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("What \(lead) knows about you")
-        .accessibilityHint(asking > 0 ? (asking == 1 ? "1 question waiting" : "\(asking) questions waiting") : "")
+        .accessibilityHint(
+            asking > 0 ? (asking == 1 ? "1 question waiting" : "\(asking) questions waiting") : ""
+        )
         .overlay(alignment: .topTrailing) {
             if asking > 0, !asleep {
                 QuestionsCount(count: asking)
@@ -153,12 +155,15 @@ struct DeskScreen: View {
                         .padding(.horizontal, 11)
                         .padding(.vertical, 6)
                         .background(Capsule().fill(Color.ariBone.opacity(0.17)))
-                        .overlay(Capsule().strokeBorder(Color.ariBone.opacity(0.45), lineWidth: 0.7))
+                        .overlay(
+                            Capsule().strokeBorder(Color.ariBone.opacity(0.45), lineWidth: 0.7))
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
                 .offset(x: 98, y: 30)
-                .accessibilityLabel(waiting == 1 ? "1 thing needs you" : "\(waiting) things need you")
+                .accessibilityLabel(
+                    waiting == 1 ? "1 thing needs you" : "\(waiting) things need you"
+                )
                 .transition(.opacity)
             }
         }
@@ -208,7 +213,8 @@ struct DeskScreen: View {
                 Text(line.text)
                     .font(
                         Self.isQuote(line.text)
-                            ? .system(.title2, design: .serif).italic() : .system(.title2, design: .serif)
+                            ? .system(.title2, design: .serif).italic()
+                            : .system(.title2, design: .serif)
                     )
                     .foregroundStyle(asleep ? Color.ariSecondary : .ariText)
                     .lineSpacing(5)
@@ -217,13 +223,16 @@ struct DeskScreen: View {
                     .id(line.at)
                     .transition(.opacity)
             } else {
-                Text(DeskReading.greeting(now: now, mood: DreamReading.mood(nil, now: now), asleep: asleep))
-                    .font(.system(.title2, design: .serif))
-                    .foregroundStyle(.ariSecondary)
-                    .lineSpacing(5)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .transition(.opacity)
+                Text(
+                    DeskReading.greeting(
+                        now: now, mood: DreamReading.mood(nil, now: now), asleep: asleep)
+                )
+                .font(.system(.title2, design: .serif))
+                .foregroundStyle(.ariSecondary)
+                .lineSpacing(5)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .transition(.opacity)
             }
             if !store.issues.isEmpty {
                 Button {
@@ -342,8 +351,10 @@ private struct TodayThread: View {
     @Environment(Store.self) private var store
 
     var body: some View {
-        let today = store.comingUp.filter { Calendar.current.isDate($0.start, inSameDayAs: now) && $0.end > now }
-            .sorted { $0.start < $1.start }
+        let today = store.comingUp.filter {
+            Calendar.current.isDate($0.start, inSameDayAs: now) && $0.end > now
+        }
+        .sorted { $0.start < $1.start }
         Button(action: open) {
             VStack(spacing: 8) {
                 Rectangle().fill(.ariLine).frame(height: 1)

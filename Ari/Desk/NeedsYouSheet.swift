@@ -13,7 +13,10 @@ struct NeedsYouSheet: View {
                 VStack(spacing: 14) {
                     ForEach(cards, id: \.id) { card in
                         DeskCardView(card: card)
-                            .transition(.asymmetric(insertion: .opacity, removal: .move(edge: .leading).combined(with: .opacity)))
+                            .transition(
+                                .asymmetric(
+                                    insertion: .opacity,
+                                    removal: .move(edge: .leading).combined(with: .opacity)))
                     }
                 }
                 .padding(16)
@@ -55,14 +58,24 @@ struct DeskCardView: View {
                 DraftDetail(detail: detail)
             }
             if card.kind == .times {
-                if let purpose = card.purpose { Text(purpose).font(.subheadline).foregroundStyle(.ariSecondary) }
+                if let purpose = card.purpose {
+                    Text(purpose).font(.subheadline).foregroundStyle(.ariSecondary)
+                }
                 ForEach(Array(card.slots.enumerated()), id: \.offset) { index, slot in
                     Button {
-                        if picked.contains(index) { picked.remove(index) } else { picked.insert(index) }
+                        if picked.contains(index) {
+                            picked.remove(index)
+                        } else {
+                            picked.insert(index)
+                        }
                     } label: {
                         HStack {
-                            Image(systemName: picked.contains(index) ? "checkmark.circle.fill" : "circle")
-                            Text("\(slot.start.formatted(DeskTime.weekdayDay)), \(slot.start.formatted(DeskTime.time))–\(slot.end.formatted(DeskTime.time))")
+                            Image(
+                                systemName: picked.contains(index)
+                                    ? "checkmark.circle.fill" : "circle")
+                            Text(
+                                "\(slot.start.formatted(DeskTime.weekdayDay)), \(slot.start.formatted(DeskTime.time))–\(slot.end.formatted(DeskTime.time))"
+                            )
                             if let note = slot.note { Text(note).foregroundStyle(.ariTertiary) }
                             Spacer()
                         }
@@ -72,7 +85,10 @@ struct DeskCardView: View {
                     }
                     .buttonStyle(.plain)
                 }
-                DeskPill(title: picked.isEmpty ? "None work" : "These work", acts: true, busy: sending.key == "times") {
+                DeskPill(
+                    title: picked.isEmpty ? "None work" : "These work", acts: true,
+                    busy: sending.key == "times"
+                ) {
                     answer("times", Wire.CardAnswer(slots: picked.sorted()))
                 }
             }
@@ -84,7 +100,10 @@ struct DeskCardView: View {
                 if !card.options.isEmpty {
                     FlowLayout(spacing: 8) {
                         ForEach(card.options, id: \.label) { option in
-                            DeskPill(title: option.label, acts: option.acts, busy: sending.key == option.label) {
+                            DeskPill(
+                                title: option.label, acts: option.acts,
+                                busy: sending.key == option.label
+                            ) {
                                 answer(option.label, Wire.CardAnswer(option: option.label))
                             }
                             .disabled(sending.isSending)
@@ -93,7 +112,8 @@ struct DeskCardView: View {
                 }
                 if card.allowsText {
                     InlineField(
-                        prompt: card.kind == .draft ? "Ask for a change" : "Or say it in your words",
+                        prompt: card.kind == .draft
+                            ? "Ask for a change" : "Or say it in your words",
                         text: $text
                     ) {
                         let words = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -128,7 +148,9 @@ private struct DraftDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let to = detail["to"]?.text { Text("To \(to)").font(.footnote).foregroundStyle(.ariSecondary) }
+            if let to = detail["to"]?.text {
+                Text("To \(to)").font(.footnote).foregroundStyle(.ariSecondary)
+            }
             if let subject = detail["subject"]?.text {
                 Text(subject).font(.subheadline.weight(.semibold)).foregroundStyle(.ariText)
             }
@@ -139,7 +161,9 @@ private struct DraftDetail: View {
                     .lineLimit(8)
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.ariLine))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(
+                            .ariLine))
             }
             let files = detail["attachments"]?.items.compactMap(\.text) ?? []
             if !files.isEmpty {
@@ -178,12 +202,16 @@ struct DaySheet: View {
     var body: some View {
         let now = Date.now
         let events = store.comingUp.sorted { $0.start < $1.start }
-        let plans = store.wakeUps.values.filter { Calendar.current.isDateInToday($0.at) && $0.at > now }
-            .sorted { $0.at < $1.at }
+        let plans = store.wakeUps.values.filter {
+            Calendar.current.isDateInToday($0.at) && $0.at > now
+        }
+        .sorted { $0.at < $1.at }
         NavigationStack {
             List {
                 Section("Coming up") {
-                    if events.isEmpty { Text("Nothing on your calendars").foregroundStyle(.ariTertiary) }
+                    if events.isEmpty {
+                        Text("Nothing on your calendars").foregroundStyle(.ariTertiary)
+                    }
                     ForEach(events, id: \.uid) { item in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Text(item.allDay ? "All day" : item.start.formatted(DeskTime.time))
@@ -193,7 +221,8 @@ struct DaySheet: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(item.title)
                                 if item.standing == .guess {
-                                    Text(GuessOutline.words).font(.caption).foregroundStyle(.ariTertiary)
+                                    Text(GuessOutline.words).font(.caption).foregroundStyle(
+                                        .ariTertiary)
                                 }
                                 if let location = item.location {
                                     Text(location).font(.caption).foregroundStyle(.ariTertiary)

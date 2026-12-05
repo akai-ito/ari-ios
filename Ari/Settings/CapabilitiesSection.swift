@@ -9,7 +9,8 @@ struct CapabilitiesSection: View {
 
     var body: some View {
         Section("Capabilities") {
-            ForEach(store.capabilities.values.sorted { $0.title < $1.title }, id: \.id) { capability in
+            ForEach(store.capabilities.values.sorted { $0.title < $1.title }, id: \.id) {
+                capability in
                 Button {
                     open = capability
                 } label: {
@@ -68,7 +69,11 @@ struct CapabilitySheet: View {
                         Section {
                             Button("Turn off", role: .destructive) {
                                 let ito = sync.ito
-                                Task { await sending.send("off") { _ = try await ito.turnOffCapability(capability: id) } }
+                                Task {
+                                    await sending.send("off") {
+                                        _ = try await ito.turnOffCapability(capability: id)
+                                    }
+                                }
                             }
                         }
                     } else if let signIn, capability.state == .connecting {
@@ -82,23 +87,32 @@ struct CapabilitySheet: View {
                                 if let url = URL(string: signIn.url) { openURL(url) }
                             }
                         } footer: {
-                            Text("Enter the code there, before \(signIn.expiresAt.formatted(date: .omitted, time: .shortened)). Ito turns Outlook on by itself once you have.")
+                            Text(
+                                "Enter the code there, before \(signIn.expiresAt.formatted(date: .omitted, time: .shortened)). Ito turns Outlook on by itself once you have."
+                            )
                         }
                     } else {
                         Section {
                             ForEach(capability.fields, id: \.key) { field in
                                 if field.secret {
-                                    SecureField(field.label, text: binding(field.key), prompt: field.placeholder.map { Text($0) })
+                                    SecureField(
+                                        field.label, text: binding(field.key),
+                                        prompt: field.placeholder.map { Text($0) })
                                 } else {
-                                    TextField(field.label, text: binding(field.key), prompt: field.placeholder.map { Text($0) })
-                                        .textInputAutocapitalization(.never)
-                                        .autocorrectionDisabled()
+                                    TextField(
+                                        field.label, text: binding(field.key),
+                                        prompt: field.placeholder.map { Text($0) }
+                                    )
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
                                 }
                             }
                         }
                         Section {
-                            Button(capability.signsIn ? "Sign in" : "Turn on") { connect(capability) }
-                                .disabled(sending.isSending || missing(capability))
+                            Button(capability.signsIn ? "Sign in" : "Turn on") {
+                                connect(capability)
+                            }
+                            .disabled(sending.isSending || missing(capability))
                         }
                     }
                     if let problem = sending.problem {
@@ -119,7 +133,9 @@ struct CapabilitySheet: View {
     }
 
     private func missing(_ capability: Wire.Capability) -> Bool {
-        capability.fields.contains { !$0.optional && (values[$0.key] ?? "").trimmingCharacters(in: .whitespaces).isEmpty }
+        capability.fields.contains {
+            !$0.optional && (values[$0.key] ?? "").trimmingCharacters(in: .whitespaces).isEmpty
+        }
     }
 
     private func connect(_ capability: Wire.Capability) {
@@ -162,8 +178,10 @@ struct BackupSection: View {
                         }
                     }
                 case .installing:
-                    Text("GitHub is connected. Install Ito Memory on \(backup.repository ?? "your ito-thread"), and only that repository.")
-                        .foregroundStyle(.ariSecondary)
+                    Text(
+                        "GitHub is connected. Install Ito Memory on \(backup.repository ?? "your ito-thread"), and only that repository."
+                    )
+                    .foregroundStyle(.ariSecondary)
                     if let link = backup.newRepositoryUrl.flatMap(URL.init(string:)) {
                         Button("Make a private ito-thread first") { openURL(link) }
                     }
@@ -177,7 +195,9 @@ struct BackupSection: View {
                         LabeledContent("Backs up to", value: remote)
                     }
                     if let pushed = backup.pushedAt {
-                        LabeledContent("Last backed up", value: pushed.formatted(.relative(presentation: .named)))
+                        LabeledContent(
+                            "Last backed up",
+                            value: pushed.formatted(.relative(presentation: .named)))
                     }
                 case .stopped:
                     Text(backup.problem ?? "Memory isn't backed up.").foregroundStyle(.ariSecondary)
@@ -189,11 +209,17 @@ struct BackupSection: View {
                 if backup.state != .off, backup.remote == nil {
                     Button("Stop backing up", role: .destructive) {
                         let ito = sync.ito
-                        Task { await sending.send("stop") { sync.store.take(backup: try await ito.stopBackup()) } }
+                        Task {
+                            await sending.send("stop") {
+                                sync.store.take(backup: try await ito.stopBackup())
+                            }
+                        }
                     }
                 }
             }
-            if let problem = sending.problem { Text(problem).font(.caption).foregroundStyle(.ariSecondary) }
+            if let problem = sending.problem {
+                Text(problem).font(.caption).foregroundStyle(.ariSecondary)
+            }
         } header: {
             Text("Memory's backup")
         } footer: {
@@ -202,7 +228,8 @@ struct BackupSection: View {
         .task(id: store.backup?.state) {
             // Coming back from GitHub's page, reading again looks there at once.
             if store.backup?.state == .installing {
-                await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.readBackup() }
+                await sync.refresh { ito async throws(ItoProblem) in _ = try await ito.readBackup()
+                }
             }
         }
     }
@@ -210,7 +237,11 @@ struct BackupSection: View {
     private func connect(_ title: String) -> some View {
         Button(title) {
             let ito = sync.ito
-            Task { await sending.send("connect", failure: "Couldn't start") { sync.store.take(backup: try await ito.backUpMemory()) } }
+            Task {
+                await sending.send("connect", failure: "Couldn't start") {
+                    sync.store.take(backup: try await ito.backUpMemory())
+                }
+            }
         }
         .disabled(sending.isSending)
     }

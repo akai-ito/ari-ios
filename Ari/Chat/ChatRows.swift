@@ -136,13 +136,16 @@ final class ChatRowsCache {
         guard !quoted.isEmpty else { return (nil, text) }
         let quote = quoted.map { $0.dropFirst().trimmingCharacters(in: .whitespaces) }
             .joined(separator: " ")
-        let rest = lines.dropFirst(quoted.count).drop { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+        let rest = lines.dropFirst(quoted.count).drop {
+            $0.trimmingCharacters(in: .whitespaces).isEmpty
+        }
         return (quote, rest.joined(separator: "\n"))
     }
 
     /// What you say in reply to a message: its first lines quoted, then your words.
     static func replying(to message: Wire.Message, with text: String) -> String {
-        let firstLine = message.text.split(separator: "\n").first { !$0.isEmpty }.map(String.init) ?? ""
+        let firstLine =
+            message.text.split(separator: "\n").first { !$0.isEmpty }.map(String.init) ?? ""
         let short = firstLine.count > 140 ? String(firstLine.prefix(140)) + "…" : firstLine
         return "> \(short)\n\n\(text)"
     }

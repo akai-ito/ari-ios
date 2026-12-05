@@ -123,7 +123,8 @@ struct AskRow: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.ariLine))
+            RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.ariLine)
+        )
         .padding(.horizontal, 16)
         .padding(.vertical, 6)
     }
