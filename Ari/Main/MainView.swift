@@ -8,13 +8,16 @@ struct MainView: View {
 
     @Environment(Store.self) private var store
     @Environment(Sync.self) private var sync
-    @State private var place = Place.chat
+    @State private var place = Place.desk
     @State private var showsSettings = false
 
     enum Place: Hashable { case desk, chat, life }
 
     var body: some View {
         TabView(selection: $place) {
+            Tab("Desk", systemImage: "rectangle.grid.1x2", value: .desk) {
+                DeskScreen()
+            }
             Tab("Chat", systemImage: "bubble.left", value: .chat) {
                 NavigationStack {
                     ChatScreen(thread: "main")
