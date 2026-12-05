@@ -90,23 +90,23 @@ public final class Store {
         revision &+= 1
     }
 
-    func take(_ read: Wire.SettingsRead) {
+    public func take(_ read: Wire.SettingsRead) {
         self.read([.settings], at: read.cursor) { settings = read.settings }
     }
 
-    func take(_ read: Wire.ThreadsRead) {
+    public func take(_ read: Wire.ThreadsRead) {
         self.read([.thread], at: read.cursor) {
             threads = Dictionary(read.threads.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
     }
 
-    func take(_ read: Wire.MessagesRead, in thread: String, older: Bool) {
+    public func take(_ read: Wire.MessagesRead, in thread: String, older: Bool) {
         self.read([.message, .turn, .step, .ask], at: read.cursor) {
             log(thread).take(read, older: older)
         }
     }
 
-    func take(_ read: Wire.DeskRead) {
+    public func take(_ read: Wire.DeskRead) {
         self.read([.deskLine, .card, .wakeUp], at: read.cursor) {
             deskLine = read.line
             handledToday = read.handled
@@ -116,85 +116,85 @@ public final class Store {
         }
     }
 
-    func take(_ read: Wire.WakeUpsRead) {
+    public func take(_ read: Wire.WakeUpsRead) {
         self.read([.wakeUp], at: read.cursor) {
             wakeUps = Dictionary(read.wakeUps.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
     }
 
-    func take(_ read: Wire.DoneDay) {
+    public func take(_ read: Wire.DoneDay) {
         self.read([.done], at: read.cursor) {
             for entry in read.entries { done[entry.id] = entry }
         }
     }
 
-    func take(_ read: Wire.IssuesRead) {
+    public func take(_ read: Wire.IssuesRead) {
         self.read([.issue], at: read.cursor) {
             issues = Dictionary(read.issues.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
     }
 
-    func take(_ read: Wire.MotionsRead) {
+    public func take(_ read: Wire.MotionsRead) {
         self.read([.motion], at: read.cursor) {
             motions = Dictionary(read.motions.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
     }
 
-    func take(_ read: Wire.MadeRead) {
+    public func take(_ read: Wire.MadeRead) {
         self.read([.made], at: read.cursor) {
             made = Dictionary(read.made.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
     }
 
-    func take(_ read: Wire.UnderstandingRead) {
+    public func take(_ read: Wire.UnderstandingRead) {
         self.read([.track, .question], at: read.cursor) {
             tracks = Dictionary(read.tracks.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
             questions = Dictionary(read.questions.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
     }
 
-    func take(_ read: Wire.DreamRead) {
+    public func take(_ read: Wire.DreamRead) {
         self.read([.dream], at: read.cursor) {
             if let dream = read.dream { dreams[dream.id] = dream }
         }
     }
 
-    func take(_ read: Wire.CapabilitiesRead) {
+    public func take(_ read: Wire.CapabilitiesRead) {
         self.read([.capability], at: read.cursor) {
             capabilities = Dictionary(
                 read.capabilities.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
     }
 
-    func take(_ read: Wire.PlacesRead) {
+    public func take(_ read: Wire.PlacesRead) {
         self.read([.place], at: read.cursor) {
             for place in read.places { places[place.id] = place }
         }
     }
 
-    func take(_ read: Wire.PagesRead) {
+    public func take(_ read: Wire.PagesRead) {
         self.read([.page], at: read.cursor) {
             for page in read.pages { pages[page.address] = page }
         }
     }
 
-    func take(_ read: Wire.FilesRead) {
+    public func take(_ read: Wire.FilesRead) {
         self.read([.file], at: read.cursor) {
             files = Dictionary(read.files.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         }
     }
 
-    func take(access: Wire.Access) {
+    public func take(access: Wire.Access) {
         self.access = access
         revision &+= 1
     }
 
-    func take(backup: Wire.Backup) {
+    public func take(backup: Wire.Backup) {
         self.backup = backup
         revision &+= 1
     }
 
-    func take(onboarding: Wire.Onboarding) {
+    public func take(onboarding: Wire.Onboarding) {
         self.onboarding = onboarding
         revision &+= 1
     }

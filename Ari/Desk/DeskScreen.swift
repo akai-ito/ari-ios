@@ -46,6 +46,19 @@ struct DeskScreen: View {
         .onChange(of: store.issues.isEmpty) { _, fixed in
             if fixed, sheet == .problems { sheet = nil }
         }
+        #if DEBUG
+            .task {
+                try? await Task.sleep(for: .seconds(1))
+                switch ProcessInfo.processInfo.environment["ARI_OPEN"] {
+                case "needs": sheet = .needsYou
+                case "day": sheet = .day
+                case "plans": path.append(DeskRoute.plans)
+                case "today": path.append(DeskRoute.sky)
+                case "know": path.append(DeskRoute.knowYou)
+                default: break
+                }
+            }
+        #endif
     }
 
     private var dreamState: DreamState {

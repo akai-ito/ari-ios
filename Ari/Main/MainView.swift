@@ -40,6 +40,16 @@ struct MainView: View {
         .sheet(isPresented: $showsSettings) {
             SettingsView(model: model)
         }
+        #if DEBUG
+            // ARI_OPEN opens a place at launch, for checking it and for screenshots.
+            .task {
+                switch ProcessInfo.processInfo.environment["ARI_OPEN"] {
+                case "settings": showsSettings = true
+                case "chat": place = .chat
+                default: break
+                }
+            }
+        #endif
     }
 }
 
