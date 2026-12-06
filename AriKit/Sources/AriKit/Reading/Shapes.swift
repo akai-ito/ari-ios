@@ -19,6 +19,7 @@ public enum ReplyShape: Sendable, Equatable {
     case person(Person)
     case made(MadeCard)
     case file(FileCard)
+    case proposals(Proposals)
 
     /// Reads a fenced block's language and text; `nil` if it isn't a shape this Ari knows, or its
     /// JSON doesn't read.
@@ -42,6 +43,7 @@ public enum ReplyShape: Sendable, Equatable {
             case "person": self = .person(try decoder.decode(Person.self, from: data))
             case "made": self = .made(try decoder.decode(MadeCard.self, from: data))
             case "file": self = .file(try decoder.decode(FileCard.self, from: data))
+            case "proposals": self = .proposals(try decoder.decode(Proposals.self, from: data))
             default: return nil
             }
         } catch {

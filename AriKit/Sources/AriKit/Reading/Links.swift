@@ -53,3 +53,14 @@ public enum NameLink: Hashable, Sendable, Identifiable {
 public enum RecordingLink {
     public static let scheme = "recording"
 }
+
+extension Wire.SharedLink {
+    /// Where it goes, when the link reads as one.
+    public var address: URL? { URL(string: url) }
+
+    /// The host without `www.`, such as `fernway.example`, or the link itself.
+    public var host: String {
+        guard let host = address?.host() else { return url }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+}

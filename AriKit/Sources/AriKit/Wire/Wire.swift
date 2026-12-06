@@ -70,7 +70,7 @@ public enum Wire {
     private static let withMilliseconds = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
 
     /// A path segment, escaped: ids are plain, but a calendar uid can hold `@` or `/`.
-    static func segment(_ text: String) -> String {
+    public static func segment(_ text: String) -> String {
         var allowed = CharacterSet.urlPathAllowed
         allowed.remove(charactersIn: "/?#")
         return text.addingPercentEncoding(withAllowedCharacters: allowed) ?? text

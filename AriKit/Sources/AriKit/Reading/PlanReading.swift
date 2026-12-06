@@ -123,3 +123,10 @@ extension Wire.Repeat {
     /// Whether it comes back every day of the week.
     public var isDaily: Bool { Set(days) == Set(Wire.Weekday.allCases) }
 }
+
+extension Wire.Weekday {
+    /// Monday to Sunday, as the protocol orders them.
+    public static let known = allCases
+    public static let weekdays: [Wire.Weekday] = [.mon, .tue, .wed, .thu, .fri]
+    public static let weekend: [Wire.Weekday] = [.sat, .sun]
+}

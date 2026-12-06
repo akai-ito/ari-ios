@@ -29,7 +29,7 @@ public enum DeskReading {
     /// A question's ask: the last sentence of its words when it's a short question, such as
     /// "Right?" from "I binned “Your account update”. Right?"; else its first option, asked.
     private static func question(_ card: DeskCard) -> String {
-        if let text = card.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+        if let text = card.question?.text.trimmingCharacters(in: .whitespacesAndNewlines),
             text.hasSuffix("?")
         {
             let body = text.dropLast()
@@ -134,4 +134,32 @@ public struct KumoMood: OpenValue {
 
 extension Wire.DeskLine {
     public var kumoMood: KumoMood { KumoMood(rawValue: mood) }
+}
+
+extension Wire.Issue {
+    /// Kumo's paused by its model's usage limit, until the reset its title gives: nothing for you
+    /// to fix, so it reads as news rather than as something wrong.
+    public var isPause: Bool { id == "kumo:paused" }
+}
+
+extension Wire.DoneEntry {
+    /// You said it was wrong.
+    public var isCorrected: Bool { wrongAt != nil }
+}
+
+extension Wire.Stage {
+    /// Where it stands, from 0 for Learning to 2 for Trusted.
+    public var rung: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+}
+
+extension DreamState {
+    /// When Kumo dreams next: the dream time, today if it's still to come, else tomorrow.
+    public func nextAt(after now: Date = .now, calendar: Calendar = .current) -> Date {
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        let hour = parts.first ?? 4
+        let minute = parts.count > 1 ? parts[1] : 0
+        let today =
+            calendar.date(bySettingHour: hour, minute: minute, second: 0, of: now) ?? now
+        return today > now ? today : calendar.date(byAdding: .day, value: 1, to: today) ?? today
+    }
 }

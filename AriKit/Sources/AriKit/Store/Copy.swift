@@ -8,6 +8,8 @@ struct StoreSnapshot: Codable, Sendable {
 
     var version = StoreSnapshot.version
     var cursor: Int
+    /// When Ari last heard from the server, for "Offline · updated 14:02".
+    var heardAt: Date?
     var readAt: [String: Int]
     var settings: Wire.Settings?
     var access: Wire.Access?
@@ -28,6 +30,9 @@ struct StoreSnapshot: Codable, Sendable {
     var files: [Wire.ShownFile]
     var motions: [Wire.Motion]
     var made: [Wire.Made]
+    /// Absent in a copy kept before pages were.
+    var motionDetails: [Wire.MotionDetail]?
+    var madeDetails: [Wire.MadeDetail]?
     var tracks: [Wire.Track]
     var questions: [Wire.Question]
     var dreams: [Wire.Dream]
@@ -92,7 +97,7 @@ extension Store {
 
     func snapshot() -> StoreSnapshot {
         StoreSnapshot(
-            cursor: cursor,
+            cursor: cursor, heardAt: heardAt,
             readAt: Dictionary(
                 readAt.map { ($0.key.rawValue, $0.value) }, uniquingKeysWith: { $1 }),
             settings: settings, access: access, pause: pause, deskLine: deskLine,
@@ -101,6 +106,7 @@ extension Store {
             done: Array(done.values), wakeUps: Array(wakeUps.values), issues: Array(issues.values),
             pages: Array(pages.values), attachments: Array(attachments.values),
             files: Array(files.values), motions: Array(motions.values), made: Array(made.values),
+            motionDetails: Array(motionDetails.values), madeDetails: Array(madeDetails.values),
             tracks: Array(tracks.values), questions: Array(questions.values),
             dreams: Array(dreams.values), capabilities: Array(capabilities.values),
             places: Array(places.values), shares: Array(shares.values),
@@ -120,9 +126,11 @@ extension Store {
     func restore(_ copy: StoreSnapshot) {
         guard cursor == 0 else { return }
         cursor = copy.cursor
+        heardAt = copy.heardAt
         readAt = Dictionary(
             copy.readAt.compactMap { key, value in Kind(rawValue: key).map { ($0, value) } },
             uniquingKeysWith: { $1 })
+        readKinds = Set(readAt.keys)
         settings = copy.settings
         access = copy.access
         pause = copy.pause
@@ -142,6 +150,8 @@ extension Store {
         files = Self.keyed(copy.files, \.id)
         motions = Self.keyed(copy.motions, \.id)
         made = Self.keyed(copy.made, \.id)
+        motionDetails = Self.keyed(copy.motionDetails ?? [], \.motion.id)
+        madeDetails = Self.keyed(copy.madeDetails ?? [], \.made.id)
         tracks = Self.keyed(copy.tracks, \.id)
         questions = Self.keyed(copy.questions, \.id)
         dreams = Self.keyed(copy.dreams, \.id)
@@ -163,6 +173,7 @@ extension Store {
     func clear() {
         cursor = 0
         readAt = [:]
+        readKinds = []
         cards = [:]
         wakeUps = [:]
         issues = [:]

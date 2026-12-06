@@ -13,6 +13,8 @@ import Observation
 public final class Store {
     /// The newest change applied; the stream resumes after it.
     public internal(set) var cursor = 0
+    /// When Ari last heard from the server, kept across launches: what it shows is as of then.
+    public internal(set) var heardAt: Date?
 
     public internal(set) var settings: Wire.Settings?
     public internal(set) var access: Wire.Access?
@@ -26,7 +28,11 @@ public final class Store {
     public internal(set) var browser: Wire.BrowserState?
     public internal(set) var circleOrder: [String] = []
 
-    public internal(set) var threads: [String: Wire.Thread] = [:]
+    public internal(set) var threads: [String: Wire.Thread] = [:] {
+        didSet { threadsRevision &+= 1 }
+    }
+    /// Moves whenever any thread changes, for what's worked out from all of them.
+    public private(set) var threadsRevision = 0
     public internal(set) var cards: [String: Wire.Card] = [:]
     public internal(set) var done: [String: Wire.DoneEntry] = [:]
     public internal(set) var wakeUps: [String: Wire.WakeUp] = [:]
@@ -37,6 +43,10 @@ public final class Store {
     public internal(set) var files: [String: Wire.ShownFile] = [:]
     public internal(set) var motions: [String: Wire.Motion] = [:]
     public internal(set) var made: [String: Wire.Made] = [:]
+    /// Each thing in motion and page Kumo made that you've opened, with its content, kept so it
+    /// reads offline.
+    public internal(set) var motionDetails: [String: Wire.MotionDetail] = [:]
+    public internal(set) var madeDetails: [String: Wire.MadeDetail] = [:]
     public internal(set) var tracks: [String: Wire.Track] = [:]
     public internal(set) var questions: [String: Wire.Question] = [:]
     public internal(set) var dreams: [String: Wire.Dream] = [:]
@@ -52,6 +62,8 @@ public final class Store {
     @ObservationIgnored private var logs: [String: ThreadLog] = [:]
     /// The cursor each kind was last read at: a change no newer than its read is already in it.
     @ObservationIgnored var readAt: [Kind: Int] = [:]
+    /// The kinds read at least once, observed so a screen waiting for one draws when it comes.
+    var readKinds: Set<Kind> = []
     /// Says when the stream asked for everything to be read again.
     @ObservationIgnored var onReset: (() -> Void)?
     /// A read stepped the cursor back: the stream starts again from it.
@@ -82,10 +94,15 @@ public final class Store {
 
     // MARK: - Reads
 
+    /// Whether a kind has been read from the server, or the copy, at least once: before then a
+    /// screen shows it's waiting rather than empty.
+    public func hasRead(_ kind: Kind) -> Bool { readKinds.contains(kind) }
+
     /// Takes what a read said, at its cursor. A read older than the stream steps the cursor back
     /// to it, for the stream to replay from there: changes replayed in order always end at the
     /// newest values, and those no newer than a kind's read are skipped.
     func read(_ kinds: [Kind], at cursor: Int, _ fill: () -> Void) {
+        for kind in kinds where !readKinds.contains(kind) { readKinds.insert(kind) }
         fill()
         for kind in kinds { readAt[kind] = max(readAt[kind] ?? 0, cursor) }
         if self.cursor == 0 || cursor < self.cursor {
@@ -189,6 +206,101 @@ public final class Store {
         }
     }
 
+    /// One thing in motion as its page read it. It reads one thing, not the whole kind, so the
+    /// cursor and what was read when stay as they were; an older version never covers a newer.
+    public func take(_ detail: Wire.MotionDetail) {
+        let id = detail.motion.id
+        guard (motionDetails[id]?.motion.version ?? .min) <= detail.motion.version else { return }
+        motionDetails[id] = detail
+        if (motions[id]?.version ?? .min) <= detail.motion.version { motions[id] = detail.motion }
+        revision &+= 1
+    }
+
+    /// One page Kumo made, as its page read it: as for a thing in motion.
+    public func take(_ detail: Wire.MadeDetail) {
+        let id = detail.made.id
+        guard (madeDetails[id]?.made.version ?? .min) <= detail.made.version else { return }
+        madeDetails[id] = detail
+        if (made[id]?.version ?? .min) <= detail.made.version { made[id] = detail.made }
+        revision &+= 1
+    }
+
+    /// A card as the server answered your answer to it, before the stream says so too.
+    public func take(card: Wire.Card) {
+        guard cards[card.id] != card else { return }
+        cards[card.id] = card
+        revision &+= 1
+    }
+
+    /// A card that left the Desk with your answer, before the stream says so too.
+    public func drop(card id: String) {
+        guard cards.removeValue(forKey: id) != nil else { return }
+        revision &+= 1
+    }
+
+    /// A dream as the server answered: one started now, or one you've seen.
+    public func take(dream: Wire.Dream) {
+        guard dreams[dream.id] != dream else { return }
+        dreams[dream.id] = dream
+        revision &+= 1
+    }
+
+    /// A question as the server answered your answer to it, unless what's kept is newer.
+    public func take(question: Wire.Question) {
+        if let known = questions[question.id], known.changedAt > question.changedAt { return }
+        guard questions[question.id] != question else { return }
+        questions[question.id] = question
+        revision &+= 1
+    }
+
+    /// One of Kumo's plans as the server answered a change to it.
+    public func take(wakeUp: Wire.WakeUp) {
+        guard wakeUps[wakeUp.id] != wakeUp else { return }
+        wakeUps[wakeUp.id] = wakeUp
+        revision &+= 1
+    }
+
+    /// One of Kumo's plans you cancelled, or that's run its course.
+    public func drop(wakeUp id: String) {
+        guard wakeUps.removeValue(forKey: id) != nil else { return }
+        revision &+= 1
+    }
+
+    /// One of Coming up's items as it is now, such as a block you moved or a guess you answered.
+    public func take(item: Wire.CalendarItem) {
+        guard let index = comingUp.firstIndex(where: { $0.uid == item.uid }) else { return }
+        comingUp[index] = item
+        revision &+= 1
+    }
+
+    /// One of Coming up's items you removed.
+    public func drop(item uid: String) {
+        let before = comingUp.count
+        comingUp.removeAll { $0.uid == uid }
+        if comingUp.count != before { revision &+= 1 }
+    }
+
+    /// One of Kumo's done entries as it is now, such as after an Undo.
+    public func take(done entry: Wire.DoneEntry) {
+        guard done[entry.id] != entry else { return }
+        done[entry.id] = entry
+        revision &+= 1
+    }
+
+    /// A capability as the server answered a change to it.
+    public func take(capability: Wire.Capability) {
+        guard capabilities[capability.id] != capability else { return }
+        capabilities[capability.id] = capability
+        revision &+= 1
+    }
+
+    /// A thread as the server answered a change to it, before the stream says so too.
+    public func take(thread: Wire.Thread) {
+        guard threads[thread.id] != thread else { return }
+        threads[thread.id] = thread
+        revision &+= 1
+    }
+
     public func take(access: Wire.Access) {
         self.access = access
         revision &+= 1
@@ -250,10 +362,14 @@ public final class Store {
         case .attachment(.unknown): break
         case .file(let c): files[c.key] = c.value
         case .motion(.put(let c)): motions[c.key] = c.value
-        case .motion(.delete(let c)): motions[c.key] = nil
+        case .motion(.delete(let c)):
+            motions[c.key] = nil
+            motionDetails[c.key] = nil
         case .motion(.unknown): break
         case .made(.put(let c)): made[c.key] = c.value
-        case .made(.delete(let c)): made[c.key] = nil
+        case .made(.delete(let c)):
+            made[c.key] = nil
+            madeDetails[c.key] = nil
         case .made(.unknown): break
         case .track(let c): tracks[c.key] = c.value
         case .question(let c): questions[c.key] = c.value
@@ -269,6 +385,11 @@ public final class Store {
         case .browser(let c): browser = c.value
         case .reset, .unknown: break
         }
+    }
+
+    /// The thread holding a message, among those whose conversations are open.
+    public func thread(holding message: String) -> String? {
+        logContaining(message: message)?.thread
     }
 
     private func logContaining(message id: String) -> ThreadLog? {
