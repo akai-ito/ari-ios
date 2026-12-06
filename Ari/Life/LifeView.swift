@@ -85,7 +85,11 @@ struct LifeView: View {
         // Places loaded anywhere in Life: the phone guesses names for the unnamed ones that
         // matter.
         .onChange(of: places?.places.count ?? 0) {
-            if let places { PlaceGuesser.shared.guess(Array(places.sent.values), with: sync.ito) }
+            #if os(iOS)
+                if let places {
+                    PlaceGuesser.shared.guess(Array(places.sent.values), with: sync.ito)
+                }
+            #endif
         }
         // A page Spotlight found opens in Life.
         .onChange(of: opening, initial: true) { _, address in

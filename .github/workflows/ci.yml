@@ -55,6 +55,24 @@ jobs:
             exit 1
           fi
 
+  build-mac:
+    name: Build (Mac)
+    runs-on: xcode-27
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/xcode
+        with:
+          project: "true"
+      - name: Build Kumo for the Mac, unsigned
+        run: |
+          if ! xcodebuild build -project Ari.xcodeproj -scheme AriMac \
+              -destination "generic/platform=macOS" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO \
+              | xcbeautify --renderer github-actions; then
+            echo "::error title=Build (Mac)::Kumo for the Mac doesn't build; the errors above say where. A view shared with the iPhone may need an #if os(iOS) guard, or a stand-in in Mac/Platform/PhoneShims.swift."
+            exit 1
+          fi
+
   tests:
     name: Tests
     runs-on: xcode-27
@@ -84,7 +102,7 @@ jobs:
       - uses: ./.github/actions/xcode
       - name: Check the Swift sources with swift-format
         run: |
-          paths=(Ari AriShare AriKit/Package.swift AriKit/Sources AriKit/Tests)
+          paths=(Ari AriShare Mac AriKit/Package.swift AriKit/Sources AriKit/Tests)
           if ! swift format lint --strict --recursive --parallel "${paths[@]}" 2> "$RUNNER_TEMP/lint"; then
             sed -E 's/^([^:]+):([0-9]+):([0-9]+): (error|warning): (.*)$/::error file=\1,line=\2,col=\3::\5/' "$RUNNER_TEMP/lint"
             echo "::error title=Swift format::Some Swift isn't formatted as .swift-format says. Run: swift format format --in-place --recursive ${paths[*]}"

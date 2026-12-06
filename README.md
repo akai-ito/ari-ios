@@ -184,8 +184,42 @@ taken: `ARI_ADDRESS` and `ARI_TOKEN` connect at once, and `ARI_OPEN` opens a pla
 
 ## Kumo for the Mac
 
-Kumo for the Mac is moving onto the new store in its own pull request, after this one: until then
-this branch builds the iPhone app and its share extension only.
+Kumo, a small native Mac app for macOS 26 on Apple silicon, is built from this project too: one
+window for the chat, with side threads by day in the sidebar and Life at its foot (Journal,
+Places, People, Made); **Reflect** (⇧⌘R), a calm page for writing at length in a side thread of
+its own; a quick window over any app on **⌥Space**; the Desk in the menu bar; Mac notifications
+you can answer in the banner; and a small Settings page. The iPhone keeps Siri, Share, the
+browser takeover, places capture, getting started and the server's settings.
+
+To build and run it on your Mac:
+
+1. `xcodegen generate`, then open `Ari.xcodeproj`.
+2. In `Config/Local.xcconfig` (see above), set `DEVELOPMENT_TEAM`. The Mac app's bundle identifier
+   is the iPhone's with `.mac` on the end, so a bundle identifier of your own covers both.
+3. Choose the **AriMac** scheme and **My Mac**, and Run (⌘R). Or from Terminal:
+   `xcodebuild -project Ari.xcodeproj -scheme AriMac -configuration Release -derivedDataPath build`,
+   then copy `build/Build/Products/Release/Kumo.app` to `/Applications`.
+4. Connect with your box's address and a token or a fresh code from `ito pair`, as on the phone.
+   Clicking an `ito://pair` link on the Mac fills both in.
+
+⌘↩ sends and Return makes a new line (Settings can swap them); in the quick window Return sends.
+⌘N starts a thread, ⌘1 is Kumo and ⌘2 to ⌘5 open Life. If another app already has ⌥Space,
+Settings offers ⌃⌥Space. Kumo keeps its stream open while it runs, in the menu bar or its window,
+and notifies from it, so the Mac needs no push set up; closing the window leaves Kumo in the menu
+bar.
+
+**How it's shared.** The Mac target compiles the phone's views from `Ari/` in place, less the
+iPhone-only folders listed in `project.yml`, so a fix to the chat, a card or a Life page lands on
+both. Where the Mac differs, the shared file has a small `#if os(iOS)` guard;
+`Mac/Platform/PhoneShims.swift` stands in for the few UIKit names and iPhone-only modifiers the
+views use (`UIImage`, `fullScreenCover`, a navigation bar's title mode). `Mac/` holds only what's
+the Mac's own: the window and sidebar, Reflect, the quick window and its hot key, the menu bar
+Desk, notifications and Settings. Build (Mac) in CI keeps it building: when a phone change breaks
+it, guard the iPhone-only part or add a stand-in. A new screen lands on the phone first; the Mac
+gains one only for reading or writing that's clearly better on a big screen.
+
+In debug builds, `ARI_PANE` opens `journal`, `places`, `people`, `made` or `reflect`, `ARI_QUICK`
+asks the quick window a question, and `ARI_SAY` and `ARI_DRAFT` work as on the phone.
 
 ## Tests
 
