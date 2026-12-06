@@ -120,7 +120,12 @@ final class Session {
         if case .offline = sync.link { true } else { false }
     }
     var updatedAt: Date? { store.heardAt }
-    var address: String { sync.ito.address.url.host() ?? sync.ito.address.description }
+    /// The server as you'd type it: `studio.example.ts.net:8443`.
+    var address: String {
+        let url = sync.ito.address.url
+        guard let host = url.host() else { return sync.ito.address.description }
+        return url.port.map { "\(host):\($0)" } ?? host
+    }
     var refusedMessages: [String: String] { sync.refused }
     var uploads: [String: Sync.Upload] { sync.uploads }
 
