@@ -36,7 +36,9 @@ struct SettingsView: View {
                     capabilitiesSection
                     GettingStartedAgain(session: session) { dismiss() }
                     MemoryBackupSection(
-                        backup: backup, isBackedUp: session.store.backup.map { $0.state == .on }
+                        backup: backup,
+                        isBackedUp: model.server?.setup.memoryBackup
+                            ?? session.store.backup.map { $0.state == .on }
                     )
                     .id(SettingsAnchor.memory)
                     notifications
@@ -138,6 +140,9 @@ struct SettingsView: View {
             NavigationLink(value: SettingsRoute.model) {
                 LabeledContent("Model", value: modelSummary)
             }
+            if let account = model.server?.agent.account {
+                LabeledContent("Signed in with", value: Self.describe(account))
+            }
             Button("Connect to another server…") { confirmingSwitch = true }
         } header: {
             Text("Server")
@@ -218,7 +223,7 @@ struct SettingsView: View {
         } footer: {
             if model.notificationsOn, let problem = model.notificationProblem {
                 Text("Notifications couldn't start on this iPhone: \(problem)")
-            } else if session.problems.contains(where: { $0.area == "notifications" }) {
+            } else if model.server?.setup.notifications == false {
                 Text(
                     "Your server can't send notifications yet. Run ito push setup on it, and "
                         + "they start.")
@@ -235,6 +240,18 @@ struct SettingsView: View {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
             UIApplication.shared.open(url)
         }
+    }
+
+    /// How the agent is signed in, in a few words: "ChatGPT Plus · example.com".
+    private static func describe(_ account: Wire.AgentAccount) -> String {
+        let kind =
+            switch account.kind {
+            case "chatgpt":
+                ["ChatGPT", account.plan?.capitalized].compactMap(\.self).joined(separator: " ")
+            case "api_key": "An API key"
+            default: "Another account"
+            }
+        return [kind, account.emailDomain].compactMap(\.self).joined(separator: " · ")
     }
 
     /// While the server isn't answering, "Reconnecting to studio.example.ts.net:8443".

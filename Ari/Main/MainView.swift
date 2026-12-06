@@ -121,7 +121,10 @@ struct MainView: View {
         .onChange(of: store.settings?.leadName, initial: true) { _, name in
             LeadName.remember(name)
         }
-        .task { await model.refreshNotificationOffer() }
+        .task {
+            model.refreshServer()
+            await model.refreshNotificationOffer()
+        }
         // Getting started, until Kumo has caught up and you've opened the Desk.
         .fullScreenCover(isPresented: Binding(get: { onboarding }, set: { _ in })) {
             OnboardingHost(session: session, app: model)

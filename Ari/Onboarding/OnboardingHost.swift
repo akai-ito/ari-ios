@@ -23,7 +23,7 @@ struct OnboardingHost: View {
                 // The first look at getting started came before there was a model to fill.
                 update(session.store.onboarding)
             }
-            model?.serverSends = !session.problems.contains { $0.area == "notifications" }
+            model?.serverSends = app.server?.setup.notifications ?? true
             // Accounts already connected, such as when getting started runs again, show so.
             await refreshSources()
         }

@@ -1,8 +1,7 @@
 import Foundation
 
 /// A capability as Settings draws it: a domain of your life Kumo knows about, or one of its hands,
-/// with what setting it up asks for. Read once from the server's capability; what the server
-/// doesn't say yet (its kind, its symbol, each field's help) reads as plainly as it can.
+/// with what setting it up asks for, read once from the server's capability.
 public struct Capability: Sendable, Equatable, Identifiable {
     public let id: String
     public let kind: CapabilityKind
@@ -47,9 +46,11 @@ public struct Capability: Sendable, Equatable, Identifiable {
                 at: 0)
         }
         self.init(
-            id: capability.id, kind: .domain, title: capability.title,
-            summary: capability.summary, state: CapabilityState(wire: capability.state),
-            detail: capability.detail, fields: fields, since: capability.since)
+            id: capability.id, kind: CapabilityKind(rawValue: capability.kind.rawValue),
+            title: capability.title, summary: capability.summary, symbol: capability.symbol,
+            state: CapabilityState(wire: capability.state), detail: capability.detail,
+            fields: fields, hosts: capability.hosts, folders: capability.folders,
+            since: capability.since)
     }
 
     /// Whether everything it needs is there.
@@ -143,8 +144,11 @@ public struct SetupField: Sendable, Equatable, Identifiable {
 
     init(wire field: Wire.SetupField) {
         self.init(
-            name: field.key, label: field.label, kind: field.secret ? .secret : .text,
-            placeholder: field.placeholder, required: !field.optional)
+            name: field.key, label: field.label,
+            kind: field.secret ? .secret : SetupFieldKind(rawValue: field.kind.rawValue),
+            help: field.help, placeholder: field.placeholder, required: !field.optional,
+            options: field.options.map { Option(value: $0.value, label: $0.label) },
+            value: field.value.map(SetupValue.text), set: field.set)
     }
 
     public var hasValue: Bool {
@@ -175,7 +179,9 @@ public struct SetupFieldKind: OpenValue {
     public static let secret = SetupFieldKind(rawValue: "secret")
     public static let toggle = SetupFieldKind(rawValue: "toggle")
     public static let choice = SetupFieldKind(rawValue: "choice")
-    public static let known = [text, secret, toggle, choice]
+    /// A folder on the server it may read.
+    public static let folder = SetupFieldKind(rawValue: "folder")
+    public static let known = [text, secret, toggle, choice, folder]
 }
 
 /// A value you give in setup: words, or on or off.

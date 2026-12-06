@@ -83,6 +83,7 @@ final class AppModel {
         // The share extension reads the server from the app group.
         group.address = connection.address
         lastAddress = connection.address.description
+        server = connection.server
         pairing = nil
         sync?.close()
         open(address: connection.address, token: connection.token)
