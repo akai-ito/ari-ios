@@ -26,12 +26,28 @@ enum Pose: Equatable {
     /// Something's wrong on the server: awake but a little off, head tilted and one eye lower.
     case unwell
 
+    init(kind: Conversation.Status.Kind) {
+        switch kind {
+        case .working: self = .searching
+        case .writing: self = .writing
+        case .adjusting: self = .adjusting
+        case .waiting: self = .waiting
+        case .stopping: self = .stopping
+        case .thinking: self = .thinking
+        }
+    }
+
     /// The pose for a running step, or `nil` for a kind with none of its own, such as a tool.
-    init?(step: Wire.Step) {
+    init?(step: TrailStep) {
         switch step.kind {
         case .thinking: self = .thinking
         case .webSearch: self = .webSearch
-        case .command: self = .running
+        case .command:
+            let looks: [ActionType] = [.read, .list, .search]
+            let actions = step.actions ?? []
+            self =
+                !actions.isEmpty && actions.allSatisfy { looks.contains($0.type) }
+                ? .reading : .running
         case .fileChange: self = .editing
         case .plan: self = .planning
         case .wait: self = .waiting

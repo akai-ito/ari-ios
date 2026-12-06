@@ -3,12 +3,13 @@ import SwiftUI
 extension View {
     /// Swipe to the right to reply: the row follows the finger with resistance, an arrow fades in,
     /// and past the threshold a tap of feedback says letting go will reply.
-    func swipeToReply(_ reply: @escaping () -> Void) -> some View {
-        modifier(SwipeToReply(reply: reply))
+    func swipeToReply(enabled: Bool = true, _ reply: @escaping () -> Void) -> some View {
+        modifier(SwipeToReply(isEnabled: enabled, reply: reply))
     }
 }
 
 private struct SwipeToReply: ViewModifier {
+    let isEnabled: Bool
     let reply: () -> Void
 
     @State private var pull: CGFloat = 0
@@ -45,8 +46,10 @@ private struct SwipeToReply: ViewModifier {
                         if armed { reply() }
                         armed = false
                         withAnimation(.spring(duration: 0.35, bounce: 0.25)) { pull = 0 }
-                    }
+                    },
+                isEnabled: isEnabled
             )
             .sensoryFeedback(.impact(weight: .light), trigger: armed) { _, now in now }
+            .accessibilityAction(named: "Reply") { if isEnabled { reply() } }
     }
 }

@@ -266,6 +266,9 @@ enum PlacesWords {
         if case .refused(status: 404, _, _) = error {
             return "Your box doesn't take places yet. Update Ito on it."
         }
+        if case .refused(status: 408, _, _) = error {
+            return "Your box timed out on the last batch. It's kept on this phone and goes again."
+        }
         return "The box didn't take the last batch: \(error.title)"
     }
 

@@ -42,13 +42,19 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data
     ) {
         let token = deviceToken.map { String(format: "%02x", $0) }.joined()
-        Task { @MainActor in model.register(pushToken: token) }
+        Task { @MainActor in
+            model.notificationProblem = nil
+            model.register(pushToken: token)
+        }
     }
 
     func application(
         _ application: UIApplication,
         didFailToRegisterForRemoteNotificationsWithError error: any Error
-    ) {}
+    ) {
+        let words = error.localizedDescription
+        Task { @MainActor in model.notificationProblem = words }
+    }
 
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, willPresent notification: UNNotification

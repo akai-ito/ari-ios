@@ -5,39 +5,58 @@ import SwiftUI
 /// Ito's places: the Desk, where Kumo is; Chat, the one conversation with Kumo; and Life. Settings
 /// open from the corner of Chat.
 struct MainView: View {
+    let session: Session
     let model: AppModel
 
     @Environment(Store.self) private var store
     @Environment(Sync.self) private var sync
     @State private var place = Place.desk
     @State private var showsSettings = false
-    @State private var chatPath = NavigationPath()
 
     enum Place: Hashable { case desk, chat, life }
+
+    /// Getting started shows until Kumo has caught up and you've opened the Desk.
+    private var onboarding: Bool { store.onboarding.map { $0.state != .done } ?? false }
 
     var body: some View {
         TabView(selection: $place) {
             Tab("Desk", systemImage: "rectangle.grid.1x2", value: .desk) {
-                DeskScreen()
+                DeskScreen(session: session, model: model)
             }
             Tab("Chat", systemImage: "bubble.left", value: .chat) {
-                NavigationStack(path: $chatPath) {
-                    ChatScreen(thread: "main")
-                        .toolbar {
-                            ToolbarItem(placement: .principal) { ChatTitle() }
-                            ToolbarItem(placement: .topBarTrailing) {
-                                Button("Settings", systemImage: "gearshape") {
-                                    showsSettings = true
-                                }
-                            }
-                            ToolbarItem(placement: .topBarLeading) { ThreadsButton() }
+                ConversationView(
+                    session: session, connectAgain: model.connectAgain,
+                    openingPosition: Binding(
+                        get: { model.openingPosition }, set: { model.openingPosition = $0 }),
+                    offersNotifications: model.offersNotifications,
+                    answerOffer: { yes in
+                        if yes {
+                            Task { await model.turnOnNotifications() }
+                        } else {
+                            model.declineNotifications()
                         }
-                        .navigationBarTitleDisplayMode(.inline)
-                        .navigationDestination(for: ThreadLink.self) { link in
-                            ChatScreen(thread: link.id)
-                                .navigationTitle(store.threads[link.id]?.title ?? "Thread")
-                                .navigationBarTitleDisplayMode(.inline)
+                    },
+                    openingThread: Binding(
+                        get: { model.opening.flatMap { $0 == "main" ? nil : $0 } },
+                        set: { model.opening = $0 })
+                )
+                // The composer sits at the bottom of the conversation, above the tab bar.
+                .overlay(alignment: .topTrailing) {
+                    SettingsButton { showsSettings = true }
+                        .padding(.trailing, 16)
+                        .padding(.top, 2)
+                }
+                // Kumo out of its sandbox shows here, on the main chat only.
+                .overlay(alignment: .topLeading) {
+                    ZStack {
+                        if store.access?.mode == .full {
+                            FullAccessMarker { showsSettings = true }
+                                .padding(.leading, 16)
+                                .padding(.top, 7)
+                                .transition(.opacity)
                         }
+                    }
+                    .animation(.easeInOut(duration: 0.3), value: store.access?.mode)
                 }
             }
             Tab(
@@ -45,9 +64,39 @@ struct MainView: View {
                 value: .life
             ) {
                 LifeView(
-                    opening: Binding(get: { model.openingPage }, set: { model.openingPage = $0 }))
+                    session: session, memory: session.memory,
+                    opening: Binding(get: { model.openingPage }, set: { model.openingPage = $0 })
+                )
+                // Made's documents open in the viewer, as their cards do in a thread.
+                .filesInChat(place: nil)
             }
         }
+        // What the Desk, the chat and Life read, made once with the session.
+        .environment(session.dreams)
+        .environment(session.understanding)
+        .environment(session.memory)
+        // Offline, what's on screen is the copy Ari kept: a quiet note says so, and what the
+        // server must answer at once waits.
+        .environment(\.offline, Offline(session))
+        // A Desk item in the chat is the Desk's own card, as it is now.
+        .environment(\.deskItems, DeskItems(session: session))
+        .environment(\.askKumo, AskKumo(session: session))
+        .environment(\.attachmentBytes, AttachmentBytes(sync: sync))
+        // Your places, people and days, and the search at the top of Life: Life and the Desk's
+        // pages about you read them.
+        .environment(session.places)
+        .environment(session.people)
+        .environment(session.summaries)
+        .environment(session.search)
+        // "What changed" goes back to where in the chat it happened.
+        .environment(
+            \.openInChat,
+            EnvironmentAction(ObjectIdentifier(model)) { model.openingPosition = $0 }
+        )
+        // A page Kumo made, or a search result, goes back to the thread it was in.
+        .environment(
+            \.openThread, EnvironmentAction(ObjectIdentifier(model)) { model.opening = $0 }
+        )
         .overlay(alignment: .top) { BrowserBanner() }
         .onChange(of: store.pages.count, initial: true) { _, _ in Spotlight.update(store.pages) }
         // A page found in Spotlight opens in Life.
@@ -58,27 +107,34 @@ struct MainView: View {
             model.openingPage = address
         }
         .sheet(isPresented: $showsSettings) {
-            SettingsView(model: model)
+            SettingsView(model: model, session: session)
         }
-        // A notification opens the thread it's about.
+        // A notification opens the chat, and the thread it's about over it.
         .onChange(of: model.opening) { _, thread in
             guard let thread else { return }
             place = .chat
-            chatPath = NavigationPath()
-            if thread != "main" { chatPath.append(ThreadLink(id: thread)) }
-            model.opening = nil
+            if thread == "main" { model.opening = nil }
         }
-        // Getting started covers the app until it's done; an older server says nothing of it.
-        .fullScreenCover(
-            isPresented: Binding(
-                get: { store.onboarding.map { $0.state != .done } ?? false },
-                set: { _ in }
-            )
-        ) {
-            OnboardingView()
+        .onChange(of: store.settings?.leadName, initial: true) { _, name in
+            LeadName.remember(name)
+        }
+        .task { await model.refreshNotificationOffer() }
+        // Getting started, until Kumo has caught up and you've opened the Desk.
+        .fullScreenCover(isPresented: Binding(get: { onboarding }, set: { _ in })) {
+            OnboardingHost(session: session, app: model)
                 .environment(store)
                 .environment(sync)
+                .environment(session)
         }
+        // Places' honest ask, once, after getting started.
+        .fullScreenCover(
+            isPresented: Binding(
+                get: { model.asksPlaces && !onboarding }, set: { if !$0 { model.answeredPlaces() } }
+            )
+        ) {
+            PlacesAsk(places: model.places, close: model.answeredPlaces)
+        }
+        .task { model.offerPlaces() }
         #if DEBUG
             // ARI_OPEN opens a place at launch, for checking it and for screenshots.
             .task {
@@ -93,53 +149,22 @@ struct MainView: View {
     }
 }
 
-/// A side thread to open.
-struct ThreadLink: Hashable {
-    let id: String
-}
-
-/// Kumo's name, and whether what's shown is live.
-private struct ChatTitle: View {
-    @Environment(Store.self) private var store
-    @Environment(Sync.self) private var sync
+/// The gear in the corner: a small glass circle, quiet until you need it.
+struct SettingsButton: View {
+    let action: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text(store.settings?.leadName ?? "Kumo")
-                .font(.headline)
-                .foregroundStyle(.ariText)
-            switch sync.link {
-            case .connecting:
-                Text("Connecting…").font(.caption2).foregroundStyle(.ariTertiary)
-            case .offline(let why):
-                Text(why).font(.caption2).foregroundStyle(.ariTertiary).lineLimit(1)
-            case .needsPairing:
-                Text("Pair again in Settings").font(.caption2).foregroundStyle(.ariTertiary)
-            case .live:
-                EmptyView()
-            }
+        Button(action: action) {
+            Image(systemName: "gearshape")
+                .font(.system(size: 17))
+                .foregroundStyle(.ariSecondary)
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
         }
-        .animation(.easeInOut(duration: 0.25), value: sync.link)
-    }
-}
-
-/// The open side threads, newest first.
-private struct ThreadsButton: View {
-    @Environment(Store.self) private var store
-
-    var body: some View {
-        let open = store.threads.values.filter { $0.id != "main" && $0.state == .open }
-            .sorted { $0.startedAt > $1.startedAt }
-        Menu {
-            if open.isEmpty {
-                Text("No side threads")
-            }
-            ForEach(open, id: \.id) { thread in
-                NavigationLink(thread.title, value: ThreadLink(id: thread.id))
-            }
-        } label: {
-            Image(systemName: "text.bubble")
-        }
-        .accessibilityLabel("Side threads")
+        .buttonStyle(.plain)
+        // On the button, and interactive: glass on the label took the touch, so the gear did
+        // nothing when tapped.
+        .glassEffect(.regular.interactive(), in: Circle())
+        .accessibilityLabel("Settings")
     }
 }

@@ -165,7 +165,7 @@ final class DeskSending {
     func clearProblem() { problem = nil }
 
     static func words(for error: any Error) -> String {
-        (error as? ItoProblem)?.title ?? "something went wrong."
+        (error as? ItoProblem)?.plainWords ?? "something went wrong."
     }
 }
 

@@ -32,10 +32,11 @@ struct AriApp: App {
     /// Ito itself once connected, else connecting.
     @ViewBuilder
     private var app: some View {
-        if let sync = model.sync, model.pairing == nil {
-            MainView(model: model)
+        if let sync = model.sync, let session = model.session, model.pairing == nil {
+            MainView(session: session, model: model)
                 .environment(sync)
                 .environment(sync.store)
+                .environment(session)
         } else {
             ConnectView(
                 address: model.lastAddress, pairing: model.pairing,

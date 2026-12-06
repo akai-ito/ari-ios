@@ -2,257 +2,363 @@ import AriKit
 import LocalAuthentication
 import SwiftUI
 
-/// Settings, from the corner of Chat: what's wrong, Kumo, notifications, what Kumo may do on its
-/// own, its capabilities, memory's backup, and the server Ito is connected to.
+/// Settings: the server Ari talks to, notifications, and the icon. Native grouped lists in Ari's
+/// slate, with soft white rather than coloured controls.
 struct SettingsView: View {
     let model: AppModel
+    let session: Session
 
-    @Environment(Store.self) private var store
-    @Environment(Sync.self) private var sync
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmingSwitch = false
+    @State private var path = Self.startingPath
+
+    private var capabilities: Capabilities? { session.capabilities }
+    private var models: Models? { session.models }
+    /// Where memory is backed up, and backing it up to GitHub.
+    private var backup: Backup? { session.backup }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                if !store.issues.isEmpty {
-                    Section("What's wrong") {
-                        ForEach(store.issues.values.sorted { $0.since > $1.since }, id: \.id) {
-                            issue in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(issue.title).font(.subheadline.weight(.semibold))
-                                Text(issue.fix).font(.caption).foregroundStyle(.ariSecondary)
-                            }
+        NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
+                Form {
+                    ServerProblems(problems: session.problems)
+                    server
+                    KumoSettings(session: session, model: model)
+                    Section {
+                        NavigationLink(value: SettingsRoute.places) {
+                            LabeledContent("Places", value: PlacesWords.state(model.places))
                         }
                     }
-                }
-                KumoSection()
-                Section {
-                    NavigationLink("Places") { PlacesPage(model: model) }
-                }
-                NotificationsSection()
-                OnItsOwnSection()
-                CapabilitiesSection()
-                BackupSection()
-                Section {
-                    Button("Run getting started again") {
-                        let ito = sync.ito
-                        Task { _ = try? await ito.replayOnboarding() }
-                        dismiss()
-                    }
-                } footer: {
-                    Text("Kumo asks what's changed and checks what it believes. Nothing is reset.")
-                }
-                Section("App icon") { AppIconChooser() }
-                Section {
-                    LabeledContent("Server", value: sync.ito.address.shown)
-                    LabeledContent("This phone's token", value: sync.ito.token?.lastFour ?? "None")
-                    Button("Disconnect", role: .destructive) {
-                        dismiss()
-                        model.disconnect()
-                    }
-                } footer: {
-                    Text(
-                        "Disconnecting forgets this server's token and the copy kept on this phone."
+                    .listRowBackground(Color.ariSurface)
+                    DreamingSettings()
+                        .id(SettingsAnchor.dreaming)
+                    FullAccessSettings(session: session)
+                    capabilitiesSection
+                    GettingStartedAgain(session: session) { dismiss() }
+                    MemoryBackupSection(
+                        backup: backup, isBackedUp: session.store.backup.map { $0.state == .on }
                     )
-                }
-            }
-            .formStyle(.grouped)
-            .scrollContentBackground(.hidden)
-            .background(.ariBackground)
-            .navigationTitle("Settings")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
-            .task {
-                await sync.refresh { ito async throws(ItoProblem) in
-                    _ = try await ito.listCapabilities()
-                }
-            }
-        }
-    }
-}
-
-/// Saves a change to the settings, at once, and answers with what the server kept.
-@MainActor
-func saveSettings(_ sync: Sync, _ change: (inout Wire.Settings) -> Void) {
-    guard var settings = sync.store.settings else { return }
-    change(&settings)
-    let changed = settings
-    let ito = sync.ito
-    Task {
-        if let kept = try? await ito.putSettings(changed) {
-            sync.store.take(Wire.SettingsRead(settings: kept, cursor: sync.store.cursor))
-        }
-    }
-}
-
-/// Kumo: its name, the model it thinks with and how hard, when it dreams, and compaction.
-private struct KumoSection: View {
-    @Environment(Store.self) private var store
-    @Environment(Sync.self) private var sync
-    @State private var models: [Wire.ModelOption] = []
-    @State private var name = ""
-
-    var body: some View {
-        if let settings = store.settings {
-            Section("Kumo") {
-                TextField("Name", text: $name)
-                    .onAppear { name = settings.leadName }
-                    .onSubmit {
-                        let trimmed = name.trimmingCharacters(in: .whitespaces)
-                        if !trimmed.isEmpty { saveSettings(sync) { $0.leadName = trimmed } }
+                    .id(SettingsAnchor.memory)
+                    notifications
+                    OnItsOwnSection(session: session)
+                    Section("App icon") {
+                        AppIconChooser()
                     }
-                Picker(
-                    "Model",
-                    selection: Binding(
-                        get: { settings.model ?? "" },
-                        set: { picked in
-                            saveSettings(sync) { $0.model = picked.isEmpty ? nil : picked }
+                    .listRowBackground(Color.ariSurface)
+                }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .background(.ariBackground)
+                .task {
+                    model.refreshServer()
+                    async let capabilitiesLoaded: Void? = capabilities?.refresh()
+                    async let modelsLoaded: Void? = models?.refresh()
+                    async let backupLoaded: Void? = backup?.refresh()
+                    _ = await (capabilitiesLoaded, modelsLoaded, backupLoaded)
+                    #if DEBUG
+                        if let anchor = DebugScript.settingsAnchor {
+                            proxy.scrollTo(anchor, anchor: .top)
                         }
-                    )
+                    #endif
+                }
+                .navigationTitle("Settings")
+                .navigationDestination(for: SettingsRoute.self) { route in
+                    switch route {
+                    case .capabilities:
+                        if let capabilities { CapabilitiesView(capabilities: capabilities) }
+                    case .capability(let id, let setup):
+                        if let capabilities {
+                            CapabilityView(capabilities: capabilities, id: id, opensSetup: setup)
+                        }
+                    case .model:
+                        if let models {
+                            ModelPickerView(models: models, chosen: {})
+                        }
+                    case .memoryBackup:
+                        if let backup { MemoryBackupPage(backup: backup) }
+                    case .places:
+                        PlacesPage(model: model)
+                    }
+                }
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { dismiss() }
+                    }
+                }
+                .confirmationDialog(
+                    "Connect to another server?", isPresented: $confirmingSwitch,
+                    titleVisibility: .visible
                 ) {
-                    Text("Codex's default").tag("")
-                    ForEach(models, id: \.id) { option in Text(option.name).tag(option.id) }
-                }
-                if let chosen = models.first(where: { $0.id == settings.model }) ?? models.first {
-                    Picker(
-                        "Thinks",
-                        selection: Binding(
-                            get: { settings.effort ?? chosen.defaultEffort },
-                            set: { effort in saveSettings(sync) { $0.effort = effort } }
-                        )
+                    Button(
+                        "Disconnect from \(model.server?.name ?? "this server")", role: .destructive
                     ) {
-                        ForEach(chosen.efforts, id: \.self) { effort in
-                            Text(effort.rawValue.capitalized).tag(effort)
-                        }
+                        dismiss()
+                        model.connectAgain()
+                    }
+                } message: {
+                    Text("Ito forgets this server's token. Your conversations stay on the server.")
+                }
+            }
+        }
+        .tint(.ariText)
+    }
+
+    private var server: some View {
+        Section {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(model.server?.name ?? "Your server")
+                        .font(.body.weight(.semibold))
+                    Text(session.address)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.ariTertiary)
+                        .textSelection(.enabled)
+                    // Not answering: which server it's trying, as chat says it, so a wrong one is
+                    // plain to see.
+                    if let trying = Self.trying(session) {
+                        Text(trying)
+                            .font(.footnote)
+                            .foregroundStyle(.ariSecondary)
+                            .padding(.top, 2)
                     }
                 }
-                DatePicker(
-                    "Dreams at",
-                    selection: Binding(
-                        get: { Self.time(settings.dreamAt) },
-                        set: { picked in saveSettings(sync) { $0.dreamAt = Self.clock(picked) } }
-                    ), displayedComponents: .hourAndMinute)
-                Toggle(
-                    "Compacts long chats",
-                    isOn: Binding(
-                        get: { settings.compaction.allowed },
-                        set: { on in saveSettings(sync) { $0.compaction.allowed = on } }
-                    ))
+                Spacer()
+                if Self.trying(session) == nil {
+                    Text(Self.describe(session.link))
+                        .font(.footnote)
+                        .foregroundStyle(.ariTertiary)
+                }
             }
-            .task {
-                if let read = try? await sync.ito.listModels() { models = read.models }
+            .padding(.vertical, 2)
+            if let server = model.server {
+                LabeledContent("Version", value: server.version)
+                LabeledContent("Protocol", value: server.protocol)
             }
+            NavigationLink(value: SettingsRoute.model) {
+                LabeledContent("Model", value: modelSummary)
+            }
+            Button("Connect to another server…") { confirmingSwitch = true }
+        } header: {
+            Text("Server")
+        } footer: {
+            Text("Your token stays in this device's Keychain.")
         }
+        .listRowBackground(Color.ariSurface)
     }
 
-    static func time(_ clock: String) -> Date {
-        let parts = clock.split(separator: ":").compactMap { Int($0) }
-        return Calendar.current.date(
-            bySettingHour: parts.first ?? 4, minute: parts.dropFirst().first ?? 0, second: 0,
-            of: .now)
-            ?? .now
-    }
-
-    static func clock(_ date: Date) -> String {
-        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-        return String(format: "%02d:%02d", parts.hour ?? 4, parts.minute ?? 0)
-    }
-}
-
-/// How each kind of thing reaches you: not at all, as a notification, or breaking through Focus.
-private struct NotificationsSection: View {
-    @Environment(Store.self) private var store
-    @Environment(Sync.self) private var sync
-
-    var body: some View {
-        if let levels = store.settings?.notifications {
+    @ViewBuilder
+    private var capabilitiesSection: some View {
+        if let capabilities {
             Section {
-                level("Messages from Kumo", levels.messages) { $0.notifications.messages = $1 }
-                level("Mail Kumo sent", levels.mailSent) { $0.notifications.mailSent = $1 }
-                level("Kumo's questions", levels.asks) { $0.notifications.asks = $1 }
-                level("Last night's dream", levels.dream) { $0.notifications.dream = $1 }
-                level("Something's wrong", levels.issues) { $0.notifications.issues = $1 }
-            } header: {
-                Text("Notifications")
+                NavigationLink(value: SettingsRoute.capabilities) {
+                    LabeledContent("Capabilities", value: Self.summary(of: capabilities))
+                }
             } footer: {
-                Text("Urgent breaks through Focus.")
+                Text(
+                    "What \(LeadName.current) can know about and do. Passwords go to your server, never back to Ito."
+                )
             }
+            .listRowBackground(Color.ariSurface)
         }
     }
 
-    private func level(
-        _ title: String, _ value: Wire.LevelField,
-        _ set: @escaping (inout Wire.Settings, Wire.LevelField) -> Void
-    ) -> some View {
-        Picker(
-            title,
-            selection: Binding(
-                get: { value }, set: { picked in saveSettings(sync) { set(&$0, picked) } })
-        ) {
-            Text("Off").tag(Wire.LevelField.off)
-            Text("Notify").tag(Wire.LevelField.normal)
-            Text("Urgent").tag(Wire.LevelField.urgent)
+    /// Where Settings opens: at the top, or, in debug builds, wherever `ARI_SETTINGS` says
+    /// (`capabilities`, `capability:<id>` or `setup:<id>`).
+    private static var startingPath: [SettingsRoute] {
+        #if DEBUG
+            DebugScript.settingsPath
+        #else
+            []
+        #endif
+    }
+
+    /// The model and how hard it thinks, as the picker names them once it has loaded: "GPT-6-Luna ·
+    /// Balanced". Until then, what the settings say.
+    private var modelSummary: String {
+        guard let list = models?.list, let chosen = models?.chosenModel else {
+            return session.store.settings?.model ?? "The engine's default"
+        }
+        let effort = chosen.choices(current: list.chosen.effort).first {
+            $0.effort.id == list.chosen.effort
+        }
+        let word = effort.map { ModelPickerView.word($0.step, effort: $0.effort) }
+        return [chosen.title, word].compactMap(\.self).joined(separator: " · ")
+    }
+
+    /// "2 on", or the one that needs you.
+    private static func summary(of capabilities: Capabilities) -> String {
+        if let needy = capabilities.all.first(where: { $0.state == .needsYou }) {
+            return "\(needy.title) needs you"
+        }
+        let on = capabilities.all.filter { $0.state == .on }.count
+        return capabilities.all.isEmpty ? "" : "\(on) on"
+    }
+
+    @ViewBuilder
+    private var notifications: some View {
+        Section {
+            Toggle(
+                "Messages from \(LeadName.current)",
+                isOn: Binding(
+                    get: { model.notificationsOn },
+                    set: { on in
+                        if on {
+                            Task {
+                                // Turned off in iOS Settings before: only iOS can turn it back on.
+                                if !(await model.turnOnNotifications()) { openSystemSettings() }
+                            }
+                        } else {
+                            model.turnOffNotifications()
+                        }
+                    }))
+            Button("Notification sounds in iOS Settings…", action: openSystemSettings)
+        } header: {
+            Text("Notifications")
+        } footer: {
+            if model.notificationsOn, let problem = model.notificationProblem {
+                Text("Notifications couldn't start on this iPhone: \(problem)")
+            } else if session.problems.contains(where: { $0.area == "notifications" }) {
+                Text(
+                    "Your server can't send notifications yet. Run ito push setup on it, and "
+                        + "they start.")
+            } else {
+                Text(
+                    "Every message from \(LeadName.current) comes as it's sent, and the phone's Focus "
+                        + "decides what makes a sound. Only what can't wait breaks through Focus.")
+            }
+        }
+        .listRowBackground(Color.ariSurface)
+    }
+
+    private func openSystemSettings() {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+    }
+
+    /// While the server isn't answering, "Reconnecting to studio.example.ts.net:8443".
+    private static func trying(_ session: Session) -> String? {
+        switch session.link {
+        case .connecting: "Connecting to \(session.address)"
+        // Offline, the right side says so.
+        case .live, .offline, .needsPairing: nil
+        }
+    }
+
+    private static func describe(_ link: Sync.Link) -> String {
+        switch link {
+        case .live: "Connected"
+        case .connecting: "Connecting"
+        case .offline: "No connection"
+        case .needsPairing: "Needs pairing"
         }
     }
 }
 
-/// What Kumo may do without asking: send low-stakes mail itself, and work outside its sandbox.
-/// Both need Face ID to turn on.
-private struct OnItsOwnSection: View {
-    @Environment(Store.self) private var store
-    @Environment(Sync.self) private var sync
+/// started can open over everything.
+private struct GettingStartedAgain: View {
+    let session: Session
+    let close: () -> Void
+
+    @State private var opening = false
     @State private var problem: String?
 
     var body: some View {
         Section {
-            if let settings = store.settings {
+            Button {
+                Task { await open() }
+            } label: {
+                HStack {
+                    Text("Go through getting started again")
+                    Spacer()
+                    if opening { ProgressView() }
+                }
+            }
+            .disabled(opening)
+        } footer: {
+            Text(
+                problem
+                    ?? "Nothing is wiped. Connected accounts stay connected, and \(LeadName.current) reads mail again only for an account you add."
+            )
+        }
+        .listRowBackground(Color.ariSurface)
+    }
+
+    private func open() async {
+        opening = true
+        problem = nil
+        do throws(ItoProblem) {
+            session.store.take(onboarding: try await session.sync.ito.replayOnboarding())
+            close()
+        } catch {
+            problem = "Couldn't open getting started: \(error.title)"
+        }
+        opening = false
+    }
+}
+
+/// What's wrong on the server, at the top of Settings until it's fixed: each problem, what it means
+/// and how to fix it.
+private struct ServerProblems: View {
+    let problems: [Wire.Issue]
+
+    var body: some View {
+        if !problems.isEmpty {
+            Section {
+                ForEach(problems) { problem in
+                    ProblemDetail(problem: problem).padding(.vertical, 4)
+                }
+            } header: {
+                Text("Needs you")
+            } footer: {
+                Text("Each goes away by itself once it's fixed.")
+            }
+            .listRowBackground(Color.ariSurface)
+        }
+    }
+}
+
+/// What Kumo may do without asking: send low-stakes mail itself, after Face ID says it's you.
+private struct OnItsOwnSection: View {
+    let session: Session
+
+    @State private var problem: String?
+
+    var body: some View {
+        if let settings = session.store.settings {
+            Section {
                 Toggle(
                     "Sends low-stakes mail itself",
                     isOn: Binding(
                         get: { settings.autoSend },
-                        set: { on in
-                            Task {
-                                let allowed =
-                                    on ? await Self.itsYou("let Kumo send mail for you") : true
-                                if allowed { saveSettings(sync) { $0.autoSend = on } }
-                            }
-                        }
-                    ))
+                        set: { on in Task { await change(on) } }))
+            } header: {
+                Text("On its own")
+            } footer: {
+                Text(
+                    problem
+                        ?? "Mail \(LeadName.current) sends waits two minutes, with Undo. Anything with money, a commitment or feelings stays a draft. Turning it on asks for Face ID."
+                )
             }
-            Toggle(
-                "Full access to your box",
-                isOn: Binding(
-                    get: { store.access?.mode == .full },
-                    set: { on in
-                        Task {
-                            let allowed =
-                                on ? await Self.itsYou("give Kumo full access to your box") : true
-                            guard allowed else { return }
-                            let ito = sync.ito
-                            if let access = try? await ito.putAccess(
-                                Wire.AccessEdit(mode: on ? .full : .sandboxed))
-                            {
-                                sync.store.take(access: access)
-                            }
-                        }
-                    }
-                ))
-            if let problem { Text(problem).font(.caption).foregroundStyle(.ariSecondary) }
-        } header: {
-            Text("On its own")
-        } footer: {
-            Text(
-                "Mail Kumo sends waits two minutes, with Undo. Anything with money, a commitment or feelings stays a draft. With full access Kumo can change anything on your box; it shows on Chat while it's on."
-            )
+            .listRowBackground(Color.ariSurface)
         }
     }
 
+    private func change(_ on: Bool) async {
+        if on, !(await Self.itsYou("let \(LeadName.current) send mail for you")) { return }
+        do throws(ItoProblem) {
+            try await session.saveSettings { $0.autoSend = on }
+            problem = nil
+        } catch {
+            problem = "Couldn't change it: \(error.title)"
+        }
+    }
+
+    /// Face ID, or the passcode, says it's you. Cancelling is a quiet no.
     static func itsYou(_ reason: String) async -> Bool {
         let context = LAContext()
-        var error: NSError?
-        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
             return true
         }
         return
