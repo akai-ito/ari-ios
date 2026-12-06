@@ -101,9 +101,9 @@ come from a phone.</sub></p>
 - **What Kumo knows.** Tapping Kumo on the Desk opens what it knows about you in its own words:
   your portrait, how to help you, your tastes and what it learnt lately, each line yours to put
   right. Under it is Getting to know you: the areas Kumo is learning, the few things it would like
-  you to explain (answered with a tap or your words, and confirmed on the card at once), places it can't name, asked with Kumo standing on the map, and people it isn't sure match
-  a contact. Everything it keeps, shelves
-  and journal, is one tap further, and in the phone's search.
+  you to explain (answered with a tap or your words, and confirmed on the card at once), places it
+  can't name, asked with Kumo standing on the map, and people it isn't sure match a contact.
+  Everything it keeps, shelves and journal, is one tap further, and in the phone's search.
 - **Kumo's browser.** When Kumo, browsing on your server, reaches a login, a code, a CAPTCHA or a
   payment, the page streams to the phone at the phone's size and you take over; nothing is paid
   without your tap.
