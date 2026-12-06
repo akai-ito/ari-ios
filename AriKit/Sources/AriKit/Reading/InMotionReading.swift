@@ -8,20 +8,20 @@ public enum InMotionReading {
     public struct Section: Sendable, Equatable, Identifiable {
         public let kind: MotionSection
         /// The thing that's big, with its picture: the loudest that isn't quiet.
-        public let lead: Motion?
+        public let lead: Wire.Motion?
         /// The others that aren't quiet, as rows.
-        public let rows: [Motion]
+        public let rows: [Wire.Motion]
         /// The quiet ones, folded away.
-        public let quieter: [Motion]
+        public let quieter: [Wire.Motion]
 
         public var id: MotionSection { kind }
         /// Everything in it, loudest first.
-        public var all: [Motion] { (lead.map { [$0] } ?? []) + rows + quieter }
+        public var all: [Wire.Motion] { (lead.map { [$0] } ?? []) + rows + quieter }
         public var isEmpty: Bool { all.isEmpty }
     }
 
     /// Every section, in its fixed order, even an empty one, from what's going on.
-    public static func sections(_ going: [Motion]) -> [Section] {
+    public static func sections(_ going: [Wire.Motion]) -> [Section] {
         MotionSection.allCases.map { kind in
             let mine = ordered(going.filter { $0.section == kind && $0.status != .done })
             let shown = mine.filter { $0.salience != .quiet }
@@ -32,10 +32,10 @@ public enum InMotionReading {
     }
 
     /// Loudest first, then the most recently changed.
-    public static func ordered(_ motions: [Motion]) -> [Motion] {
+    public static func ordered(_ motions: [Wire.Motion]) -> [Wire.Motion] {
         motions.sorted { a, b in
             if a.salience.rank != b.salience.rank { return a.salience.rank < b.salience.rank }
-            return a.changedAt.date > b.changedAt.date
+            return a.changedAt > b.changedAt
         }
     }
 
@@ -44,13 +44,13 @@ public enum InMotionReading {
         /// Its first day, for its name.
         public let start: Date
         /// What ended in it, newest first.
-        public let items: [Motion]
+        public let items: [Wire.Motion]
 
         public var id: Date { start }
     }
 
     /// What ended, newest first, by month: never a copy, a test or small admin kept elsewhere.
-    public static func history(_ motions: [Motion], calendar: Calendar = .current) -> [Month] {
+    public static func history(_ motions: [Wire.Motion], calendar: Calendar = .current) -> [Month] {
         let ended = motions.filter(\.isInHistory).sorted { endedAt($0) > endedAt($1) }
         let months = Dictionary(grouping: ended) { motion in
             calendar.dateInterval(of: .month, for: endedAt(motion))?.start ?? endedAt(motion)
@@ -59,20 +59,22 @@ public enum InMotionReading {
     }
 
     /// How many ended each way, in History's order, leaving out a way none did.
-    public static func tally(_ motions: [Motion]) -> [(outcome: MotionOutcome, count: Int)] {
+    public static func tally(_ motions: [Wire.Motion]) -> [(
+        outcome: Wire.MotionOutcome, count: Int
+    )] {
         let ended = motions.filter(\.isInHistory)
-        let known = MotionOutcome.shown.map { outcome in
+        let known = Wire.MotionOutcome.shown.map { outcome in
             (outcome, ended.filter { $0.outcome == outcome }.count)
         }
         let untold = ended.filter {
-            !MotionOutcome.shown.contains($0.outcome ?? .init(rawValue: ""))
+            !Wire.MotionOutcome.shown.contains($0.outcome ?? .init(rawValue: ""))
         }
-        return (known + [(MotionOutcome(rawValue: "ended"), untold.count)]).filter { $0.1 > 0 }
+        return (known + [(Wire.MotionOutcome(rawValue: "ended"), untold.count)]).filter { $0.1 > 0 }
     }
 
     /// When it ended, or last changed for one with no end recorded.
-    public static func endedAt(_ motion: Motion) -> Date {
-        (motion.doneAt ?? motion.changedAt).date
+    public static func endedAt(_ motion: Wire.Motion) -> Date {
+        motion.doneAt ?? motion.changedAt
     }
 }
 

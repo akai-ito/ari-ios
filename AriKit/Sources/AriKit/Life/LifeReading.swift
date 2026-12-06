@@ -82,11 +82,17 @@ public enum LifeReading {
     /// and length when there is one.
     public static func visits(_ page: PlacePage) -> String {
         let count = page.visits.count
-        let since = LifeCalendar.format(page.place.firstVisit.date, "MMMM")
-        var line = count == 1 ? "1 visit, in \(since)" : "\(count) visits since \(since)"
+        let first = page.place.firstVisit ?? page.visits.compactMap(\.arrivedAt).min()
+        var line: String
+        if let first {
+            let since = LifeCalendar.format(first, "MMMM")
+            line = count == 1 ? "1 visit, in \(since)" : "\(count) visits since \(since)"
+        } else {
+            line = count == 1 ? "1 visit" : "\(count) visits"
+        }
         let timed = page.visits.compactMap { visit in visit.arrivedAt.map { ($0, visit.minutes) } }
         let weekdays = Dictionary(grouping: timed) {
-            LifeCalendar.calendar.component(.weekday, from: $0.0.date)
+            LifeCalendar.calendar.component(.weekday, from: $0.0)
         }
         if count >= 3, let usual = weekdays.max(by: { $0.value.count < $1.value.count }),
             Double(usual.value.count) >= Double(timed.count) * 0.6
@@ -122,10 +128,10 @@ public enum LifeReading {
     }
 
     /// When something soon is: "tonight", "today", "tomorrow", "on Thursday", "on 3 Dec".
-    static func soonWords(_ day: String, at: Timestamp?, today: String) -> String {
+    static func soonWords(_ day: String, at: Date?, today: String) -> String {
         let days = LifeCalendar.distance(from: today, to: day)
         let evening =
-            at.map { LifeCalendar.calendar.component(.hour, from: $0.date) >= 17 } ?? false
+            at.map { LifeCalendar.calendar.component(.hour, from: $0) >= 17 } ?? false
         switch days {
         case ...0: return evening ? "tonight" : "today"
         case 1: return "tomorrow"
@@ -169,7 +175,7 @@ public enum LifeReading {
         let when: String
         switch ago {
         case ..<1:
-            let hour = seen.at.map { LifeCalendar.calendar.component(.hour, from: $0.date) }
+            let hour = seen.at.map { LifeCalendar.calendar.component(.hour, from: $0) }
             when =
                 hour.map { $0 < 12 ? "This morning" : $0 < 18 ? "This afternoon" : "Tonight" }
                 ?? "Today"
@@ -205,7 +211,7 @@ public enum LifeReading {
     {
         let days = LifeCalendar.distance(from: today, to: item.day)
         let evening =
-            item.at.map { LifeCalendar.calendar.component(.hour, from: $0.date) >= 17 } ?? false
+            item.at.map { LifeCalendar.calendar.component(.hour, from: $0) >= 17 } ?? false
         let title =
             item.kind == .birthday
             ? "Birthday" : name.map { without(name: $0, in: item.title) } ?? item.title

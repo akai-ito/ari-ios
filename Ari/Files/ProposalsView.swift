@@ -8,15 +8,14 @@ import SwiftUI
 struct ProposalsView: View {
     let proposals: ReplyShape.Proposals
     /// Kumo's message that holds them.
-    let message: MessageID?
+    let message: String?
 
     @Environment(\.filesActions) private var actions
     @AppStorage("skippedProposals") private var skippedText = ""
 
     var body: some View {
         // Your taps on them are in the same conversation as the card: a thread's, in a thread.
-        let conversation = actions.shownConversation
-        let decisions = message.flatMap { conversation?.decisions(on: $0) } ?? [:]
+        let decisions = message.map { actions.decisions(on: $0) } ?? [:]
         let done = proposals.items.count { decisions[$0.id]?.choice == .accept }
         VStack(alignment: .leading, spacing: 0) {
             DeskSectionLabel(
@@ -28,7 +27,7 @@ struct ProposalsView: View {
                 if index > 0 {
                     Rectangle().fill(Color.ariLine).frame(height: 1).padding(.leading, 30)
                 }
-                row(item, state: state(of: item, decisions, conversation))
+                row(item, state: state(of: item, decisions))
             }
         }
         .deskCard(padding: 14)
@@ -43,11 +42,10 @@ struct ProposalsView: View {
 
     private func state(
         of item: ReplyShape.Proposals.Item,
-        _ decisions: [String: (choice: YourTap.Choice, sent: MessageID)],
-        _ conversation: Conversation?
+        _ decisions: [String: (choice: YourTap.Choice, sent: String)]
     ) -> RowState {
         if let decision = decisions[item.id], decision.choice == .accept {
-            return .accepted(working: conversation?.isWorking(on: decision.sent) ?? false)
+            return .accepted(working: actions.isWorking(on: decision.sent))
         }
         return skipped.contains(key(item)) ? .skipped : .open
     }
@@ -77,7 +75,7 @@ struct ProposalsView: View {
                         Spacer(minLength: 4)
                         SmallPill(title: "Skip") { skip(item, true) }
                         SmallPill(title: item.verb, acts: true) { decide(item, .accept) }
-                            .disabled(actions.session == nil || message == nil)
+                            .disabled(actions.sync == nil || message == nil)
                     }
                 case .skipped:
                     afterLine(
@@ -137,7 +135,7 @@ struct ProposalsView: View {
     }
 
     private func key(_ item: ReplyShape.Proposals.Item) -> String {
-        "\(message?.rawValue ?? "")/\(item.id)"
+        "\(message ?? "")/\(item.id)"
     }
 
     private func skip(_ item: ReplyShape.Proposals.Item, _ skipping: Bool) {

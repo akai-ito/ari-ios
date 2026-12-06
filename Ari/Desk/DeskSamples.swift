@@ -2,34 +2,32 @@
     import AriKit
     import Foundation
 
-    /// The Desk on the Thursday of Halcyon, from the milestone's design record, for previews: times are
-    /// relative to now, so "Today" stays today.
+    /// The Desk on the Thursday of Halcyon, from the milestone's design record, for previews: times
+    /// are relative to now, so "Today" stays today.
     enum DeskSamples {
         // MARK: Coming up, for the thread
 
         static let comingUp: [CalendarItem] = [
             CalendarItem(
-                id: "prep", uid: "prep@kumo", title: "Prep: Halcyon technical", start: when(13, 0),
-                end: when(14, 0), calendar: kumo, motion: "job-search"),
-            CalendarItem(
-                id: "halcyon", uid: "halcyon@icloud", title: "Halcyon technical",
-                start: when(14, 0), end: when(15, 0), location: "Teams", calendar: home,
+                uid: "prep@kumo", title: "Prep: Halcyon technical", start: at(13, 0),
+                end: at(14, 0), allDay: false, calendar: kumo, block: .plan,
                 motion: "job-search"),
             CalendarItem(
-                id: "mira", uid: "mira@icloud", title: "Dinner with Mira", start: when(19, 30),
-                end: when(21, 30), location: "Dishoom Shoreditch", calendar: home,
-                leaveAt: at(19, 5)),
+                uid: "halcyon@icloud", title: "Halcyon technical", start: at(14, 0),
+                end: at(15, 0), allDay: false, location: "Teams", calendar: home,
+                motion: "job-search"),
             CalendarItem(
-                id: "parkrun", uid: "parkrun@icloud", title: "Parkrun", start: when(day: 1, 9, 0),
-                end: when(day: 1, 9, 45), location: "Burgess Park", calendar: home),
+                uid: "mira@icloud", title: "Dinner with Mira", start: at(19, 30),
+                end: at(21, 30), allDay: false, location: "Dishoom Shoreditch", calendar: home),
             CalendarItem(
-                id: "hold-mon", uid: "hold-mon@kumo", title: "Hold: Halcyon final",
-                start: when(day: 2, 10),
-                end: when(day: 2, 11), calendar: kumo, status: .hold),
+                uid: "parkrun@icloud", title: "Parkrun", start: at(day: 1, 9, 0),
+                end: at(day: 1, 9, 45), allDay: false, location: "Burgess Park", calendar: home),
             CalendarItem(
-                id: "florence", uid: "florence@icloud", title: "Florence with Mira",
-                start: allDay(7), end: allDay(10), allDay: true, calendar: home,
-                motion: "florence"),
+                uid: "hold-mon@kumo", title: "Hold: Halcyon final", start: at(day: 2, 10),
+                end: at(day: 2, 11), allDay: false, calendar: kumo, block: .hold),
+            CalendarItem(
+                uid: "florence@icloud", title: "Florence with Mira", start: at(day: 7, 0),
+                end: at(day: 10, 0), allDay: true, calendar: home, motion: "florence"),
         ]
 
         // MARK: Cards
@@ -37,31 +35,31 @@
         static let hotelDraft = DeskCard(
             id: "hotel-orto", kind: .draft, motion: "florence", at: at(7, 2),
             title: "Draft to Hotel Orto",
-            options: [Ask.Option(label: "Drop it")],
+            options: [CardOption(label: "Drop it")],
             draft: DraftCard(
-                account: "iCloud", from: "divy@icloud.com", to: ["Hotel Orto <info@hotelorto.it>"],
+                account: "iCloud", from: "leo@example.com", to: ["Hotel Orto <info@hotelorto.it>"],
                 subject: "Re: Booking confirmed, 12–15 Nov",
                 body: """
                     Ciao! We land at 22:10, could you hold the room and leave the key with the \
                     night porter? We should be with you by 23:00.
 
                     Grazie mille,
-                    Divy
+                    Leo
                     """,
-                messageID: "draft-7f3a91@divy.icloud.com"))
+                messageID: "draft-7f3a91@example.com"))
 
         static let tessDraft = DeskCard(
             id: "tess", kind: .draft, motion: "job-search",
             at: at(day: -1, 18, 4),
             title: "Draft to Tess Harlow",
-            options: [Ask.Option(label: "Drop it")],
+            options: [CardOption(label: "Drop it")],
             draft: DraftCard(
-                account: "iCloud", from: "divy@icloud.com", to: ["Tess Harlow"],
+                account: "iCloud", from: "leo@example.com", to: ["Tess Harlow"],
                 subject: "Halcyon: technical interview slots",
                 body:
                     "Hey Tess! Mon 10 or Fri 10 both work my end, whatever's easier for the panel "
                     + ":) CV attached in case they want the latest.",
-                messageID: "draft-2c91@divy.icloud.com"))
+                messageID: "draft-2c91@example.com"))
 
         static let halcyonTimes = DeskCard(
             id: "halcyon-times", kind: .times, motion: "job-search", at: at(8, 15),
@@ -79,25 +77,26 @@
             id: "northwind-invite", kind: .invite, motion: "job-search",
             at: at(12, 58), title: "Invite: Northwind, second round",
             options: [
-                Ask.Option(label: "Accept", acts: true), Ask.Option(label: "Maybe"),
-                Ask.Option(label: "Decline"),
+                CardOption(label: "Accept", acts: true), CardOption(label: "Maybe"),
+                CardOption(label: "Decline"),
             ],
             invite: InviteCard(
                 event: CalendarItem(
-                    id: "northwind", uid: "northwind-2@northwind.example",
-                    title: "Freya: Northwind, second round", start: when(day: 5, 16),
-                    end: when(day: 5, 17), location: "Zoom", calendar: kumo, status: .hold)))
+                    uid: "northwind-2@northwind.example",
+                    title: "Freya: Northwind, second round", start: at(day: 5, 16),
+                    end: at(day: 5, 17), allDay: false, location: "Zoom", calendar: kumo,
+                    block: .hold)))
 
         static let revolutQuestion = DeskCard(
             id: "revolut", kind: .question, at: at(9, 20),
             title: "Binned “Your account update” from Revolut",
-            options: [Ask.Option(label: "Right"), Ask.Option(label: "No, keep it")],
+            options: [CardOption(label: "Right"), CardOption(label: "No, keep it")],
             allowsText: true,
             question: QuestionCard(text: "I binned “Your account update” from Revolut. Right?"))
 
         static let outlookOffer = DeskCard(
             id: "outlook", kind: .offer, at: at(day: -2, 20, 0), title: "Watch your Outlook too",
-            options: [Ask.Option(label: "Connect", acts: true), Ask.Option(label: "Not now")],
+            options: [CardOption(label: "Connect", acts: true), CardOption(label: "Not now")],
             offer: OfferCard(
                 text: "Want me to watch your Outlook too? Your recruiters write to it.",
                 capability: "mail"))
@@ -120,30 +119,15 @@
 
         // MARK: Making times
 
-        private static let home = CalendarName(name: "Home")
-        private static let kumo = CalendarName(name: "Kumo", kumo: true)
+        private static let home = Wire.CalendarRef(name: "Home", kumo: false)
+        private static let kumo = Wire.CalendarRef(name: "Kumo", kumo: true)
 
         /// A time on a day relative to today, in this device's zone.
-        static func at(day: Int = 0, _ hour: Int, _ minute: Int = 0) -> Timestamp {
+        static func at(day: Int = 0, _ hour: Int, _ minute: Int = 0) -> Date {
             let calendar = Calendar.current
             let start = calendar.startOfDay(for: .now)
-            let date = calendar.date(
+            return calendar.date(
                 byAdding: DateComponents(day: day, hour: hour, minute: minute), to: start)!
-            return Timestamp(date.formatted(.iso8601))!
         }
-
-        /// A calendar time on a day relative to today, in this device's zone.
-        static func when(day: Int = 0, _ hour: Int, _ minute: Int = 0) -> When {
-            When(at(day: day, hour, minute).date)
-        }
-
-        /// An all-day day relative to today.
-        static func allDay(_ day: Int) -> When {
-            let calendar = Calendar.current
-            let date = calendar.date(byAdding: .day, value: day, to: .now)!
-            let parts = calendar.dateComponents([.year, .month, .day], from: date)
-            return When(year: parts.year!, month: parts.month!, day: parts.day!)
-        }
-
     }
 #endif

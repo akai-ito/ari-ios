@@ -51,7 +51,7 @@ struct KumosWorkView: View {
     /// "That was wrong", with your words or none, which Kumo learns from.
     var correct: (DoneEntry, String?) async throws -> Void = { _, _ in }
     /// Opens with "That was wrong" asked of one entry, for a still.
-    var correctingAtFirst: DoneID?
+    var correctingAtFirst: String?
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -60,14 +60,14 @@ struct KumosWorkView: View {
     /// Each day's cleared mail, shown or folded, by day; today's starts as the ledger says.
     @State private var clearedShown: [String: Bool] = [:]
     /// The entry with "That was wrong" open under it.
-    @State private var correcting: DoneID?
-    @State private var undoing: DoneID?
+    @State private var correcting: String?
+    @State private var undoing: String?
     @State private var undoProblem: UndoProblem?
     /// Whether the bottom, where the next day loads, is in view.
     @State private var bottomInView = false
 
     private struct UndoProblem: Equatable {
-        let entry: DoneID
+        let entry: String
         let text: String
     }
 
@@ -239,7 +239,7 @@ struct KumosWorkView: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         return layout {
-            Text(entry.at.date, format: DeskTime.time)
+            Text(entry.at, format: DeskTime.time)
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.ariTertiary)
                 .frame(minWidth: timeWidth, alignment: .leading)
@@ -499,13 +499,10 @@ struct KumosWorkScreen: View {
     private func readEarlier() async {
         guard let work, historyProblem == nil else { return }
         var next = history
-        do throws(RequestError) {
+        do throws(ItoProblem) {
             try await next.readNext(
                 after: work,
-                done: { before async throws(RequestError) in
-                    try await session.done(before: before, limit: 1)
-                },
-                work: { day async throws(RequestError) in try await session.work(day: day) })
+                work: { day async throws(ItoProblem) in try await session.work(day: day) })
             history = next
         } catch {
             if case .network(.cancelled) = error { return }
@@ -549,6 +546,6 @@ struct KumosWorkScreen: View {
     /// The card's corner: the thing in motion it's about, such as "Job search".
     private func context(for card: DeskCard) -> String? {
         guard let motion = card.motion else { return nil }
-        return session.motions?.all.first { $0.id == motion }?.title
+        return session.store.motions[motion]?.title
     }
 }

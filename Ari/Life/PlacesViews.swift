@@ -82,7 +82,7 @@ struct YourPlacesView: View {
             case .year: LifeCalendar.format(range.from, "yyyy")
             default: LifeCalendar.format(range.from, "MMMM")
             }
-        let new = list.filter { LifeCalendar.day($0.firstVisit.date) >= range.from }.count
+        let new = list.filter { $0.firstVisit.map(LifeCalendar.day) ?? "" >= range.from }.count
         let parts: [String?] = [
             name, list.isEmpty ? nil : "\(list.count) places", new > 0 ? "\(new) new" : nil,
         ]
@@ -94,7 +94,7 @@ struct YourPlacesView: View {
     @ViewBuilder
     private func quiet(_ range: DayRange) -> some View {
         if case .failed(let error) = places?.loads[range] {
-            LifeQuiet(text: "Couldn't reach your server: \(error.plainWords)")
+            LifeQuiet(text: "Couldn't reach your server: \(error.title)")
         } else if places?.loads[range] == nil {
             ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity).padding(.top, 30)
         } else {
@@ -170,6 +170,8 @@ struct PlacePageView: View {
     @State private var name = ""
     @State private var dropping = false
     @State private var problem: String?
+    @State private var kinding = false
+    @State private var splitting = false
 
     var body: some View {
         let page = places?.pages[id]
@@ -199,7 +201,7 @@ struct PlacePageView: View {
                 try await places?.page(id)
             } catch {
                 problem =
-                    "Couldn't open this place: \((error as? RequestError)?.plainWords ?? "your server didn't answer.")"
+                    "Couldn't open this place: \((error as? ItoProblem)?.title ?? "your server didn't answer.")"
             }
         }
         .alert("Rename", isPresented: $renaming) {
@@ -229,6 +231,18 @@ struct PlacePageView: View {
             }
         } message: {
             Text("It leaves your places, and later visits there stay unnamed and unasked.")
+        }
+        .sheet(isPresented: $kinding) {
+            if let place = page?.place {
+                PlaceKindSheet(place: place)
+                    .presentationDetents([.medium])
+                    .presentationBackground(.ariSurface)
+            }
+        }
+        .sheet(isPresented: $splitting) {
+            PlaceSplitSheet(id: id, visits: page?.visits ?? [])
+                .presentationDetents([.large])
+                .presentationBackground(.ariSurface)
         }
     }
 
@@ -261,7 +275,9 @@ struct PlacePageView: View {
                 Spacer()
             }
             Text(LifeReading.visits(page)).font(.subheadline).foregroundStyle(.ariSecondary)
-            VisitThread(visits: page.visits, first: place.firstVisit.date, today: finder.today)
+            if let first = place.firstVisit ?? page.visits.compactMap(\.arrivedAt).min() {
+                VisitThread(visits: page.visits, first: first, today: finder.today)
+            }
             if let together = LifeReading.companions(page, today: finder.today) {
                 HStack(spacing: 10) {
                     PhotoStack(companions: Array(page.companions.prefix(3)), side: 26)
@@ -300,14 +316,27 @@ struct PlacePageView: View {
             if let problem {
                 Text(problem).font(.footnote).foregroundStyle(.ariSecondary)
             }
-            HStack(spacing: 8) {
+            WrappingStack(spacing: 8) {
                 Button {
                     name = place.name ?? place.guess?.name ?? ""
                     renaming = true
                 } label: {
                     Chip(text: "Rename")
                 }
+                Button {
+                    kinding = true
+                } label: {
+                    Chip(text: place.kind == .home ? "Home" : "What it is")
+                }
                 NavigationLink(value: LifeRoute.visits(id)) { Chip(text: "Every visit") }
+                // A place that was really two: only with visits to share between them.
+                if page.visits.filter({ $0.id != nil }).count > 1 {
+                    Button {
+                        splitting = true
+                    } label: {
+                        Chip(text: "Split in two")
+                    }
+                }
                 Button {
                     dropping = true
                 } label: {
@@ -373,7 +402,7 @@ struct VisitThread: View {
             Double(LifeCalendar.distance(from: start, to: day)) / span
         }
         let knots = visits.compactMap {
-            $0.arrivedAt.map { (at(LifeCalendar.day($0.date)), false) }
+            $0.arrivedAt.map { (at(LifeCalendar.day($0)), false) }
         }
         let open = visits.first { $0.departedAt == nil && $0.arrivedAt != nil }
         let nowAt = at(today)
@@ -423,6 +452,8 @@ struct VisitsView: View {
     let id: PlaceID
 
     @Environment(LifePlaces.self) private var places: LifePlaces?
+    /// A visit that was somewhere else, to move.
+    @State private var wrong: PlaceVisit?
 
     var body: some View {
         let page = places?.pages[id]
@@ -437,9 +468,21 @@ struct VisitsView: View {
                             SectionHead(text: month).padding(.bottom, 10)
                             ForEach(Array(visits.enumerated()), id: \.offset) { index, visit in
                                 VisitRow(visit: visit, last: index == visits.count - 1)
+                                    .contextMenu {
+                                        if visit.id != nil {
+                                            Button("Wrong place?", systemImage: "mappin.slash") {
+                                                wrong = visit
+                                            }
+                                        }
+                                    }
+                                    .accessibilityAction(named: "Wrong place?") {
+                                        if visit.id != nil { wrong = visit }
+                                    }
                             }
                         }
                     }
+                    Text("Was a visit somewhere else? Hold it to move it.")
+                        .font(.footnote).foregroundStyle(.ariTertiary)
                 } else {
                     ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity).padding(.top, 60)
                 }
@@ -453,13 +496,18 @@ struct VisitsView: View {
         .background(Color.ariBackground)
         .navigationBarTitleDisplayMode(.inline)
         .task { _ = try? await places?.page(id) }
+        .sheet(item: $wrong) { visit in
+            WrongPlaceSheet(visit: visit, from: id)
+                .presentationDetents([.medium, .large])
+                .presentationBackground(.ariSurface)
+        }
     }
 
     private func months(_ visits: [PlaceVisit]) -> [(String, [PlaceVisit])] {
         var groups: [(String, [PlaceVisit])] = []
         for visit in visits {
             let month =
-                visit.arrivedAt.map { LifeCalendar.format($0.date, "MMMM yyyy") } ?? "Earlier"
+                visit.arrivedAt.map { LifeCalendar.format($0, "MMMM yyyy") } ?? "Earlier"
             if groups.last?.0 == month {
                 groups[groups.count - 1].1.append(visit)
             } else {
@@ -493,7 +541,7 @@ private struct VisitRow: View {
             }
             .frame(width: 14, height: 52)
             VStack(alignment: .leading, spacing: 2) {
-                Text(visit.arrivedAt.map { LifeCalendar.format($0.date, "EEE d MMM") } ?? "A visit")
+                Text(visit.arrivedAt.map { LifeCalendar.format($0, "EEE d MMM") } ?? "A visit")
                     .font(.ariName).foregroundStyle(.ariText)
                 Text(times).font(.footnote).foregroundStyle(.ariTertiary)
             }
@@ -538,7 +586,8 @@ struct TripPageView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
                 LifeTitle(title: trip.title, subtitle: subtitle)
-                MapCard(scene: scene(list), height: 240)
+                // Until the trip or its places are placed, there's no map to show.
+                if let scene = scene(list) { MapCard(scene: scene, height: 240) }
                 if !list.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
                         SectionHead(text: "Where you stayed")
@@ -600,13 +649,14 @@ struct TripPageView: View {
 
     /// The map of where you went: the server's bounds for the trip when it sends them, else the
     /// places away from home, never the way there and back.
-    private func scene(_ list: [Place]) -> MapScene {
+    private func scene(_ list: [Place]) -> MapScene? {
         let home = places?.home
         let cells = (places?.heats[range]?.cells ?? []).filter {
             !TripFrame.nearHome(latitude: $0.latitude, longitude: $0.longitude, home: home)
         }
+        guard let region = TripFrame.region(trip, places: list) else { return nil }
         return MapScene(
-            region: TripFrame.region(trip, places: list),
+            region: region,
             glows: cells.prefix(80).map(MapScene.Glow.init),
             labels: list.prefix(4).map {
                 MapScene.Label(text: $0.title, coordinate: .init($0))
@@ -634,22 +684,26 @@ enum TripFrame {
         }
     }
 
-    static func region(_ trip: AwayTrip, places: [Place]) -> MKCoordinateRegion {
-        let centre = CLLocationCoordinate2D(latitude: trip.latitude, longitude: trip.longitude)
+    static func region(_ trip: AwayTrip, places: [Place]) -> MKCoordinateRegion? {
+        let centre = trip.coordinate
         if let bounds = trip.bounds {
             return .around(
                 [
                     .init(latitude: bounds.south, longitude: bounds.west),
                     .init(latitude: bounds.north, longitude: bounds.east),
                 ], pad: 1.3, least: 0.05)
-                ?? MKCoordinateRegion(
-                    center: centre, span: .init(latitudeDelta: 1, longitudeDelta: 1.4))
+                ?? centre.map {
+                    MKCoordinateRegion(
+                        center: $0, span: .init(latitudeDelta: 1, longitudeDelta: 1.4))
+                }
         }
         // The places that hold the time, so a day trip far out doesn't shrink the rest.
-        let points = [centre] + places.prefix(12).map(CLLocationCoordinate2D.init)
+        let points =
+            [centre].compactMap(\.self) + places.prefix(12).map(CLLocationCoordinate2D.init)
         return .around(points, pad: 1.5, least: 0.06)
-            ?? MKCoordinateRegion(
-                center: centre, span: .init(latitudeDelta: 1, longitudeDelta: 1.4))
+            ?? centre.map {
+                MKCoordinateRegion(center: $0, span: .init(latitudeDelta: 1, longitudeDelta: 1.4))
+            }
     }
 }
 

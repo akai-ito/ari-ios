@@ -47,16 +47,17 @@ final class LifeFinder {
 struct LifeView: View {
     let session: Session
     let memory: Memory?
+    /// A page of memory to open, as Spotlight asks; taken once it's open.
+    @Binding var opening: String?
+
     /// Where Life is. A path of any value, not only Life's routes, so a page's own links (a page
     /// address, a shelf) push too: a path typed to one route pushed nothing else.
-    @Binding var path: NavigationPath
-
+    @State private var path = NavigationPath()
     @State private var finder = LifeFinder()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(LifePlaces.self) private var places: LifePlaces?
-    @State private var opened: OpenedMotion?
-    @State private var made: MadeID?
-    @Namespace private var space
+    @Environment(LifeSearch.self) private var search: LifeSearch?
+    @Environment(Sync.self) private var sync
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -69,7 +70,7 @@ struct LifeView: View {
                     case .places: YourPlacesView()
                     case .people: PeopleView()
                     case .goingOn: GoingOnView()
-                    case .made: MadeView { made = $0 }
+                    case .made: MadeView()
                     }
                 }
             }
@@ -81,13 +82,17 @@ struct LifeView: View {
             .modifier(KeptDestinations(memory: memory))
         }
         .environment(finder)
-        #if os(iOS)
-            // Places loaded anywhere in Life: the phone guesses names for the unnamed ones that
-            // matter.
-            .onChange(of: places?.places.count ?? 0) {
-                if let places { PlaceGuesser.shared.guess(places) }
-            }
-        #endif
+        // Places loaded anywhere in Life: the phone guesses names for the unnamed ones that
+        // matter.
+        .onChange(of: places?.places.count ?? 0) {
+            if let places { PlaceGuesser.shared.guess(Array(places.sent.values), with: sync.ito) }
+        }
+        // A page Spotlight found opens in Life.
+        .onChange(of: opening, initial: true) { _, address in
+            guard let address else { return }
+            path = NavigationPath([LifeRoute.page(PageAddress(address))])
+            opening = nil
+        }
         // Days follows today: at midnight, and when you come back to Ito on a new day.
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { finder.rollOver() }
@@ -103,27 +108,28 @@ struct LifeView: View {
                 finder.rollOver()
             }
         }
-        .environment(
-            \.motionOpener,
-            MotionOpener(namespace: space) { id, source in
-                opened = OpenedMotion(id: id, source: source)
-            }
-        )
-        .motionCover($opened, in: space)
-        .fullScreenCover(item: $made) { MadePageView(id: $0) }
+        // Things in motion and pages Kumo made open full screen over Life, as from the chat.
+        .opensMotionAndMade()
         #if DEBUG
             .task {
                 LifeStills.open(finder, path: $path)
+                if finder.searching { await search?.search(finder.query) }
                 // As In motion and the Library opened them.
-                if let id = DebugScript.motion {
-                    finder.section = .goingOn
-                    opened = OpenedMotion(id: MotionID(id), source: "row \(id)")
-                }
+                if DebugScript.motion != nil { finder.section = .goingOn }
                 if DebugScript.motionRoute == "history" {
                     finder.section = .goingOn
                     path = NavigationPath([LifeRoute.history])
                 }
                 if let page = DebugScript.page { path = NavigationPath([LifeRoute.page(page)]) }
+                if let shelf = DebugScript.shelf {
+                    var shelfPath = NavigationPath()
+                    if shelf == "made" {
+                        shelfPath.append(MadeShelfRoute())
+                    } else {
+                        shelfPath.append(ShelfRoute(shelf: shelf))
+                    }
+                    path = shelfPath
+                }
             }
         #endif
     }

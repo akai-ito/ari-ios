@@ -13,10 +13,17 @@ struct PageView: View {
     let memory: Memory?
     let address: PageAddress
 
+    @Environment(Store.self) private var store
     @State private var page: MemoryPage?
     @State private var problem: String?
     /// A page opened from a name in the words.
     @State private var opened: PageAddress?
+
+    /// When to read the page again: once there's a server to ask, and whenever it changes.
+    private struct Opening: Equatable {
+        let ready: Bool
+        let changed: Date?
+    }
 
     var body: some View {
         if let page, let facts = page.chapter {
@@ -41,11 +48,9 @@ struct PageView: View {
                         }
                     }
                     PageStory(page: page, memory: memory)
-                    Text(
-                        "\(LibraryHome.title(ofShelf: page.shelf)) · as of \(LibraryHome.ago(page.changedAt))"
-                    )
-                    .font(.footnote)
-                    .foregroundStyle(.ariTertiary)
+                    Text(Self.stamp(page))
+                        .font(.footnote)
+                        .foregroundStyle(.ariTertiary)
                     Text("\(LeadName.current) keeps this page. To change it, just say so.")
                         .font(.caption)
                         .foregroundStyle(.ariTertiary)
@@ -65,17 +70,41 @@ struct PageView: View {
         .navigationTitle(page?.title ?? "")
         .opensPageLinks { opened = $0 }
         .navigationDestination(item: $opened) { PageView(memory: memory, address: $0) }
-        // Again once there's a server to ask, when the page opened first.
-        .task(id: memory != nil) {
+        // Again once there's a server to ask, when the page opened first, and whenever the page
+        // changes.
+        .task(id: Opening(ready: memory != nil, changed: store.pages[address.rawValue]?.changedAt))
+        {
             guard let memory else { return }
             // The page as it was kept the last time it opened shows at once, while it's asked for.
-            if page == nil { page = await memory.keptPage(address) }
-            do throws(RequestError) {
+            if page == nil { page = memory.keptPage(address) }
+            do throws(ItoProblem) {
                 page = try await memory.page(address)
             } catch {
-                if page == nil { problem = "Couldn't load this page: \(error.plainWords)" }
+                if page == nil { problem = "Couldn't load this page: \(error.title)" }
             }
         }
+    }
+}
+
+extension PageView {
+    /// "People · as of yesterday": its shelf, and how fresh it is when the server says.
+    static func stamp(_ page: MemoryPage) -> String {
+        let shelf = LibraryHome.title(ofShelf: page.shelf)
+        guard let changed = page.changedAt else { return shelf }
+        return "\(shelf) · as of \(LibraryHome.ago(changed))"
+    }
+}
+
+/// A page of memory by its address as the trail and a name's card have it: the Library's page.
+struct MemoryPageView: View {
+    let address: String
+
+    @Environment(Memory.self) private var memory: Memory?
+
+    var body: some View {
+        // Shown in a sheet's own stack: its links push there.
+        PageView(memory: memory, address: PageAddress(address))
+            .modifier(KeptDestinations(memory: memory))
     }
 }
 
@@ -95,16 +124,13 @@ struct PageChip: View {
 }
 
 /// A link from a page's words to another page: `ari-page:` and its address.
-enum PageLink {
-    static let scheme = "ari-page"
-
+extension PageLink {
     static func url(_ address: PageAddress) -> URL? {
-        URL(string: "\(scheme):\(address.rawValue)")
+        url(address.rawValue)
     }
 
-    static func address(_ url: URL) -> PageAddress? {
-        guard url.scheme == scheme else { return nil }
-        return PageAddress(String(url.absoluteString.dropFirst(scheme.count + 1)))
+    static func page(_ url: URL) -> PageAddress? {
+        address(url).map(PageAddress.init)
     }
 
     /// A page's words as the Library shows them: stamps quiet, and each linked page linked where
@@ -125,7 +151,7 @@ extension View {
         environment(
             \.openURL,
             OpenURLAction { url in
-                guard let address = PageLink.address(url) else { return .systemAction }
+                guard let address = PageLink.page(url) else { return .systemAction }
                 open(address)
                 return .handled
             })
@@ -135,8 +161,10 @@ extension View {
 /// What one memory update changed: the page's present as it now reads, and what moved to
 /// *Earlier*. Fetched when you open the step, since the trail never carries a page's words.
 struct PageChangeView: View {
-    let memory: Memory?
+    var memory: Memory?
     let change: String
+
+    @Environment(Memory.self) private var kept: Memory?
 
     @State private var loaded: PageChange?
     @State private var problem: String?
@@ -171,11 +199,11 @@ struct PageChangeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.ariSurface, in: .rect(cornerRadius: 12, style: .continuous))
         .task {
-            guard let memory, loaded == nil else { return }
-            do throws(RequestError) {
+            guard let memory = memory ?? kept, loaded == nil else { return }
+            do throws(ItoProblem) {
                 loaded = try await memory.change(change)
             } catch {
-                problem = "Couldn't load what changed: \(error.plainWords)"
+                problem = "Couldn't load what changed: \(error.title)"
             }
         }
     }

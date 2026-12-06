@@ -11,9 +11,9 @@ enum Thumbnails {
     /// The picture at most `longest` pixels on its longer side: a cover filling the screen needs
     /// more than a thumbnail.
     static func image(
-        for attachment: AttachmentID, longest: Int = 720, from bytes: () async -> Data?
+        for attachment: String, longest: Int = 720, from bytes: () async -> Data?
     ) async -> CGImage? {
-        let key = "\(attachment.rawValue)@\(longest)" as NSString
+        let key = "\(attachment)@\(longest)" as NSString
         if let kept = cache.object(forKey: key) { return kept }
         guard let data = await bytes() else { return nil }
         let image = await decode(data, longest: longest)
@@ -28,9 +28,7 @@ enum Thumbnails {
     }
 }
 
-/// The + beside the composer: photos from your library, a recording, or any file. Anything bigger
-/// than one request takes goes up in chunks in the background, checked against the server's limits
-/// before anything is sent.
+/// The + beside the composer: photos from your library, or any file up to 20 MB.
 struct AttachButton: View {
     /// How many more the message can carry.
     let room: Int
@@ -39,15 +37,11 @@ struct AttachButton: View {
 
     @State private var choosingPhotos = false
     @State private var choosingFiles = false
-    @State private var choosingRecording = false
     @State private var picked: [PhotosPickerItem] = []
-    @Environment(\.filesActions) private var files
-    @Environment(BigUploads.self) private var uploads: BigUploads?
 
     var body: some View {
         Menu {
             Button("Photos", systemImage: "photo.on.rectangle") { choosingPhotos = true }
-            Button("Recording", systemImage: "waveform") { choosingRecording = true }
             Button("Files", systemImage: "folder") { choosingFiles = true }
         } label: {
             Image(systemName: "plus")
@@ -74,16 +68,6 @@ struct AttachButton: View {
                 for url in urls.prefix(room) { await attach(url) }
             }
         }
-        .background {
-            // A second importer on its own view: two on one view don't both present.
-            Color.clear.fileImporter(
-                isPresented: $choosingRecording, allowedContentTypes: [.audio],
-                allowsMultipleSelection: false
-            ) { result in
-                guard case .success(let urls) = result, let url = urls.first else { return }
-                Task { await attach(url) }
-            }
-        }
         .onChange(of: picked) { _, items in
             guard !items.isEmpty else { return }
             picked = []
@@ -102,40 +86,14 @@ struct AttachButton: View {
         }
     }
 
-    /// A picked file: in one go when it's small, else in chunks, started at once and held in the
-    /// composer like any other attachment.
+    /// A picked file, held in the composer like any other attachment.
     private func attach(_ url: URL) async {
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        let session = files.session
-        let limits = try? await session?.uploadLimits(refresh: true).limits
-        guard BigAttachment.isBig(size: size, limits: limits) else {
-            do {
-                add(try await AttachmentMaker.file(at: url))
-            } catch {
-                problem("Couldn't read \(url.lastPathComponent).")
-            }
-            return
-        }
-        guard let limits, let uploads else {
-            problem("Your server can't be reached to ask how big a file it takes. Try again soon.")
-            return
-        }
-        switch await BigAttachment.upload(for: url, limits: limits) {
-        case .failure(let refusal):
-            problem(refusal.words)
-        case .success(let upload):
-            do {
-                try uploads.prepare(upload, file: url)
-            } catch {
-                problem("Couldn't keep \(upload.name) on the phone to send: there may not be room.")
-                return
-            }
-            add(
-                PendingAttachment(
-                    id: upload.id, name: upload.name, mediaType: upload.mediaType, bytes: Data()))
-            Task { await uploads.begin(upload.id) }
+        do {
+            add(try await AttachmentMaker.file(at: url))
+        } catch let error as AttachmentMaker.TooLarge {
+            problem("\(error.name) is larger than Ito accepts: up to 20 MB.")
+        } catch {
+            problem("Couldn't read \(url.lastPathComponent).")
         }
     }
 }
@@ -144,10 +102,8 @@ struct AttachButton: View {
 /// dimmed until the server has it, and can be taken off.
 struct AttachedStrip: View {
     let attached: [PendingAttachment]
-    let uploads: [AttachmentID: Session.Upload]
-    let remove: (AttachmentID) -> Void
-
-    @Environment(BigUploads.self) private var bigUploads: BigUploads?
+    let uploads: [String: Sync.Upload]
+    let remove: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -172,9 +128,7 @@ struct AttachedStrip: View {
     private func item(_ attachment: PendingAttachment) -> some View {
         let upload = uploads[attachment.id]
         return Group {
-            if let big = bigUploads?.uploads[attachment.id] {
-                BigChip(upload: big, sent: bigUploads?.sent(big.id) ?? big.received)
-            } else if attachment.attachment.kind == .image {
+            if attachment.attachment.kind == .image {
                 AttachmentImage(attachment: attachment.attachment, bytes: { attachment.bytes })
                     .frame(width: 60, height: 60)
                     .clipShape(.rect(cornerRadius: 12, style: .continuous))
@@ -210,30 +164,25 @@ struct AttachedStrip: View {
     /// Why an attachment can't go, in the server's words.
     private var refusals: [String] {
         attached.compactMap { attachment in
-            guard case .refused(let error) = uploads[attachment.id] else { return nil }
-            let words = [error.serverError?.message, error.serverError?.detail].compactMap(\.self)
-            return "\(attachment.name): "
-                + (words.isEmpty ? "the server didn't take it." : words.joined(separator: " "))
+            guard case .refused(let why) = uploads[attachment.id] else { return nil }
+            return "\(attachment.name): \(why)"
         }
     }
 }
 
-/// The photos, recordings and files on one of your messages. Tap one to look at it in full: photos
-/// sent together open together, to swipe through.
+/// The photos and files on one of your messages. Tap one to look at it in full: photos sent
+/// together open together, to swipe through.
 struct MessageAttachments: View {
-    let attachments: [Attachment]
-    /// Whether audio shows as a recording you sent, with its transcript, rather than a file.
-    var recordings = true
-    let bytes: (AttachmentID) async -> Data?
+    let attachments: [Wire.Attachment]
+    let bytes: (String) async -> Data?
 
     @State private var looking: URL?
     @State private var batch: [URL] = []
 
     var body: some View {
         let images = attachments.filter { $0.kind == .image }
-        let audio = recordings ? attachments.filter { $0.kind == .audio } : []
         // A kind Ari doesn't know yet shows as a file.
-        let files = attachments.filter { $0.kind != .image && !audio.contains($0) }
+        let files = attachments.filter { $0.kind != .image }
         VStack(alignment: .trailing, spacing: 6) {
             if images.count == 1, let image = images.first {
                 photo(image, in: images) {
@@ -251,9 +200,6 @@ struct MessageAttachments: View {
                     }
                 }
             }
-            ForEach(audio) { recording in
-                RecordingCard(attachment: recording)
-            }
             ForEach(files) { file in
                 button(for: file) { FileChip(attachment: file, compact: false) }
             }
@@ -261,7 +207,7 @@ struct MessageAttachments: View {
         .quickLookPreview($looking, in: batch)
     }
 
-    private func button(for attachment: Attachment, @ViewBuilder label: () -> some View)
+    private func button(for attachment: Wire.Attachment, @ViewBuilder label: () -> some View)
         -> some View
     {
         Button {
@@ -279,7 +225,7 @@ struct MessageAttachments: View {
 
     /// A photo that opens with the others sent with it.
     private func photo(
-        _ image: Attachment, in images: [Attachment], @ViewBuilder label: () -> some View
+        _ image: Wire.Attachment, in images: [Wire.Attachment], @ViewBuilder label: () -> some View
     ) -> some View {
         Button {
             Task {
@@ -298,7 +244,7 @@ struct MessageAttachments: View {
     }
 
     /// A copy under the attachment's own name, for Quick Look to open.
-    private func file(for attachment: Attachment) async -> URL? {
+    private func file(for attachment: Wire.Attachment) async -> URL? {
         let folder = URL.temporaryDirectory.appending(path: "Attachments/\(attachment.id)")
         let url = folder.appending(path: attachment.name.replacingOccurrences(of: "/", with: "-"))
         if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) { return url }
@@ -307,7 +253,7 @@ struct MessageAttachments: View {
         return (try? data.write(to: url, options: .atomic)) == nil ? nil : url
     }
 
-    private static func aspect(of image: Attachment) -> CGFloat {
+    private static func aspect(of image: Wire.Attachment) -> CGFloat {
         guard let width = image.width, let height = image.height, width > 0, height > 0 else {
             return 4 / 3
         }
@@ -318,8 +264,8 @@ struct MessageAttachments: View {
 /// Several photos sent together, read together: two side by side, three as one wide above two,
 /// four in a square, and more as a square whose last tile says how many others there are.
 private struct PhotoBatch<Tile: View>: View {
-    let images: [Attachment]
-    @ViewBuilder let tile: (Attachment, CGSize) -> Tile
+    let images: [Wire.Attachment]
+    @ViewBuilder let tile: (Wire.Attachment, CGSize) -> Tile
 
     private let width: CGFloat = 240
     private let gap: CGFloat = 4
@@ -368,7 +314,7 @@ private struct PhotoBatch<Tile: View>: View {
 
 /// A photo, once its bytes are here; a quiet tile until then.
 struct AttachmentImage: View {
-    let attachment: Attachment
+    let attachment: Wire.Attachment
     let bytes: () async -> Data?
 
     @State private var image: CGImage?
@@ -390,48 +336,9 @@ struct AttachmentImage: View {
     }
 }
 
-/// A big file going up while you write: its name, and how much of it the server has.
-private struct BigChip: View {
-    let upload: BigUpload
-    let sent: Int
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: upload.mediaType.hasPrefix("audio/") ? "waveform" : "doc")
-                .font(.system(size: 15))
-                .foregroundStyle(.ariSecondary)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(upload.name)
-                    .font(.footnote)
-                    .foregroundStyle(.ariText)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                if upload.isSending {
-                    ProgressView(value: Double(sent), total: Double(max(1, upload.size)))
-                        .tint(.ariBone)
-                        .frame(width: 90)
-                }
-                Text(
-                    upload.isSending
-                        ? "\(UploadLimits.sizeWords(sent)) of \(UploadLimits.sizeWords(upload.size))"
-                        : UploadLimits.sizeWords(upload.size)
-                )
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.ariTertiary)
-            }
-        }
-        .padding(.horizontal, 12)
-        .frame(height: 60)
-        .frame(maxWidth: 200, alignment: .leading)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(.ariLine, lineWidth: 1))
-    }
-}
-
 /// A file: its name and size, in a thin outline.
 struct FileChip: View {
-    let attachment: Attachment
+    let attachment: Wire.Attachment
     let compact: Bool
 
     var body: some View {

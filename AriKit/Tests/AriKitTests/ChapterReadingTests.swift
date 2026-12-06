@@ -11,7 +11,7 @@ struct ChapterReadingTests {
         return calendar
     }()
     /// Saturday 21 November 2026, at noon in London.
-    private let now = Timestamp("2026-11-21T12:00:00.000Z")!.date
+    private let now = try! Date("2026-11-21T12:00:00Z", strategy: .iso8601)
 
     private func day(_ text: String) -> LocalTime { LocalTime(text)! }
 
@@ -40,7 +40,7 @@ struct ChapterReadingTests {
         #expect(span("2025-12-30", "2026-01-02") == "30 December 2025 – 2 January · four days")
     }
 
-    @Test("where it came from is only what the server counted, and always what you told it")
+    @Test("where it came from is only what the server counted, and none until it counts")
     func provenance() {
         let noticed = ChapterFacts(
             began: day("2026-10-04"), ended: day("2026-10-09"), noticed: day("2026-10-10"),
@@ -60,6 +60,8 @@ struct ChapterReadingTests {
         #expect(
             ChapterReading.provenance(told, lead: "Kumo", now: now, calendar: calendar)
                 == "Kumo noticed this chapter on 5 October, from what you told it.")
+        let uncounted = ChapterFacts(began: day("2026-10-04"), noticed: day("2026-10-05"))
+        #expect(ChapterReading.provenance(uncounted, lead: "Kumo") == nil)
     }
 
     @Test("the journal days a chapter draws on are one chip, where the first of them was")
@@ -87,7 +89,7 @@ struct ChapterReadingTests {
     @Test("what Kumo learnt is dated today, yesterday, by weekday, then by date")
     func learnt() {
         let said = { (at: String) in
-            ChapterReading.learnt(Timestamp(at)!, now: now, calendar: calendar)
+            ChapterReading.learnt(try! Date(at, strategy: .iso8601), now: now, calendar: calendar)
         }
         #expect(said("2026-11-21T08:00:00.000Z") == "Today")
         #expect(said("2026-11-20T21:00:00.000Z") == "Yesterday")
@@ -99,7 +101,8 @@ struct ChapterReadingTests {
     @Test("Now's card says how fresh it is, by the part of the day")
     func freshness() {
         let fresh = { (at: String) in
-            ChapterReading.freshness(Timestamp(at)!, now: now, calendar: calendar)
+            ChapterReading.freshness(
+                try! Date(at, strategy: .iso8601), now: now, calendar: calendar)
         }
         #expect(fresh("2026-11-21T07:30:00.000Z") == "this morning")
         #expect(fresh("2026-11-21T11:59:00.000Z") == "this morning")

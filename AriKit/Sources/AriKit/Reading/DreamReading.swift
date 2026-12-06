@@ -7,6 +7,35 @@ public enum Sky: String, Equatable, Sendable {
     case none, moon, sun, evening, dusk
 }
 
+/// Where Kumo's dreams stand, from the store: the one under way, the newest finished, and the time
+/// it dreams.
+public struct DreamState: Sendable, Equatable {
+    public var dreaming: Dream?
+    public var latest: Dream?
+    /// "04:00", where you are.
+    public var time: String
+
+    public init(dreams: some Collection<Dream>, time: String) {
+        dreaming = dreams.filter { $0.endedAt == nil && $0.failed == nil }.max {
+            $0.startedAt < $1.startedAt
+        }
+        latest = dreams.filter { $0.endedAt != nil }.max {
+            ($0.endedAt ?? .distantPast) < ($1.endedAt ?? .distantPast)
+        }
+        self.time = time
+    }
+}
+
+extension Wire.Dream {
+    /// Finished, and you haven't seen its record yet: the moon shows.
+    public var isNew: Bool { endedAt != nil && seenAt == nil && failed == nil }
+}
+
+extension Wire.WakeUp {
+    /// The title to show.
+    public var shownTitle: String { title.isEmpty ? what : title }
+}
+
 public enum DreamReading {
     /// From this hour the sun is low and amber.
     public static let evening = 19
@@ -39,7 +68,7 @@ public enum DreamReading {
     public static func sky(now: Date, state: DreamState?, calendar: Calendar = .current) -> Sky {
         if state?.dreaming != nil { return .none }
         let midnight = calendar.startOfDay(for: now)
-        let dreamtTonight = (state?.latest?.endedAt.date ?? .distantPast) >= midnight
+        let dreamtTonight = (state?.latest?.endedAt ?? .distantPast) >= midnight
         let dreamTime =
             state.flatMap { PlanReading.time($0.time, on: now, calendar: calendar) }
             ?? calendar.date(bySettingHour: 4, minute: 0, second: 0, of: now) ?? now
@@ -64,7 +93,8 @@ public enum DreamReading {
     {
         guard let dream else { return false }
         if dream.isNew { return true }
-        return dream.trigger == .manual && calendar.isDate(dream.endedAt.date, inSameDayAs: now)
+        return dream.trigger == .manual
+            && dream.endedAt.map { calendar.isDate($0, inSameDayAs: now) } == true
     }
 
     /// A word for each subject, to drift up off Kumo while it dreams: a name where there is one,
@@ -158,10 +188,10 @@ public struct WeaveScene: Equatable, Sendable {
 
         public static func < (a: Stage, b: Stage) -> Bool { a.rawValue < b.rawValue }
 
-        init(_ group: DreamStepGroup) {
-            switch group.shown {
-            case .tidying, .journal: self = .tying
-            case .planning: self = .tomorrow
+        init(_ group: Wire.StepGroup) {
+            switch group.rawValue {
+            case "tidying", "journal": self = .tying
+            case "planning": self = .tomorrow
             default: self = .gathering
             }
         }
@@ -194,7 +224,7 @@ public struct WeaveScene: Equatable, Sendable {
     ///   - steps: A dream under way's steps so far, oldest first.
     public static func make(
         day: String, threads: [String], mailRead: Int, dream: Dream?, plans: [WakeUp] = [],
-        comingUp: [CalendarItem] = [], steps: [DreamStep] = []
+        comingUp: [CalendarItem] = [], steps: [Wire.DreamStep] = []
     ) -> WeaveScene {
         var strands: [String] = ["Main chat"]
         strands.append(contentsOf: threads.prefix(mailRead > 0 ? 4 : 5))
@@ -225,26 +255,24 @@ public struct WeaveScene: Equatable, Sendable {
 
         var seenPages = Set<String>()
         let pages: [Page] = dream.lines.compactMap { line in
-            guard let page = line.page, line.group.shown != .planned else { return nil }
+            guard let page = line.page, line.group != .planned else { return nil }
             let word = DreamReading.pageWord(page)
             guard seenPages.insert(word).inserted else { return nil }
             return Page(word: word, note: word == "Journal" ? day : nil)
         }
 
         var knots: [Knot] = []
-        for line in dream.lines where line.group.shown == .planned && !line.undone {
+        for line in dream.lines where line.group == .planned {
             if let id = line.wakeUp, let plan = plans.first(where: { $0.id == id }) {
-                knots.append(Knot(at: plan.at.date, title: plan.shownTitle))
-            } else if let id = line.event, let item = comingUp.first(where: { $0.id == id }),
-                let start = item.start.instant
-            {
-                knots.append(Knot(at: start, title: item.title))
+                knots.append(Knot(at: plan.at, title: plan.shownTitle))
+            } else if let id = line.event, let item = comingUp.first(where: { $0.uid == id }) {
+                knots.append(Knot(at: item.start, title: item.title))
             }
         }
         knots.sort { $0.at < $1.at }
 
-        let told = dream.lines.filter { $0.group.shown != .planned }.map(\.text)
-        let planned = dream.lines.filter { $0.group.shown == .planned }.map(\.text)
+        let told = dream.lines.filter { $0.group != .planned }.map(\.text)
+        let planned = dream.lines.filter { $0.group == .planned }.map(\.text)
         return WeaveScene(
             day: day, strands: strands, pages: Array(pages.prefix(3)),
             plans: Array(knots.prefix(3)), gathering: gathering,

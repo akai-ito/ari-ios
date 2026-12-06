@@ -34,7 +34,9 @@ public enum DeskReading {
         {
             let body = text.dropLast()
             let start =
-                body.range(of: #"[.!?…]\s"#, options: [.regularExpression, .backwards])?
+                body.range(
+                    of: #"[.!?…]\s"#,
+                    options: [String.CompareOptions.regularExpression, .backwards])?
                 .upperBound ?? body.startIndex
             let last = text[start...].trimmingCharacters(in: .whitespaces)
             if !last.isEmpty, last.count <= shortAsk { return last }
@@ -94,7 +96,7 @@ extension CalendarItem {
 
     public var standing: Standing {
         if guess != nil { return .guess }
-        if calendar.kumo || status == .hold { return .plan }
+        if calendar.kumo || block == .hold || block == .plan { return .plan }
         return .yours
     }
 }
@@ -109,5 +111,55 @@ extension ServerAddress {
         let path = url.path(percentEncoded: false)
         if !path.isEmpty, path != "/" { text += path }
         return text
+    }
+}
+
+/// Kumo's mood, in its line on the Desk: how its face looks.
+public struct KumoMood: OpenValue {
+    public let rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+
+    public static let bright = KumoMood(rawValue: "bright")
+    public static let calm = KumoMood(rawValue: "calm")
+    public static let cosy = KumoMood(rawValue: "cosy")
+    public static let focused = KumoMood(rawValue: "focused")
+    public static let drowsy = KumoMood(rawValue: "drowsy")
+    public static let proud = KumoMood(rawValue: "proud")
+    public static let concerned = KumoMood(rawValue: "concerned")
+    public static let known = [bright, calm, cosy, focused, drowsy, proud, concerned]
+
+    /// The mood to draw: this one, or calm for one Ari doesn't know.
+    public var shown: KumoMood { Self.known.contains(self) ? self : .calm }
+}
+
+extension Wire.DeskLine {
+    public var kumoMood: KumoMood { KumoMood(rawValue: mood) }
+}
+
+extension Wire.Issue {
+    /// Kumo's paused by its model's usage limit, until the reset its title gives: nothing for you
+    /// to fix, so it reads as news rather than as something wrong.
+    public var isPause: Bool { id == "kumo:paused" }
+}
+
+extension Wire.DoneEntry {
+    /// You said it was wrong.
+    public var isCorrected: Bool { wrongAt != nil }
+}
+
+extension Wire.Stage {
+    /// Where it stands, from 0 for Learning to 2 for Trusted.
+    public var rung: Int { Self.allCases.firstIndex(of: self) ?? 0 }
+}
+
+extension DreamState {
+    /// When Kumo dreams next: the dream time, today if it's still to come, else tomorrow.
+    public func nextAt(after now: Date = .now, calendar: Calendar = .current) -> Date {
+        let parts = time.split(separator: ":").compactMap { Int($0) }
+        let hour = parts.first ?? 4
+        let minute = parts.count > 1 ? parts[1] : 0
+        let today =
+            calendar.date(bySettingHour: hour, minute: minute, second: 0, of: now) ?? now
+        return today > now ? today : calendar.date(byAdding: .day, value: 1, to: today) ?? today
     }
 }

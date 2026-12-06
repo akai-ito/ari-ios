@@ -8,23 +8,24 @@ struct PinnedArea: View {
     /// the words first, then the thing settles.
     let holding: Bool
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Sync.self) private var sync
     @Environment(\.motionOpener) private var opener
     @State private var held: Pinned?
 
     struct Pinned: Equatable {
-        let motion: Motion
+        let motion: Wire.Motion
         let detail: MotionDetail?
         let more: Int
     }
 
     var body: some View {
-        let live = motions?.pinned.map {
-            Pinned(motion: $0.motion, detail: motions?.details[$0.motion.id], more: $0.more)
+        let motions = sync.motionPages
+        let live = motions.pinned.map {
+            Pinned(motion: $0.motion, detail: motions.details[$0.motion.id], more: $0.more)
         }
         let shown = holding ? held : live
         VStack(spacing: 0) {
-            if let motions, let pinned = shown {
+            if let pinned = shown {
                 let source = "pinned \(pinned.motion.id)"
                 PinnedLine(motion: pinned.motion, detail: pinned.detail, more: pinned.more) {
                     opener.open?(pinned.motion.id, source)
@@ -49,13 +50,18 @@ struct PinnedArea: View {
         .onChange(of: holding, initial: true) { _, holding in
             if holding { held = live }
         }
+        // The line draws from the thing's content, such as a trip's count still to book, so
+        // it's read whenever the thing changes.
+        .task(id: live.map { "\($0.motion.id) \($0.motion.changedAt)" }) {
+            if let id = live?.motion.id { await motions.keepCurrent([id]) }
+        }
     }
 }
 
 /// What's in motion, pinned above the composer: one line, where it stands. Tap it to open the
 /// thing; drag it down to put it away until Ari next changes it.
 struct PinnedLine: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let detail: MotionDetail?
     /// How many more are pinned.
     let more: Int
@@ -68,7 +74,7 @@ struct PinnedLine: View {
         let line = MotionLineText(motion, detail)
         Button(action: open) {
             HStack(spacing: 10) {
-                SymbolDisc(symbol: MotionSymbol.name(for: motion.kind))
+                SymbolDisc(symbol: MotionSymbol.name(for: motion.motionKind))
                 // Whole where it fits; otherwise the dates go first, then what's left, and a name too
                 // long even alone is cut short. ViewThatFits takes its last choice when none fit, so
                 // that one must never be wider than the room: a fixed-size name too long for the
@@ -155,20 +161,21 @@ extension PinnedLine {
 struct CompactMotionLine: View {
     let line: ReplyShape.MotionLine
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
     @Environment(\.motionOpener) private var opener
 
     var body: some View {
         let source = "line \(line.motion) \(line.change ?? 0)"
-        if let motions, let motion = motions[line.motion] {
+        if let motion = store.motions[line.motion] {
             Button {
                 opener.open?(motion.id, source)
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: MotionSymbol.name(for: motion.kind))
+                    Image(systemName: MotionSymbol.name(for: motion.motionKind))
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(.ariBone)
-                    Text(text(motion, in: motions))
+                    Text(text(motion))
                         .font(.footnote)
                         .foregroundStyle(.ariSecondary)
                         .multilineTextAlignment(.leading)
@@ -187,15 +194,26 @@ struct CompactMotionLine: View {
             .disabled(opener.open == nil)
             .motionSource(source, in: opener.namespace)
             .accessibilityHint(opener.open == nil ? "" : "Opens it")
-        } else if motions?.load == .loaded {
+            // The change's note is on the thing's page: read it once the thing has moved on.
+            .task(id: motion.version) {
+                guard let version = line.change, version > 1,
+                    sync.motionPages.change(motion.id, version: version) == nil
+                else { return }
+                await sync.motionPages.keepCurrent([motion.id])
+            }
+        } else if sync.motionPages.gone.contains(line.motion) {
             // Forgotten since.
             Text("No longer in motion").font(.footnote).foregroundStyle(.ariTertiary)
+        } else {
+            // Not listed yet, or forgotten: asking for it says which.
+            Color.clear.frame(height: 0)
+                .task(id: line.motion) { try? await sync.motionPages.open(line.motion) }
         }
     }
 
-    private func text(_ motion: Motion, in motions: Motions) -> String {
+    private func text(_ motion: Wire.Motion) -> String {
         guard let version = line.change, version > 1 else { return "Started · \(motion.title)" }
-        guard let note = motions.change(motion.id, version: version)?.note else {
+        guard let note = sync.motionPages.change(motion.id, version: version)?.note else {
             return motion.title
         }
         return "\(motion.title) · \(note)"

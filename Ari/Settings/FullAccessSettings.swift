@@ -16,7 +16,7 @@ struct FullAccessSettings: View {
     @State private var problem: String?
 
     var body: some View {
-        let isOn = pending ?? session.access.isFull
+        let isOn = pending ?? (session.access?.mode == .full)
         let canCheck = LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
         Section {
             Toggle(
@@ -41,7 +41,7 @@ struct FullAccessSettings: View {
         }
         .listRowBackground(Color.ariSurface)
         .task {
-            do throws(RequestError) {
+            do throws(ItoProblem) {
                 try await session.refreshAccess()
             } catch {
                 // The snapshot already says how Kumo runs; only an older box changes the switch.
@@ -55,7 +55,7 @@ struct FullAccessSettings: View {
         guard supported else {
             return "Your box doesn't offer full access yet. Update Ito on it, and this turns on."
         }
-        let since = session.access.since.map { "On since \(DayLabel.describe($0.date)). " } ?? ""
+        let since = session.access?.since.map { "On since \(DayLabel.describe($0)). " } ?? ""
         let what =
             "\(name) works inside a sandbox: its own folder and the tools you've connected. With full access it can use the whole box, any file and any program, from its next message; the dream follows it too."
         if isOn {
@@ -73,7 +73,7 @@ struct FullAccessSettings: View {
         problem = nil
         pending = on
         defer { pending = nil }
-        do throws(RequestError) {
+        do throws(ItoProblem) {
             if on {
                 guard await confirmed() else { return }
                 try await session.giveFullAccess()
@@ -83,8 +83,8 @@ struct FullAccessSettings: View {
         } catch {
             problem =
                 on
-                ? "Couldn't turn on full access: \(error.plainWords)"
-                : "Couldn't turn off full access: \(error.plainWords)"
+                ? "Couldn't turn on full access: \(error.title)"
+                : "Couldn't turn off full access: \(error.title)"
         }
     }
 

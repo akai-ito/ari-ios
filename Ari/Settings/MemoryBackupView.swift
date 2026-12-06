@@ -32,7 +32,7 @@ struct MemoryBackupSection: View {
     }
 
     @ViewBuilder
-    private func rows(_ status: MemoryBackup) -> some View {
+    private func rows(_ status: Wire.Backup) -> some View {
         switch status.state {
         case .on:
             backedUp(status)
@@ -63,14 +63,14 @@ struct MemoryBackupSection: View {
     }
 
     /// "Backed up to octo-person/ito-thread", and when it last got there.
-    private func backedUp(_ status: MemoryBackup) -> some View {
+    private func backedUp(_ status: Wire.Backup) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             Text("Backed up to \(status.repository ?? status.remote ?? "your repository")")
                 .font(.body)
                 .lineLimit(2)
                 .truncationMode(.middle)
             TimelineView(.periodic(from: .now, by: 30)) { context in
-                Text(Self.lastPush(status.pushedAt?.date, now: context.date))
+                Text(Self.lastPush(status.pushedAt, now: context.date))
                     .font(.footnote)
                     .foregroundStyle(.ariTertiary)
             }
@@ -94,7 +94,7 @@ struct MemoryBackupSection: View {
             }
     }
 
-    private func footer(_ status: MemoryBackup) -> String {
+    private func footer(_ status: Wire.Backup) -> String {
         let lead = LeadName.current
         switch status.state {
         case .on where status.isThroughApp:
@@ -124,10 +124,10 @@ struct MemoryBackupSection: View {
     private func disconnect() {
         problem = nil
         Task {
-            do throws(RequestError) {
+            do throws(ItoProblem) {
                 try await backup?.disconnect()
             } catch {
-                problem = "Couldn't disconnect: \(error.plainWords)"
+                problem = "Couldn't disconnect: \(error.title)"
             }
         }
     }
@@ -144,7 +144,7 @@ struct MemoryBackupPage: View {
     @State private var problem: String?
     @ScaledMetric(relativeTo: .footnote) private var stepSize: CGFloat = 24
 
-    private var status: MemoryBackup? { backup.status }
+    private var status: Wire.Backup? { backup.status }
 
     var body: some View {
         ScrollView {
@@ -215,7 +215,7 @@ struct MemoryBackupPage: View {
     private var approving: some View {
         VStack(spacing: 22) {
             DeviceCodeCard(code: status?.code)
-            if let url = status?.url {
+            if let url = status?.codeURL {
                 Button("Open GitHub") { openURL(url) }
                     .buttonStyle(SetupPill(primary: true))
             }
@@ -307,7 +307,7 @@ struct MemoryBackupPage: View {
         problem = nil
         await backup.refresh()
         guard let state = status?.state else {
-            let why = backup.refreshProblem?.plainWords ?? "no answer."
+            let why = backup.refreshProblem ?? "no answer."
             problem = "Couldn't reach your server: \(why)"
             return
         }
@@ -316,11 +316,11 @@ struct MemoryBackupPage: View {
 
     private func start() async {
         problem = nil
-        do throws(RequestError) {
+        do throws(ItoProblem) {
             try await backup.start()
             if let code = backup.status?.code { UIPasteboard.general.string = code }
         } catch {
-            problem = "Couldn't start backing up: \(error.plainWords)"
+            problem = "Couldn't start backing up: \(error.title)"
         }
     }
 }

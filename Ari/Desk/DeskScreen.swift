@@ -140,7 +140,8 @@ struct DeskScreen: View {
 
     /// Kumo's mood: its line's, drowsy once it winds down for the night.
     private func mood(at now: Date) -> FaceMood {
-        FaceMood(DreamReading.mood(session.desk?.line?.mood, now: now))
+        FaceMood(
+            DreamReading.mood(session.desk?.line.map { KumoMood(rawValue: $0.mood) }, now: now))
     }
 
     private var mood: FaceMood { mood(at: DeskClock.now()) }
@@ -304,7 +305,7 @@ struct DeskScreen: View {
                 .transition(.opacity)
                 .accessibilityLabel("Plans")
                 .accessibilityValue(
-                    "Next \(PlansCue.when(next.at.date, now: now)): \(next.shownTitle)")
+                    "Next \(PlansCue.when(next.at, now: now)): \(next.shownTitle)")
             }
         }
     }
@@ -428,7 +429,7 @@ struct DeskScreen: View {
         case .knowYou:
             KnowYouPage(session: session, mood: mood, opensQuestion: opensQuestion)
         case .track(let id):
-            if let track = understanding?.current?.tracks.first(where: { $0.id == id }) {
+            if let track = understanding?.tracks.first(where: { $0.id == id }) {
                 TrackView(track: track)
             }
         case .everything:
@@ -464,7 +465,7 @@ enum DeskRoute: Hashable {
     case know
     /// Getting to know you.
     case knowYou
-    case track(TrackID)
+    case track(String)
     /// Everything Kumo keeps: its shelves, chapters and journal.
     case everything
 }
@@ -509,8 +510,8 @@ struct PlansCue: View {
 
     var body: some View {
         VStack(spacing: 3) {
-            PlansClock(at: next.at.date).frame(width: 40, height: 40)
-            Text(Self.when(next.at.date, now: now))
+            PlansClock(at: next.at).frame(width: 40, height: 40)
+            Text(Self.when(next.at, now: now))
                 .font(.caption2.weight(.medium).monospacedDigit())
                 .foregroundStyle(.ariSecondary)
                 .fixedSize()

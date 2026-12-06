@@ -6,15 +6,22 @@
 #   .github/scripts/sync-protocol --check    fail unless the copy git has matches the pin
 #
 # <commit> can be a full or short SHA, or main for ito-core's latest. It must be on ito-core's
-# main branch, so the pin can never point at an unmerged change. The check compares what git
-# holds for protocol/ (the index, which equals the commit in CI) with the pinned commit, blob by
-# blob, so it needs no file contents and ignores untracked files.
+# main branch, so the pin can never point at an unmerged change, unless protocol.branch names
+# another branch: only while the app moves to a protocol still in review there, and deleted once
+# it merges. The check compares what git holds for protocol/ (the index, which equals the commit
+# in CI) with the pinned commit, blob by blob, so it needs no file contents and ignores untracked
+# files.
 
 set -eu
 
 repo=https://github.com/akai-ito/ito-core.git
 root=$(cd "$(dirname "$0")/../.." && pwd)
 pin_file="$root/protocol.pin"
+branch_file="$root/protocol.branch"
+branch=main
+if [ -f "$branch_file" ]; then
+  branch=$(tr -d '[:space:]' < "$branch_file")
+fi
 
 fail() {
   if [ "${GITHUB_ACTIONS:-}" = true ]; then
@@ -34,6 +41,9 @@ read_pin() {
 }
 
 mode=sync
+if [ "${1:-}" = main ]; then
+  set -- "$branch"
+fi
 case "${1:-}" in
   --check) mode=check; read_pin; wanted=$pin ;;
   "") read_pin; wanted=$pin ;;
@@ -47,15 +57,15 @@ clone="$work/ito-core"
 
 # All of main's commits and trees, but no file contents until something needs them.
 git -c core.autocrlf=false clone --quiet --filter=blob:none --no-checkout --single-branch \
-  --branch main "$repo" "$clone"
+  --branch "$branch" "$repo" "$clone"
 
 # An unknown commit makes the partial clone try to fetch it and complain; the message below says it
 # better.
 if ! sha=$(git -C "$clone" rev-parse --quiet --verify "$wanted^{commit}" 2> /dev/null); then
-  fail "Unknown commit" "$wanted is not a commit on ito-core's main branch."
+  fail "Unknown commit" "$wanted is not a commit on ito-core's $branch branch."
 fi
-if ! git -C "$clone" merge-base --is-ancestor "$sha" origin/main; then
-  fail "Commit not on main" "$sha is not on ito-core's main branch; pin a merged commit."
+if ! git -C "$clone" merge-base --is-ancestor "$sha" "origin/$branch"; then
+  fail "Commit not on $branch" "$sha is not on ito-core's $branch branch; pin a merged commit."
 fi
 
 listing='%(objectmode) %(objectname) %(path)'

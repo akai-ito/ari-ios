@@ -238,7 +238,7 @@ struct Pill: View {
 
 /// The technical cause of a failure, for acting on or reporting.
 struct DetailsSheet: View {
-    let error: ServerError
+    let error: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -264,7 +264,7 @@ struct DetailsSheet: View {
     }
 
     private var technical: String {
-        [error.code.rawValue, error.detail ?? error.message].joined(separator: "\n")
+        error
     }
 }
 
@@ -354,12 +354,12 @@ private struct DoneOnMac: ViewModifier {
 
 /// Something a sheet shows: a failure's details, or a reply to select from.
 enum SheetItem: Identifiable {
-    case details(ServerError)
+    case details(String)
     case selecting(String)
 
     var id: String {
         switch self {
-        case .details(let error): "details \(error.code.rawValue) \(error.message)"
+        case .details(let error): "details \(error)"
         case .selecting(let text): "selecting \(text)"
         }
     }
@@ -426,19 +426,12 @@ struct ProblemNotice: View {
     var body: some View {
         VStack(spacing: 10) {
             switch problem {
-            case .tokenRejected(let error):
-                Text(error?.message ?? "Your server no longer accepts this token.")
+            case .tokenRejected:
+                Text("Your server no longer accepts this phone.")
                     .foregroundStyle(.ariSecondary)
                 Button("Connect again", action: connectAgain)
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.ariText)
-            case .protocolMismatch(let mismatch):
-                Text(
-                    mismatch.update == .ari
-                        ? "Your server now speaks a newer protocol. Update Ito."
-                        : "Your server speaks an older protocol. Update Ito on your server."
-                )
-                .foregroundStyle(.ariSecondary)
             }
         }
         .font(.subheadline)

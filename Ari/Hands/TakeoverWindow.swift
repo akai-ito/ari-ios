@@ -2,8 +2,8 @@ import AriKit
 import SwiftUI
 import UIKit
 
-/// The takeover in a window of its own, above everything Ari shows: a notification opens straight
-/// into it, whatever was on screen, a thread or a sheet included, and it keeps the keyboard.
+/// The takeover in a window of its own, above everything Ari shows: it opens over whatever was on
+/// screen, a thread or a sheet included, and it keeps the keyboard.
 @MainActor
 final class TakeoverWindow {
     static let shared = TakeoverWindow()
@@ -11,11 +11,11 @@ final class TakeoverWindow {
     private var window: UIWindow?
 
     /// Shows or hides the takeover as `hands` says.
-    func follow(_ hands: Hands, session: Session?) {
-        if hands.showsTakeover { show(hands, session: session) } else { hide() }
+    func follow(_ hands: Hands) {
+        if hands.showsTakeover { show(hands) } else { hide() }
     }
 
-    private func show(_ hands: Hands, session: Session?) {
+    private func show(_ hands: Hands) {
         guard window == nil,
             let scene = UIApplication.shared.connectedScenes
                 .compactMap({ $0 as? UIWindowScene })
@@ -25,7 +25,7 @@ final class TakeoverWindow {
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .normal + 1
         window.overrideUserInterfaceStyle = .dark
-        let host = UIHostingController(rootView: TakeoverRoot(hands: hands, session: session))
+        let host = UIHostingController(rootView: TakeoverRoot(hands: hands))
         host.view.backgroundColor = .clear
         window.rootViewController = host
         window.backgroundColor = .clear
@@ -54,15 +54,23 @@ final class TakeoverWindow {
     }
 }
 
+extension View {
+    /// Shows the takeover in its own window while `hands` says it's up.
+    func takeoverWindow(_ hands: Hands) -> some View {
+        onChange(of: hands.showsTakeover, initial: true) {
+            TakeoverWindow.shared.follow(hands)
+        }
+    }
+}
+
 /// The takeover's window's content: the screen, told when the keyboard is up.
 private struct TakeoverRoot: View {
     let hands: Hands
-    let session: Session?
 
     @State private var keyboard = false
 
     var body: some View {
-        TakeoverScreen(hands: hands, session: session)
+        TakeoverScreen(hands: hands)
             .environment(\.keyboardShown, keyboard)
             .preferredColorScheme(.dark)
             .tint(.ariText)

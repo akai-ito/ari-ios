@@ -7,7 +7,6 @@ import SwiftUI
 /// desktop: no frame, no zoom, no cursor.
 struct TakeoverScreen: View {
     let hands: Hands
-    let session: Session?
 
     @Environment(\.keyboardShown) private var keyboard
 
@@ -15,15 +14,15 @@ struct TakeoverScreen: View {
         let takeover = hands.takeover
         VStack(spacing: 0) {
             TakeoverHeader(
-                title: Self.title(takeover?.need), site: site,
-                secure: url?.hasPrefix("https") ?? true,
+                title: Self.title(takeover), site: site,
+                secure: url?.hasPrefix("https://") ?? false,
                 slow: hands.stream?.isDegraded ?? false,
                 reconnecting: hands.stream?.isReconnecting ?? false,
                 stop: stop, reload: { hands.send(.navigate(.reload)) }, leave: hands.leave)
             ZStack {
                 if let stream = hands.stream {
                     PageSurface(
-                        stream: stream, need: takeover?.need?.kind,
+                        stream: stream, need: takeover?.need,
                         live: takeover?.acceptsInput ?? false, keyboard: keyboard,
                         send: hands.send)
                 }
@@ -47,20 +46,16 @@ struct TakeoverScreen: View {
         .onDisappear { hands.unwatch() }
     }
 
-    private var url: String? { hands.stream?.view?.url ?? hands.browser.url }
+    /// The page's address: the stream's view says where it is now, the state where it was.
+    private var url: String? { hands.stream?.view?.url ?? hands.browser.site }
 
-    /// The site's address, as the header shows it: "railway-tickets.co.uk".
-    private var site: String {
-        if let url, let host = URL(string: url)?.host() {
-            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-        }
-        return hands.browser.host ?? hands.browser.site ?? ""
-    }
+    /// The site's address, as the header shows it: "northwind-rail.example".
+    private var site: String { LiveLine.site(url) ?? "" }
 
     /// What Kumo needs, in its words; a plain line for each kind when it gave none.
-    static func title(_ need: Browser.Need?) -> String {
-        if let why = need?.why, !why.isEmpty { return why }
-        return switch need?.kind.shown {
+    static func title(_ takeover: Takeover?) -> String {
+        if let why = takeover?.why, !why.isEmpty { return why }
+        return switch takeover?.need?.shown {
         case .login: "Log in, then hand back"
         case .code: "Put the code in, then hand back"
         case .captcha: "Get past the check, then hand back"
@@ -196,8 +191,8 @@ struct HandBackBar: View {
     }
 }
 
-/// Over the page while it isn't yours yet, or no longer is: taking it (Kumo finishes its step
-/// first), the server refusing, the page gone back, or the browser stopped.
+/// Over the page while it isn't yours yet, or no longer is: taking it, the server refusing, the
+/// page gone back, or the browser stopped.
 private struct TakeoverCover: View {
     let takeover: Takeover?
     let picture: Bool
@@ -223,12 +218,9 @@ private struct TakeoverCover: View {
         } else if takeover?.phase == .taking || !picture {
             VStack(spacing: 10) {
                 ProgressView().tint(.ariSecondary)
-                Text(
-                    takeover?.phase == .taking
-                        ? "\(LeadName.current) is finishing its step…" : "Loading the page…"
-                )
-                .font(.footnote)
-                .foregroundStyle(.ariSecondary)
+                Text(takeover?.phase == .taking ? "Asking for the page…" : "Loading the page…")
+                    .font(.footnote)
+                    .foregroundStyle(.ariSecondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color.ariBackground.opacity(picture ? 0.6 : 1))

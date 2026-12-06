@@ -9,7 +9,7 @@ struct TrainingView: View {
     let detail: MotionDetail
     let training: Training
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Sync.self) private var sync
     @State private var problem: String?
     @State private var ticks = 0
 
@@ -126,7 +126,7 @@ struct TrainingView: View {
     private func tick(_ session: Training.Session, _ done: Bool) {
         ticks += 1
         Task {
-            guard let motions else { return }
+            let motions = sync.motionPages
             let ticked = await motions.tick(
                 detail.motion.id, list: TrainingReading.sessionsList, item: session.id, done: done)
             if !ticked { problem = "Couldn't tick that. Try again in a moment." }

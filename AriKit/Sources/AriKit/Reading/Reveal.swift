@@ -17,7 +17,7 @@ public struct Reveal: Sendable, Equatable {
     /// quickly, rather than appearing all at once.
     static let recent: TimeInterval = 10
 
-    private var shown: [MessageID: Double] = [:]
+    private var shown: [String: Double] = [:]
 
     public init() {}
 
@@ -67,7 +67,7 @@ public struct Reveal: Sendable, Equatable {
     public mutating func advance(
         by elapsed: TimeInterval, in conversation: Conversation, at now: Date = .now
     ) -> Bool {
-        var pending: [(id: MessageID, available: Double, current: Double)] = []
+        var pending: [(id: String, available: Double, current: Double)] = []
         Self.visitRecent(conversation) { entry, available in
             let current = position(of: entry, at: now)
             shown[entry.id] = current
@@ -94,7 +94,7 @@ public struct Reveal: Sendable, Equatable {
 
     private static func showsAtOnce(_ entry: Conversation.Entry, at now: Date) -> Bool {
         guard entry.outcome != nil else { return false }
-        guard let ended = (entry.endedAt ?? entry.at)?.date else { return true }
+        guard let ended = entry.endedAt ?? entry.at else { return true }
         return now.timeIntervalSince(ended) > recent
     }
 }

@@ -8,7 +8,7 @@ public enum ShelfReading {
     /// say nothing about what's going on. None when more than half the shelf changed lately, since
     /// then lately doesn't stand out from everyone.
     public static func lately(_ pages: [PageSummary], now: Date = .now) -> [PageSummary] {
-        let changed = pages.compactMap { page in page.changedAt.map { (page, $0.date) } }
+        let changed = pages.compactMap { page in page.changedAt.map { (page, $0) } }
         let recent = changed.filter { now.timeIntervalSince($0.1) < 14 * 86_400 }
         let hours = Dictionary(grouping: changed) { Int($0.1.timeIntervalSince1970 / 3_600) }
         let bulk = hours.values.filter { $0.count >= 5 && $0.count * 2 >= pages.count }
@@ -48,7 +48,7 @@ public enum ShelfReading {
 
     /// A journal page's day, from its address: `memory:journal/2026-10-26`.
     public static func day(of page: PageSummary) -> DateComponents? {
-        guard let last = page.address.rawValue.split(separator: "/").last else { return nil }
+        guard let last = page.address.split(separator: "/").last else { return nil }
         let parts = last.split(separator: "-").compactMap { Int($0) }
         guard parts.count == 3 else { return nil }
         return DateComponents(year: parts[0], month: parts[1], day: parts[2])

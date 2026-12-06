@@ -5,7 +5,7 @@ import SwiftUI
 /// line under a reply, a row of In motion. The screen that presents the thing sets it.
 struct MotionOpener: Equatable {
     var namespace: Namespace.ID?
-    var open: ((MotionID, _ source: String) -> Void)?
+    var open: ((String, _ source: String) -> Void)?
 
     /// The same opener as long as it presents in the same place. The conversation makes a new one
     /// with every frame of a reply; were each one new, everything reading it would redraw too, and
@@ -17,16 +17,16 @@ struct MotionOpener: Equatable {
 
 /// A thing to open, and what it grows from.
 struct OpenedMotion: Identifiable, Hashable {
-    let id: MotionID
+    let id: String
     let source: String
 }
 
 extension EnvironmentValues {
     @Entry var motionOpener = MotionOpener()
-    /// Goes to the message at a position in the chat, as "What changed" links back to it.
+    /// Goes to the message at a position in the chat, as a search result in past chats does.
     @Entry var openInChat: EnvironmentAction<Int>?
     /// Opens a side thread over the chat, as a page Kumo made links back to where it was made.
-    @Entry var openThread: EnvironmentAction<ThreadID>?
+    @Entry var openThread: EnvironmentAction<String>?
     /// An attachment's bytes, from the server or the device's cache.
     @Entry var attachmentBytes: AttachmentBytes?
 }
@@ -165,7 +165,7 @@ struct MotionLineText {
     /// How much is done, from 0 to 1.
     let progress: Double?
 
-    init(_ motion: Motion, _ detail: MotionDetail?) {
+    init(_ motion: Wire.Motion, _ detail: MotionDetail?) {
         let state = detail?.state ?? [:]
         switch detail?.content {
         case .trip(let trip)?:

@@ -8,7 +8,7 @@ struct NeedsYouSheet: View {
     let session: Session
     let mood: FaceMood
 
-    @State private var path: [CardID] = []
+    @State private var path: [String] = []
     /// How tall the list is, measured, for the sheet to fit it.
     @State private var listHeight: CGFloat?
     @State private var detent: PresentationDetent
@@ -67,7 +67,7 @@ struct NeedsYouSheet: View {
             .scrollIndicators(.hidden)
             .background(.ariBackground)
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(for: CardID.self) { id in
+            .navigationDestination(for: String.self) { id in
                 if let card = waiting.first(where: { $0.id == id }) { cardView(card) }
             }
         }
@@ -112,7 +112,7 @@ struct NeedsYouSheet: View {
     /// The card's corner: the thing in motion it's about, such as "Job search".
     private func context(for card: DeskCard) -> String? {
         guard let motion = card.motion else { return nil }
-        return session.motions?.all.first { $0.id == motion }?.title
+        return session.store.motions[motion]?.title
     }
 }
 

@@ -1,4 +1,3 @@
-import AVFoundation
 import AriKit
 import SwiftUI
 
@@ -17,7 +16,7 @@ struct KnowYouPage: View {
     @State private var asking: Question?
 
     enum Route: Hashable {
-        case track(TrackID)
+        case track(String)
         case settled
     }
 
@@ -36,7 +35,7 @@ struct KnowYouPage: View {
                                 .buttonStyle(.plain)
                             }
                         }
-                    } else if work == nil, understanding?.current == nil {
+                    } else if work == nil, understanding?.load == .loading {
                         ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity)
                     } else {
                         Text(
@@ -54,7 +53,7 @@ struct KnowYouPage: View {
                         PlaceQuestionDeck(questions: placeQuestions) { asking = $0 }
                     }
                     // A server without Understanding you shows none of it.
-                    if let understanding, understanding.current != nil { questions(understanding) }
+                    if let understanding, understanding.load == .loaded { questions(understanding) }
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, 8)
@@ -109,7 +108,7 @@ struct KnowYouPage: View {
 
     /// The tracks, from Understanding you, or from today's work on a server without it.
     private var tracks: [Track] {
-        if let tracks = understanding?.current?.tracks, !tracks.isEmpty { return tracks }
+        if let tracks = understanding?.tracks, !tracks.isEmpty { return tracks }
         return work?.tracks ?? []
     }
 
@@ -197,9 +196,6 @@ struct OpenQuestionCard: View {
                         .font(.footnote)
                         .foregroundStyle(.ariSecondary)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let unheard = question.unheard {
-                        Text(unheard).font(.footnote).foregroundStyle(.ariTertiary)
-                    }
                 }
                 Spacer(minLength: 0)
                 Image(systemName: "chevron.right")
@@ -222,18 +218,16 @@ struct OpenQuestionCard: View {
 }
 
 /// Answering a question: what Kumo understands, the missing piece, large, and why it would help;
-/// quick taps (one or several), your own words or your voice, and the gentle ways out: Not now,
+/// quick taps (one or several), your own words, and the gentle ways out: Not now,
 /// None fit, Not sure.
 struct QuestionSheet: View {
     let question: Question
 
     @Environment(UnderstandingYou.self) private var understanding: UnderstandingYou?
-    @Environment(Voices.self) private var voices: Voices?
     @Environment(\.dismiss) private var dismiss
     @State private var picked: [String] = []
     @State private var words = ""
     @State private var sending = DeskSending()
-    @State private var recorder = AnswerRecorder()
 
     var body: some View {
         ScrollView {
@@ -256,7 +250,7 @@ struct QuestionSheet: View {
                 }
                 if !question.options.isEmpty { options }
                 field
-                if let problem = sending.problem ?? recorder.problem {
+                if let problem = sending.problem {
                     DeskProblemLine(text: problem)
                 }
                 ways
@@ -269,7 +263,6 @@ struct QuestionSheet: View {
         }
         .scrollIndicators(.hidden)
         .background(.ariBackground)
-        .onDisappear { recorder.cancel() }
     }
 
     private func part(_ label: String, @ViewBuilder content: () -> some View) -> some View {
@@ -313,61 +306,24 @@ struct QuestionSheet: View {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Your own words, or your voice where the server can hear it; Send once there's an answer.
+    /// Your own words; Send once there's an answer.
     private var field: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            if recorder.isRecording {
-                HStack(spacing: 10) {
-                    Circle().fill(Color.ariBone).frame(width: 8, height: 8)
-                    Text("Listening… tap to send")
-                        .font(.subheadline)
-                        .foregroundStyle(.ariSecondary)
-                    Spacer(minLength: 0)
-                    Button("Cancel") { recorder.cancel() }
-                        .font(.footnote)
-                        .foregroundStyle(.ariTertiary)
-                        .buttonStyle(.plain)
-                }
+            TextField("Or write it", text: $words, axis: .vertical)
+                .font(.subheadline)
+                .foregroundStyle(.ariText)
+                .lineLimit(1...5)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(
-                        .ariLine, lineWidth: 1))
-            } else {
-                TextField("Or write it", text: $words, axis: .vertical)
-                    .font(.subheadline)
-                    .foregroundStyle(.ariText)
-                    .lineLimit(1...5)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 22, style: .continuous)
-                            .strokeBorder(.ariLine, lineWidth: 1))
-            }
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .strokeBorder(.ariLine, lineWidth: 1))
             if !picked.isEmpty || typed != nil {
                 DeskPill(title: "Send", acts: true, busy: sending.key == "answer") {
-                    reply(QuestionReply(picked: picked, text: typed), key: "answer")
+                    reply(Wire.QuestionAnswer(picked: picked, text: typed), key: "answer")
                 }
                 .disabled(sending.isSending)
                 .waitsForConnection()
-            } else if voices?.canTalk == true {
-                // The server hears a spoken answer on its own voice: only while that's running.
-                Button {
-                    Task { await voice() }
-                } label: {
-                    Image(systemName: recorder.isRecording ? "arrow.up" : "waveform")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.ariText)
-                        .frame(width: 44, height: 44)
-                        .glassEffect(.regular.interactive(), in: Circle())
-                        .overlay {
-                            if sending.key == "voice" { ProgressView().controlSize(.small) }
-                        }
-                }
-                .buttonStyle(.plain)
-                .disabled(sending.isSending)
-                .waitsForConnection()
-                .accessibilityLabel(recorder.isRecording ? "Send your answer" : "Answer aloud")
             }
         }
     }
@@ -379,13 +335,17 @@ struct QuestionSheet: View {
                 understanding?.setAside(question.id)
                 dismiss()
             }
-            Button("None fit") { reply(QuestionReply(text: typed, noneFit: true), key: "none") }
-            Button("Not sure") { reply(QuestionReply(text: typed, notSure: true), key: "unsure") }
+            Button("None fit") {
+                reply(Wire.QuestionAnswer(text: typed, noneFit: true), key: "none")
+            }
+            Button("Not sure") {
+                reply(Wire.QuestionAnswer(text: typed, notSure: true), key: "unsure")
+            }
         }
         .font(.subheadline)
         .foregroundStyle(.ariSecondary)
         .buttonStyle(.plain)
-        .disabled(sending.isSending || recorder.isRecording)
+        .disabled(sending.isSending)
         .waitsForConnection()
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
@@ -393,94 +353,9 @@ struct QuestionSheet: View {
 
     /// Answers at once: the sheet closes and the question's card confirms it while it goes to
     /// the server; if it doesn't get there, the card says so and asks again.
-    private func reply(_ reply: QuestionReply, key: String) {
+    private func reply(_ reply: Wire.QuestionAnswer, key: String) {
         understanding?.send(question.id, reply)
         dismiss()
-    }
-
-    /// Starts listening, or stops and sends what you said.
-    private func voice() async {
-        guard recorder.isRecording else {
-            await recorder.start()
-            return
-        }
-        guard let bytes = recorder.finish() else { return }
-        let understanding = understanding
-        let id = question.id
-        Task { _ = try? await understanding?.answer(id, recording: bytes) }
-        dismiss()
-    }
-}
-
-/// Records a spoken answer as AAC in an M4A file, which the server hears on its own voice.
-@Observable
-final class AnswerRecorder {
-    private(set) var isRecording = false
-    private(set) var problem: String?
-    @ObservationIgnored private var recorder: AVAudioRecorder?
-
-    private var file: URL {
-        FileManager.default.temporaryDirectory.appending(path: "answer.m4a")
-    }
-
-    func start() async {
-        problem = nil
-        guard await AVAudioApplication.requestRecordPermission() else {
-            problem = "Ito can't hear you: allow the microphone in Settings, or write it instead."
-            return
-        }
-        do {
-            #if os(iOS)
-                let audio = AVAudioSession.sharedInstance()
-                try audio.setCategory(.record, mode: .spokenAudio)
-                try audio.setActive(true)
-            #endif
-            let recorder = try AVAudioRecorder(
-                url: file,
-                settings: [
-                    AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 22_050,
-                    AVNumberOfChannelsKey: 1,
-                    AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
-                ])
-            guard recorder.record(forDuration: 120) else {
-                problem = "Couldn't start listening. Write it instead."
-                return
-            }
-            self.recorder = recorder
-            isRecording = true
-        } catch {
-            problem = "Couldn't start listening. Write it instead."
-        }
-    }
-
-    /// Stops and hands back what was said, or `nil` if there's nothing.
-    func finish() -> Data? {
-        recorder?.stop()
-        recorder = nil
-        isRecording = false
-        #if os(iOS)
-            try? AVAudioSession.sharedInstance().setActive(
-                false, options: .notifyOthersOnDeactivation)
-        #endif
-        guard let bytes = try? Data(contentsOf: file), bytes.count > 1_000 else {
-            problem = "That was too short to hear. Try again, or write it."
-            return nil
-        }
-        try? FileManager.default.removeItem(at: file)
-        return bytes
-    }
-
-    func cancel() {
-        recorder?.stop()
-        recorder?.deleteRecording()
-        recorder = nil
-        #if os(iOS)
-            if isRecording {
-                try? AVAudioSession.sharedInstance().setActive(
-                    false, options: .notifyOthersOnDeactivation)
-            }
-        #endif
-        isRecording = false
     }
 }
 
@@ -504,7 +379,7 @@ struct SettledQuestions: View {
                                 .foregroundStyle(.ariSecondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        Text(question.changedAt.date.formatted(DeskTime.weekdayDayMonth))
+                        Text(question.changedAt.formatted(DeskTime.weekdayDayMonth))
                             .font(.caption)
                             .foregroundStyle(.ariTertiary)
                     }
@@ -529,11 +404,10 @@ struct SettledQuestions: View {
         if let filed = question.filed { return filed }
         if let note = question.note { return note }
         guard let answer = question.answer else { return nil }
-        var parts = answer.picked
+        var parts = answer.picked ?? []
         if let text = answer.text { parts.append("“\(text)”") }
         if answer.noneFit { parts.append("None fit") }
         if answer.notSure { parts.append("Not sure") }
-        return parts.isEmpty
-            ? (answer.audio == nil ? nil : "You answered aloud.") : parts.joined(separator: ", ")
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }

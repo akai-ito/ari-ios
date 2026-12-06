@@ -3,11 +3,11 @@ import Observation
 import SwiftUI
 
 /// The browser's latest picture, decoded away from the main thread. A picture is a phone-sized
-/// JPEG, a new one every time the page moves; decoded on the main thread, each took a frame's time
-/// from your touches and flings during a takeover. Only the newest is decoded: one that arrives
-/// while another decodes waits, and replaces any already waiting, so a slow picture never queues
-/// stale ones behind it. Shared by everything showing the same stream, so each picture decodes
-/// once.
+/// JPEG, a new one every time the page moves; decoded on the main thread, each took
+/// a frame's time from your touches and flings during a takeover. Only the newest is decoded: one
+/// that arrives while another decodes waits, and replaces any already waiting, so a slow picture
+/// never queues stale ones behind it. Shared by everything showing the same stream, so each picture
+/// decodes once.
 @MainActor
 @Observable
 final class LiveFrame {
@@ -45,7 +45,7 @@ final class LiveFrame {
         waiting = nil
         decoding = true
         Task {
-            let image = await Pictures.decoded(next.data)
+            let image = await Pictures.decoded(next.data, side: Self.side)
             if let image, next.count > shown {
                 self.image = image
                 shown = next.count
@@ -53,6 +53,10 @@ final class LiveFrame {
             decodeNext()
         }
     }
+
+    /// Large enough to fill the screen at the browser's size: the server draws its pages at
+    /// twice their CSS pixels.
+    private static let side: CGFloat = 600
 }
 
 extension View {

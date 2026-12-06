@@ -1,16 +1,55 @@
 import Foundation
 
-/// Kumo's work before today, a day at a time, for Kumo's work as it scrolls back. Done finds the
-/// next earlier day with anything on it, and `GET /v0/work?day=` reads that day whole, so a quiet
-/// weekend costs nothing and every day shows complete. A page from Done with nothing on it ends the
-/// history, whatever it says about more, so the bottom never waits on nothing.
+/// Kumo's work for a day, for "47 in: 3 need you, 6 handled, 38 cleared", and the areas it's
+/// learning. What needs you is the Desk's `waiting`.
+public struct KumoWork: Sendable, Equatable {
+    /// The local day, such as `2026-11-05`.
+    public let day: String
+    /// What Kumo did without you that day, newest first.
+    public let handled: [Wire.DoneEntry]
+    /// What Kumo read and quietly left alone that day, newest first.
+    public let cleared: [Wire.DoneEntry]
+    /// Every area Kumo is learning, in the order it opened them, now.
+    public let tracks: [Wire.Track]
+
+    public init(
+        day: String, handled: [Wire.DoneEntry] = [], cleared: [Wire.DoneEntry] = [],
+        tracks: [Wire.Track] = []
+    ) {
+        self.day = day
+        self.handled = handled
+        self.cleared = cleared
+        self.tracks = tracks
+    }
+
+    /// A day as the server reads it: what notified you is handled, what stayed quiet is cleared.
+    public init(_ read: Wire.DoneDay, tracks: [Wire.Track]) {
+        let newestFirst = read.entries.sorted { $0.at > $1.at }
+        self.init(
+            day: read.day.rawValue, handled: newestFirst.filter { !$0.quiet },
+            cleared: newestFirst.filter(\.quiet), tracks: tracks)
+    }
+
+    /// The day's work with one entry as it is now, wherever it sits.
+    public func replacing(_ entry: Wire.DoneEntry) -> KumoWork {
+        let swap = { (entries: [Wire.DoneEntry]) in entries.map { $0.id == entry.id ? entry : $0 } }
+        return KumoWork(day: day, handled: swap(handled), cleared: swap(cleared), tracks: tracks)
+    }
+
+    var isEmpty: Bool { handled.isEmpty && cleared.isEmpty }
+}
+
+/// Kumo's work before today, a day at a time, for Kumo's work as it scrolls back. Each step reads
+/// the days before the last one shown until one has anything on it, so every day shows complete;
+/// a long quiet stretch ends the history rather than asking forever.
 public struct WorkHistory: Sendable, Equatable {
     /// The earlier days read so far, newest first, each with something on it.
     public private(set) var days: [KumoWork] = []
     /// Whether there's nothing earlier to read.
     public private(set) var isFinished = false
-    /// The oldest entry seen, which Done is asked to go back from.
-    private var oldest: DoneEntry?
+
+    /// How many quiet days in a row end the history.
+    static let quietest = 30
 
     public init(days: [KumoWork] = [], isFinished: Bool = false) {
         self.days = days
@@ -19,29 +58,26 @@ public struct WorkHistory: Sendable, Equatable {
 
     /// Reads the next earlier day with any work on it, after `today` and the days already read, or
     /// finds there's none.
+    @MainActor
     public mutating func readNext(
         after today: KumoWork, calendar: Calendar = .current,
-        done: (_ before: DoneID?) async throws(RequestError) -> DonePage,
-        work: (_ day: String) async throws(RequestError) -> KumoWork
-    ) async throws(RequestError) {
+        work: @MainActor (_ day: String) async throws(ItoProblem) -> KumoWork
+    ) async throws(ItoProblem) {
         guard !isFinished else { return }
-        let start = oldest ?? Self.oldest(in: today)
-        let page = try await done(start?.id)
-        guard let entry = page.entries.first, entry.id != start?.id else {
-            isFinished = true
-            return
+        var day = days.last?.day ?? today.day
+        for _ in 0..<Self.quietest {
+            day = Self.day(before: day, calendar: calendar)
+            let read = try await work(day)
+            if !read.isEmpty {
+                days.append(read)
+                return
+            }
         }
-        // Never a day already read, even where this phone's days and the box's disagree.
-        let latest = Self.day(before: days.last?.day ?? today.day, calendar: calendar)
-        let day = min(Self.day(of: entry.at.date, calendar: calendar), latest)
-        let read = try await work(day)
-        if !read.handled.isEmpty || !read.cleared.isEmpty { days.append(read) }
-        oldest = Self.oldest(in: read).map { $0.at.date < entry.at.date ? $0 : entry } ?? entry
-        isFinished = !page.hasMore
+        isFinished = true
     }
 
     /// The history with one entry as it is now, such as after an Undo or a "That was wrong".
-    public func replacing(_ entry: DoneEntry) -> WorkHistory {
+    public func replacing(_ entry: Wire.DoneEntry) -> WorkHistory {
         var history = self
         history.days = days.map { $0.replacing(entry) }
         return history
@@ -55,20 +91,13 @@ public struct WorkHistory: Sendable, Equatable {
 
     /// The local day before another.
     static func day(before day: String, calendar: Calendar) -> String {
-        let date = LocalTime(day)?.date(in: calendar) ?? calendar.startOfDay(for: .now)
+        let parts = day.split(separator: "-").compactMap { Int($0) }
+        let date =
+            parts.count == 3
+            ? calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
+            : nil
+        let start = date ?? calendar.startOfDay(for: .now)
         return Self.day(
-            of: calendar.date(byAdding: .day, value: -1, to: date) ?? date, calendar: calendar)
-    }
-
-    private static func oldest(in work: KumoWork) -> DoneEntry? {
-        (work.handled + work.cleared).min { $0.at.date < $1.at.date }
-    }
-}
-
-extension KumoWork {
-    /// The day's work with one entry as it is now, wherever it sits.
-    public func replacing(_ entry: DoneEntry) -> KumoWork {
-        let swap = { (entries: [DoneEntry]) in entries.map { $0.id == entry.id ? entry : $0 } }
-        return KumoWork(day: day, handled: swap(handled), cleared: swap(cleared), tracks: tracks)
+            of: calendar.date(byAdding: .day, value: -1, to: start) ?? start, calendar: calendar)
     }
 }

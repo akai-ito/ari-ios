@@ -1,8 +1,8 @@
 import Foundation
 
-// The browser's stream (`GET /v0/capabilities/browser/stream`): the live page down as JPEG frames,
-// with its state, view and focus as JSON; your touches, scrolls and typing up as JSON, which reach
-// the page only while you hold it in a takeover.
+// The browser's stream (`GET /v1/capabilities/browser/stream`): the live page down as JPEG frames,
+// with its view and, while you hold it, its focus as JSON; your touches, scrolls and typing up as
+// JSON, which reach the page only while you hold it in a takeover.
 
 /// What you do to the page, as the stream carries it up. Coordinates are CSS pixels in the
 /// viewport, from its top left.
@@ -125,33 +125,11 @@ public struct PageView: Sendable, Equatable {
     public var url: String
     public var width: Int
     public var height: Int
-    /// Which tab, counting from 1, of how many.
-    public var tab: Int
-    public var tabs: Int
-    /// How Chromium runs on the server: `headful`, or `headless` when no display could start.
-    public var display: String?
 
-    public init(
-        url: String, width: Int, height: Int, tab: Int = 1, tabs: Int = 1, display: String? = nil
-    ) {
+    public init(url: String, width: Int, height: Int) {
         self.url = url
         self.width = width
         self.height = height
-        self.tab = tab
-        self.tabs = tabs
-        self.display = display
-    }
-}
-
-/// The site's own button a payment waits on, for a ring around it: where it is on the page and
-/// what it says, such as "Pay £58.40".
-public struct PageMark: Sendable, Equatable {
-    public var box: PageRect
-    public var label: String
-
-    public init(box: PageRect, label: String) {
-        self.box = box
-        self.label = label
     }
 }
 
@@ -217,19 +195,11 @@ public struct FocusedField: Sendable, Equatable {
 public enum BrowserStreamEvent: Sendable, Equatable {
     /// The page itself: one JPEG of the whole viewport. Draw the latest.
     case picture(Data)
-    case state(Browser)
     case view(PageView)
     /// The field with the focus, or `nil` when nothing editable has it: hide the keyboard.
     case focus(FocusedField?)
-    /// The pay button to ring, or `nil` for none.
-    case mark(PageMark?)
-    /// Whether the server can show the page: `false` while it's reconnecting, such as when the page
-    /// is frozen or between documents.
-    case live(Bool)
     /// Something you sent didn't reach the page, with why.
     case refused(String)
-    /// The browser stopped, with why; the server closes the stream next.
-    case ended(String)
     case unknown
 
     /// Reads a text frame.
@@ -239,7 +209,6 @@ public enum BrowserStreamEvent: Sendable, Equatable {
             return
         }
         switch frame.type {
-        case "state": self = frame.browser.map(Self.state) ?? .unknown
         case "view":
             guard let url = frame.url, let width = frame.width, let height = frame.height,
                 width > 0, height > 0
@@ -247,10 +216,7 @@ public enum BrowserStreamEvent: Sendable, Equatable {
                 self = .unknown
                 return
             }
-            self = .view(
-                PageView(
-                    url: url, width: width, height: height, tab: frame.tab ?? 1,
-                    tabs: frame.tabs ?? 1, display: frame.display))
+            self = .view(PageView(url: url, width: width, height: height))
         case "focus":
             self = .focus(
                 frame.field.map {
@@ -260,41 +226,22 @@ public enum BrowserStreamEvent: Sendable, Equatable {
                             x: $0.box?.x ?? 0, y: $0.box?.y ?? 0, width: $0.box?.width ?? 0,
                             height: $0.box?.height ?? 0), length: $0.length ?? 0)
                 })
-        case "mark":
-            self = .mark(
-                frame.mark.map {
-                    PageMark(
-                        box: PageRect(
-                            x: $0.box.x, y: $0.box.y, width: $0.box.width, height: $0.box.height),
-                        label: $0.label)
-                })
-        // One Ari doesn't know is live.
-        case "link": self = .live(frame.state != "reconnecting")
         case "refused": self = .refused(frame.message ?? "That didn't reach the page.")
-        case "ended": self = .ended(frame.reason ?? "The browser stopped.")
         default: self = .unknown
         }
     }
 
+    /// Reads a text frame away from the main thread.
+    @concurrent
+    static func reading(_ json: Data) async -> BrowserStreamEvent { BrowserStreamEvent(json: json) }
+
     private struct Frame: Decodable {
         let type: String
-        let browser: Browser?
         let url: String?
         let width: Int?
         let height: Int?
-        let tab: Int?
-        let tabs: Int?
         let field: Field?
         let message: String?
-        let reason: String?
-        let display: String?
-        let mark: Mark?
-        let state: String?
-    }
-
-    private struct Mark: Decodable {
-        let box: Box
-        let label: String
     }
 
     private struct Field: Decodable {
@@ -326,12 +273,6 @@ public final class BrowserStream {
     public private(set) var view: PageView?
     /// The field with the focus, in a takeover.
     public private(set) var focus: FocusedField?
-    /// The pay button to ring, on a payment.
-    public private(set) var mark: PageMark?
-    /// Whether the server can show the page; `false` while it's reconnecting.
-    public private(set) var isPageLive = true
-    /// The browser's state as the stream last said.
-    public private(set) var browser: Browser?
     /// The last thing that didn't reach the page, and why.
     public private(set) var refusal: String?
     public private(set) var link: Link = .connecting
@@ -350,10 +291,9 @@ public final class BrowserStream {
     /// Whether to say the connection is struggling.
     public var isDegraded: Bool { link == .slow || link == .down }
 
-    /// Whether the picture isn't live: the connection dropped, or the server can't show the page,
-    /// such as while it's frozen. Say so quietly over it, rather than leave it up as if it were
-    /// live; both come back by themselves.
-    public var isReconnecting: Bool { link == .down || !isPageLive }
+    /// Whether the picture isn't live because the connection dropped. Say so quietly over it,
+    /// rather than leave it up as if it were live; it comes back by itself.
+    public var isReconnecting: Bool { link == .down }
 
     @ObservationIgnored private let connect: @Sendable () -> any WebSocketChannel
     @ObservationIgnored private let clock: any Clock<Duration>
@@ -365,9 +305,6 @@ public final class BrowserStream {
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var pinging: Task<Void, Never>?
     @ObservationIgnored private var closed = false
-    /// Every event as it arrives, for whoever follows the stream besides the screen.
-    @ObservationIgnored private var listeners: [Int: (BrowserStreamEvent) -> Void] = [:]
-    @ObservationIgnored private var nextListener = 0
 
     /// A ping slower than this says taps may lag.
     public static let slowPing = Duration.milliseconds(600)
@@ -398,15 +335,9 @@ public final class BrowserStream {
         outgoing.yield()
     }
 
-    /// Calls `listener` with each event as it arrives; returns a token for ``stopListening(_:)``.
-    @discardableResult
-    public func listen(_ listener: @escaping (BrowserStreamEvent) -> Void) -> Int {
-        nextListener += 1
-        listeners[nextListener] = listener
-        return nextListener
-    }
-
-    public func stopListening(_ token: Int) { listeners[token] = nil }
+    /// The page is no longer yours: what had the focus no longer takes typing. The server says
+    /// focus only while you hold the page, so it never says this itself.
+    public func forgetFocus() { focus = nil }
 
     public func close() {
         guard !closed else { return }
@@ -416,7 +347,6 @@ public final class BrowserStream {
         pinging?.cancel()
         channel = nil
         outgoing = nil
-        listeners = [:]
     }
 
     /// Applies one event, as the connection delivers it; tests call it directly.
@@ -425,25 +355,14 @@ public final class BrowserStream {
         case .picture(let data):
             picture = data
             pictures += 1
-        case .state(let browser):
-            self.browser = browser
-            // Only while it's yours does the page take typing.
-            if browser.state.shown != .yours {
-                focus = nil
-                mark = nil
-            }
         case .view(let view):
             // Another page: what had the focus is gone.
             if view.url != self.view?.url { focus = nil }
             self.view = view
         case .focus(let field): focus = field
-        case .mark(let given): mark = given
-        case .live(let isLive): isPageLive = isLive
         case .refused(let message): refusal = message
-        case .ended(let reason): endReason = reason
         case .unknown: break
         }
-        for listener in listeners.values { listener(event) }
     }
 
     private func run() async {
@@ -474,10 +393,7 @@ public final class BrowserStream {
                     if link != .slow { link = .live }
                     switch message {
                     case .binary(let data): receive(.picture(data))
-                    case .text(let json):
-                        let event = BrowserStreamEvent(json: json)
-                        receive(event)
-                        if case .ended = event { return finish() }
+                    case .text(let json): receive(await BrowserStreamEvent.reading(json))
                     }
                 }
             } catch let refused as WebSocketRefused {
@@ -487,7 +403,13 @@ public final class BrowserStream {
                 self.channel = nil
                 self.outgoing = nil
                 if closed || Task.isCancelled { return }
-                if (error as? WebSocketClosed)?.code == WebSocketClosed.normal { return finish() }
+                switch (error as? WebSocketClosed)?.code {
+                case WebSocketClosed.normal: return finish()
+                case Self.browserOff:
+                    endReason = "\(LeadName.current)'s browser isn't on, on your server."
+                    return finish()
+                default: break
+                }
                 link = .down
                 attempt += 1
                 try? await clock.sleep(for: .milliseconds(min(250 * attempt, 2_000)))
@@ -498,7 +420,7 @@ public final class BrowserStream {
     private func ping() async {
         while !Task.isCancelled, !closed {
             try? await clock.sleep(for: .seconds(2))
-            guard let channel, link == .live || link == .slow else { continue }
+            guard let channel else { continue }
             let started = ContinuousClock.now
             let answered = await withTaskGroup(of: Bool.self) { group in
                 group.addTask { (try? await channel.ping()) != nil }
@@ -512,7 +434,14 @@ public final class BrowserStream {
             }
             guard !closed, self.channel != nil else { continue }
             let took = started.duration(to: .now)
-            link = answered && took < Self.slowPing ? .live : .slow
+            let quick = answered && took < Self.slowPing
+            // A still page sends nothing, so on a connection just made, an answered ping is what
+            // says it's up; no answer yet isn't slow.
+            if link == .connecting || link == .down {
+                if answered { link = quick ? .live : .slow }
+                continue
+            }
+            link = quick ? .live : .slow
             // A connection that stopped answering for whole seconds, without saying it closed, is
             // made again.
             missedPings = answered || took < .seconds(2) ? 0 : missedPings + 1
@@ -525,6 +454,8 @@ public final class BrowserStream {
 
     /// The close code for a connection given up on because it stopped answering.
     static let unanswered = 4001
+    /// The close code the server ends the stream with when its browser isn't running.
+    static let browserOff = 4503
 
     private func finish() {
         closed = true
@@ -536,54 +467,24 @@ public final class BrowserStream {
 
     private static func reason(_ status: Int) -> String {
         switch status {
-        case 401: "Your server didn't accept Ari's token."
-        case 503: "Kumo's browser isn't on, on your server."
+        // The server turns a token away before the socket opens, which reaches Ari as 403.
+        case 401, 403: "Your server didn't accept Ari's token."
         default: "Your server couldn't show the page."
         }
     }
 }
 
-extension ItoClient {
-    /// `GET /v0/capabilities/browser/stream`, upgraded to a WebSocket.
+extension Ito {
+    /// `GET /v1/capabilities/browser/stream`, upgraded to a WebSocket, with the token as for
+    /// every route.
     public func browserStream() -> URLSessionWebSocketChannel {
         var components = URLComponents(url: address.url, resolvingAgainstBaseURL: false)!
         components.scheme = components.scheme == "http" ? "ws" : "wss"
-        components.path = "/v0/capabilities/browser/stream"
+        components.path = "/v1/capabilities/browser/stream"
         var request = URLRequest(url: components.url!)
         if let token {
             request.setValue("Bearer \(token.secret)", forHTTPHeaderField: "Authorization")
         }
         return URLSessionWebSocketChannel(request: request)
-    }
-
-    /// `GET /v0/capabilities/browser/state`: what Kumo's browser is doing.
-    public func browser() async throws(RequestError) -> Browser {
-        let body: BrowserBody = try await call(
-            HTTPRequest(.get, "/v0/capabilities/browser/state"))
-        return body.browser
-    }
-
-    /// `POST /v0/capabilities/browser/takeover`: you hold the page. Taking it again moves the
-    /// lease on.
-    public func takeOverBrowser() async throws(RequestError) -> Browser {
-        let body: BrowserBody = try await call(
-            HTTPRequest(.post, "/v0/capabilities/browser/takeover"))
-        return body.browser
-    }
-
-    /// `DELETE /v0/capabilities/browser/takeover`: the page back to Kumo, who reads it again
-    /// before it acts.
-    public func handBackBrowser() async throws(RequestError) -> Browser {
-        let body: BrowserBody = try await call(
-            HTTPRequest(.delete, "/v0/capabilities/browser/takeover"))
-        return body.browser
-    }
-
-    /// `DELETE /v0/capabilities/browser/task`: stops Kumo's browsing task. A takeover you hold
-    /// ends without waking Kumo, and the page stays as it is, unpressed.
-    public func stopBrowserTask() async throws(RequestError) -> Browser {
-        let body: BrowserBody = try await call(
-            HTTPRequest(.delete, "/v0/capabilities/browser/task"))
-        return body.browser
     }
 }

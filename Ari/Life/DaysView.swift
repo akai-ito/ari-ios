@@ -205,7 +205,7 @@ private struct DayZoom: View {
         for (index, item) in thread.items.enumerated() {
             switch item {
             case .stop(let stop):
-                let began = stop.arrivedAt.map { $0.date < start } ?? true
+                let began = stop.arrivedAt.map { $0 < start } ?? true
                 if index == 0, began, let left = stop.departedAt {
                     rows.append(
                         .start(
@@ -217,18 +217,16 @@ private struct DayZoom: View {
                 // What happened there by the calendar: your own event before Kumo's plan, and its
                 // plan before its guess.
                 let note = events.filter { event in
-                    guard let at = event.start.instant, let arrived = stop.arrivedAt?.date else {
-                        return false
-                    }
-                    let left = stop.departedAt?.date ?? .distantFuture
-                    return at >= arrived && at < left
+                    guard let arrived = stop.arrivedAt else { return false }
+                    let left = stop.departedAt ?? .distantFuture
+                    return event.start >= arrived && event.start < left
                 }
                 .min { $0.standing < $1.standing }
                 .map { event in
                     TrailNote(
                         text: [
                             event.title,
-                            event.start.instant.map { LifeCalendar.format($0, "HH:mm") },
+                            LifeCalendar.format(event.start, "HH:mm"),
                         ]
                         .compactMap(\.self).joined(separator: " · "),
                         standing: event.standing)
@@ -242,7 +240,8 @@ private struct DayZoom: View {
             let now = DeskClock.now()
             let end = start.addingTimeInterval(24 * 3600)
             for event in events {
-                guard let at = event.start.instant, at > now, at < end else { continue }
+                let at = event.start
+                guard at > now, at < end else { continue }
                 rows.append(
                     .ahead(
                         time: LifeCalendar.format(at, "HH:mm"), title: event.title,
@@ -299,7 +298,8 @@ enum TrailRow: Identifiable {
     var id: String {
         switch self {
         case .start(let time, _): "start \(time)"
-        case .stop(let stop, _, _): "stop \(stop.place.rawValue) \(stop.arrivedAt?.rawValue ?? "")"
+        case .stop(let stop, _, _):
+            "stop \(stop.place.rawValue) \(stop.arrivedAt?.timeIntervalSince1970 ?? 0)"
         case .move(let text): "move \(text)"
         case .ahead(let time, let title, _, _): "ahead \(time) \(title)"
         }
@@ -554,7 +554,7 @@ private struct RangeOnMap: View {
 
     private var month: some View {
         let list = places?.places[range] ?? []
-        let new = list.filter { LifeCalendar.day($0.firstVisit.date) >= range.from }.count
+        let new = list.filter { $0.firstVisit.map(LifeCalendar.day) ?? "" >= range.from }.count
         let chapter = story?.spans.last { $0.touches(range, today: finder.today) }
         let now = LifeCalendar.month(of: finder.today)
         return VStack(alignment: .leading, spacing: 16) {
@@ -783,9 +783,8 @@ private struct YearOnGlobe: View {
     private func scene(_ trips: [AwayTrip]) -> MapScene {
         let home = places?.home
         let homePoint = home.map(CLLocationCoordinate2D.init)
-        let tripPoints = trips.map {
-            CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
-        }
+        // A trip the server hasn't placed yet stays off the globe, in the list under it.
+        let tripPoints = trips.compactMap(\.coordinate)
         let all = (homePoint.map { [$0] } ?? []) + tripPoints
         let centre =
             MKCoordinateRegion.around(all, pad: 1)?.center ?? .init(latitude: 30, longitude: 20)
@@ -872,21 +871,22 @@ enum GlobeNames {
         for (country, list) in byCountry.sorted(by: {
             $0.value.map(\.days).reduce(0, +) > $1.value.map(\.days).reduce(0, +)
         }) {
-            guard let main = list.max(by: { $0.days < $1.days }) else { continue }
+            guard let main = list.filter({ $0.coordinate != nil }).max(by: { $0.days < $1.days }),
+                let coordinate = main.coordinate
+            else { continue }
             let days = list.map(\.days).reduce(0, +)
             labels.append(
                 MapScene.Label(
                     text: list.count == 1
                         ? "\(country) · \(days) days" : "\(country) · \(list.count) trips",
-                    coordinate: .init(latitude: main.latitude, longitude: main.longitude),
-                    within: countries))
+                    coordinate: coordinate, within: countries))
         }
         for trip in trips.sorted(by: { $0.days > $1.days }) {
+            guard let coordinate = trip.coordinate else { continue }
             labels.append(
                 MapScene.Label(
                     text: "\(trip.cities.first ?? trip.title) · \(trip.days) days",
-                    coordinate: .init(latitude: trip.latitude, longitude: trip.longitude),
-                    within: towns))
+                    coordinate: coordinate, within: towns))
         }
         for place in places.prefix(60) where place.kind != .home && place.name != nil {
             labels.append(

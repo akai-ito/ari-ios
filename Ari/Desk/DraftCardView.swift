@@ -69,7 +69,7 @@ struct DraftCardView: View {
                     ForEach(Array(attachments.enumerated()), id: \.offset) { _, attachment in
                         Label(
                             attachment.name,
-                            systemImage: attachment.kind == .image ? "photo" : "doc")
+                            systemImage: attachment.isImage ? "photo" : "doc")
                     }
                 }
                 .font(.footnote)
@@ -233,7 +233,7 @@ struct DraftCardView: View {
                 DraftCardView(card: DeskSamples.hotelDraft, context: "Home & admin · Florence") {
                     _ in
                     try await Task.sleep(for: .seconds(1))
-                    throw RequestError.network(.notConnectedToInternet)
+                    throw ItoProblem.network(.notConnectedToInternet)
                 }
             }
             .padding(16)

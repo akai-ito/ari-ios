@@ -17,17 +17,14 @@ public struct Timeline: Equatable, Sendable {
         /// Yours, a reply, or a note that reads as an answer.
         case message(Conversation.Entry)
         case trail(Trail)
-        /// A call, where it started: the block that opens the stretch it covered.
-        case call(Call)
         /// A side thread's line in the main chat: under the message it hangs from, where Kumo moved
         /// its first message out, or at the end once Kumo came back to it with something new.
-        case thread(SideThread)
+        case thread(Wire.Thread)
 
         public var id: String {
             switch self {
-            case .message(let entry): entry.id.rawValue
+            case .message(let entry): entry.id
             case .trail(let trail): trail.id
-            case .call(let call): "call \(call.id)"
             case .thread(let thread): "thread \(thread.id)"
             }
         }
@@ -47,7 +44,7 @@ public struct Timeline: Equatable, Sendable {
             }
             trail = nil
         }
-        func add(_ part: Trail.Added, turn: TurnID) {
+        func add(_ part: Trail.Added, turn: String) {
             if trail?.turn != turn { close() }
             if trail == nil { trail = Trail(turn: turn) }
             trail?.add(part, live: turn == liveTurn)
@@ -67,12 +64,9 @@ public struct Timeline: Equatable, Sendable {
                     continue
                 }
                 add(.step(step), turn: step.turn)
-            case .ask(let ask):
-                guard held.map({ ask.position < $0 }) ?? true else { continue }
+            case .ask(let ask, let position):
+                guard held.map({ position < $0 }) ?? true else { continue }
                 add(.ask(ask), turn: ask.turn)
-            case .call(let call):
-                close()
-                items.append(.call(call))
             case .thread(let thread):
                 close()
                 items.append(.thread(thread))
@@ -116,23 +110,21 @@ public struct Timeline: Equatable, Sendable {
 
     /// Thinking shows only once it has a heading of its own; until then the character and the
     /// status line say Ari is thinking.
-    static func isOnTrail(_ step: Step) -> Bool {
+    static func isOnTrail(_ step: TrailStep) -> Bool {
         step.kind != .thinking || !(step.heading ?? "").isEmpty
     }
 
     private enum Piece {
         case entry(Conversation.Entry)
-        case step(Step)
-        case ask(Ask)
-        case call(Call)
-        case thread(SideThread)
+        case step(TrailStep)
+        case ask(Wire.Ask, Int)
+        case thread(Wire.Thread)
 
         var position: Int {
             switch self {
             case .entry(let entry): entry.position ?? .max
             case .step(let step): step.position
-            case .ask(let ask): ask.position
-            case .call(let call): call.position
+            case .ask(_, let position): position
             case .thread(let thread): thread.position
             }
         }
@@ -148,8 +140,9 @@ public struct Timeline: Equatable, Sendable {
     private static func merged(_ conversation: Conversation) -> [Piece] {
         let placed =
             conversation.entries.filter { $0.position != nil }.map(Piece.entry)
-            + conversation.steps.map(Piece.step) + conversation.asks.map(Piece.ask)
-            + conversation.calls.map(Piece.call) + lines(conversation).map(Piece.thread)
+            + conversation.steps.map(Piece.step)
+            + conversation.asks.map { Piece.ask($0, conversation.askPositions[$0.id] ?? .max) }
+            + lines(conversation).map(Piece.thread)
         let waiting = conversation.entries.filter { $0.position == nil }.map(Piece.entry)
         return placed.sorted { ($0.position, $0.rank) < ($1.position, $1.rank) } + waiting
     }
@@ -158,10 +151,10 @@ public struct Timeline: Equatable, Sendable {
 extension Timeline {
     /// The threads whose lines sit among the messages Ari has: none in a thread itself, and none
     /// before the oldest message while older ones are still to come, or they'd pile up at the top.
-    static func lines(_ conversation: Conversation) -> [SideThread] {
+    static func lines(_ conversation: Conversation) -> [Wire.Thread] {
         guard conversation.place == nil else { return [] }
         let first = conversation.entries.first?.position ?? .max
-        return conversation.threads.values.filter {
+        return conversation.threads.filter {
             !conversation.hasEarlierMessages || $0.position >= first
         }
     }
@@ -169,38 +162,38 @@ extension Timeline {
 
 /// What Ari did between two of its messages, in one turn: runs of steps, and its short notes.
 public struct Trail: Equatable, Sendable, Identifiable {
-    public let turn: TurnID
+    public let turn: String
     public private(set) var parts: [Part] = []
 
-    public var id: String { "trail " + (parts.first?.id ?? turn.rawValue) }
+    public var id: String { "trail " + (parts.first?.id ?? turn) }
 
     public enum Part: Equatable, Sendable, Identifiable {
         case note(Conversation.Entry)
         case steps(StepRun)
         /// Something Ari asked you, waiting or settled.
-        case ask(Ask)
+        case ask(Wire.Ask)
 
         public var id: String {
             switch self {
-            case .note(let entry): entry.id.rawValue
+            case .note(let entry): entry.id
             case .steps(let run): run.id
-            case .ask(let ask): ask.id.rawValue
+            case .ask(let ask): ask.id
             }
         }
     }
 
     /// What Ari asked along this trail.
-    var asks: [Ask] {
+    var asks: [Wire.Ask] {
         parts.compactMap { if case .ask(let ask) = $0 { ask } else { nil } }
     }
 
     enum Added {
         case note(Conversation.Entry)
-        case step(Step)
-        case ask(Ask)
+        case step(TrailStep)
+        case ask(Wire.Ask)
     }
 
-    init(turn: TurnID) {
+    init(turn: String) {
         self.turn = turn
     }
 
@@ -244,11 +237,11 @@ public struct StepRun: Equatable, Sendable, Identifiable {
     public var id: String { lines[0].id }
     public var stepCount: Int { lines.reduce(0) { $0 + $1.steps.count } }
 
-    init(_ step: Step, live: Bool) {
+    init(_ step: TrailStep, live: Bool) {
         lines = [StepLine([step], live: live)]
     }
 
-    mutating func add(_ step: Step, live: Bool) {
+    mutating func add(_ step: TrailStep, live: Bool) {
         if let index = joining(step, live: live) {
             lines[index] = StepLine(lines[index].steps + [step], live: live)
         } else {
@@ -259,7 +252,7 @@ public struct StepRun: Equatable, Sendable, Identifiable {
     /// The line a step joins, if any: the one just before it, for a similar step, or once the turn
     /// is over, a tool's earlier line for the same operation. While the turn runs, a step joins only
     /// the line just before it, so the newest stays last.
-    private func joining(_ step: Step, live: Bool) -> Int? {
+    private func joining(_ step: TrailStep, live: Bool) -> Int? {
         guard let group = StepLine.group(of: step) else { return nil }
         if group.isTool, !live {
             return lines.firstIndex { StepLine.group(of: $0.steps[0]) == group }
@@ -281,13 +274,13 @@ public struct StepRun: Equatable, Sendable, Identifiable {
 /// One line of the trail: a step, or similar steps in a row.
 public struct StepLine: Equatable, Sendable, Identifiable {
     /// One step, or several of the same sort.
-    public let steps: [Step]
+    public let steps: [TrailStep]
     /// Still running, in a turn that's still going.
     public let isRunning: Bool
 
-    public var id: String { steps[0].id.rawValue }
+    public var id: String { steps[0].id }
 
-    init(_ steps: [Step], live: Bool) {
+    init(_ steps: [TrailStep], live: Bool) {
         self.steps = steps
         isRunning = live && steps.contains { $0.outcome == nil }
     }
@@ -375,7 +368,7 @@ public struct StepLine: Equatable, Sendable, Identifiable {
     enum Group: Equatable {
         case read, search, list, web, edit
         /// One operation of a tool whose steps share a line, worded by the server.
-        case tool(operation: String, run: Step.RunTitle)
+        case tool(operation: String, run: TrailStep.RunTitle)
 
         var isTool: Bool {
             if case .tool = self { true } else { false }
@@ -398,7 +391,7 @@ public struct StepLine: Equatable, Sendable, Identifiable {
         }
     }
 
-    static func group(of step: Step) -> Group? {
+    static func group(of step: TrailStep) -> Group? {
         switch step.kind {
         case .webSearch: return .web
         case .fileChange: return .edit

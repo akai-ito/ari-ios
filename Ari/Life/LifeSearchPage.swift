@@ -10,7 +10,7 @@ struct LifeSearchPage: View {
     @Environment(\.openInChat) private var openInChat
     @Environment(\.openThread) private var openThread
     @Environment(\.motionOpener) private var opener
-    @State private var made: MadeID?
+    @Environment(\.madeOpener) private var madeOpener
 
     var body: some View {
         ScrollView {
@@ -27,7 +27,7 @@ struct LifeSearchPage: View {
                 case .unavailable:
                     LifeQuiet(text: "Your server can't search yet: it needs its update.")
                 case .failed(let error):
-                    LifeQuiet(text: "Couldn't search: \(error.plainWords)")
+                    LifeQuiet(text: "Couldn't search: \(error.title)")
                 case .found(let found):
                     if found.isEmpty {
                         LifeQuiet(text: "Nothing I can find for that.")
@@ -45,7 +45,6 @@ struct LifeSearchPage: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(Color.ariBackground)
-        .fullScreenCover(item: $made) { MadePageView(id: $0) }
     }
 
     /// "A friend · last seen Friday".
@@ -115,7 +114,7 @@ struct LifeSearchPage: View {
                 ForEach(found.goingOn) { thread in
                     if let motion = thread.motion {
                         Button {
-                            opener.open?(motion, "found \(motion.rawValue)")
+                            opener.open?(motion, "found \(motion)")
                         } label: {
                             line(thread.title, thread.status ?? thread.line)
                         }
@@ -134,7 +133,7 @@ struct LifeSearchPage: View {
                 SectionHead(text: "Made for you")
                 ForEach(found.made) { page in
                     Button {
-                        made = page.id
+                        madeOpener?(page.id)
                     } label: {
                         line(page.title, page.summary)
                     }
@@ -154,7 +153,7 @@ struct LifeSearchPage: View {
                         }
                     } label: {
                         Moment(
-                            when: LifeCalendar.format(message.at.date, "d MMM"),
+                            when: LifeCalendar.format(message.at, "d MMM"),
                             text: (message.yours ? "You: " : "") + message.excerpt)
                     }
                     .buttonStyle(.plain)

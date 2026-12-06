@@ -1,12 +1,7 @@
 import AriKit
 import SwiftUI
 
-#if os(macOS)
-    /// The Mac writes at length: its composer is roomier, and made in Mac/.
-    private typealias ComposerBox = RoomyComposer
-#else
-    private typealias ComposerBox = Composer
-#endif
+private typealias ComposerBox = Composer
 
 /// The composer with what you've attached. Its own view, holding the draft, so typing redraws only
 /// the composer and not the whole conversation above it; and equatable, so the conversation's
@@ -20,11 +15,11 @@ struct ComposerArea: View, Equatable {
     /// Your Stop is on its way.
     let stopping: Bool
     /// What Ari waits for you to answer, if anything.
-    let asking: Ask?
+    let asking: Wire.Ask?
     let send: (String) -> Bool
     let stop: () -> Void
     let attach: (PendingAttachment) -> Void
-    let detach: (AttachmentID) -> Void
+    let detach: (String) -> Void
     /// Starts a call, where Ari can take one.
     var talk: (() -> Void)?
     var talkReady = true
@@ -115,7 +110,7 @@ struct ComposerArea: View, Equatable {
 
     /// Whether an ask takes a typed answer. Any message still answers it, but the composer only
     /// invites one when the ask does.
-    private static func takesTypedAnswer(_ ask: Ask) -> Bool {
+    private static func takesTypedAnswer(_ ask: Wire.Ask) -> Bool {
         ask.allowsText || ask.options.isEmpty
     }
 }

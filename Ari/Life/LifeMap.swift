@@ -430,3 +430,11 @@ extension CLLocationCoordinate2D {
     init(_ place: Place) { self.init(latitude: place.latitude, longitude: place.longitude) }
     init(_ stop: PlaceStop) { self.init(latitude: stop.latitude, longitude: stop.longitude) }
 }
+
+extension AwayTrip {
+    /// Where it was, once the server says.
+    var coordinate: CLLocationCoordinate2D? {
+        guard let latitude, let longitude else { return nil }
+        return CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+    }
+}

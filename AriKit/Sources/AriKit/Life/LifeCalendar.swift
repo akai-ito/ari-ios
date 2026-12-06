@@ -141,5 +141,5 @@ public enum LifeCalendar {
     }
 
     /// A time as the day's thread shows it, such as 08:10.
-    public static func clock(_ time: Timestamp) -> String { format(time.date, "HH:mm") }
+    public static func clock(_ time: Date) -> String { format(time, "HH:mm") }
 }

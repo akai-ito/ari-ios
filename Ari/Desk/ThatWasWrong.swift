@@ -86,9 +86,10 @@ struct ThatWasWrong: View {
             entry: DoneEntry(
                 id: "d1", at: DeskSamples.at(9, 14),
                 text: "Binned \"Your Acme order is on its way\" from Acme",
-                reason: "Acme selling something",
-                mail: DoneMail(messageID: "acme-1", from: "Acme", subject: "On its way"),
-                undo: true),
+                reason: "Acme selling something", quiet: true, undo: true,
+                mail: Wire.DoneMail(
+                    account: "icloud", messageId: "acme-1", sender: "Acme", subject: "On its way")
+            ),
             send: { _ in try await Task.sleep(for: .seconds(1)) }, cancel: {}
         )
         .padding(20)

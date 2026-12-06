@@ -9,13 +9,12 @@ struct NameCardContent: View {
     /// Closes the card, when it floats over the chat.
     var dismiss: (() -> Void)?
 
-    @Environment(Memory.self) private var memory: Memory?
-    @Environment(Motions.self) private var motions: Motions?
-    @Environment(MadePages.self) private var made: MadePages?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
     @Environment(\.replyActions) private var actions
     @Environment(\.askKumo) private var askKumo
     @Environment(\.motionOpener) private var opener
-    @State private var page: MemoryPage?
+    @State private var page: Wire.MemoryPage?
     @State private var problem: String?
     @State private var opensPage = false
     @State private var opensMade = false
@@ -72,7 +71,7 @@ struct NameCardContent: View {
         .sheet(isPresented: $opensPage) {
             if case .memory(let address) = name {
                 NavigationStack {
-                    PageView(memory: memory, address: address)
+                    MemoryPageView(address: address)
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Done") { opensPage = false }
@@ -88,17 +87,13 @@ struct NameCardContent: View {
 
     private func load() async {
         guard case .memory(let address) = name, page == nil else { return }
-        guard let memory else {
-            problem = "Connect to your server to see who this is."
-            return
-        }
-        do throws(RequestError) {
-            page = try await memory.page(address)
+        do throws(ItoProblem) {
+            page = try await sync.ito.readPage(address: address)
         } catch {
             problem =
                 error.status == 404
                 ? "\(LeadName.current) doesn't keep a page about this any more."
-                : "Couldn't load this: \(error.plainWords)"
+                : "Couldn't load this: \(error.title)"
         }
     }
 
@@ -108,7 +103,7 @@ struct NameCardContent: View {
             opensPage = true
         case .motion(let motion):
             dismiss?()
-            opener.open?(motion, "name \(motion.rawValue)")
+            opener.open?(motion, "name \(motion)")
         case .made:
             opensMade = true
         }
@@ -120,9 +115,9 @@ struct NameCardContent: View {
         case .memory:
             page.map(NameCardReading.init(page:))
         case .motion(let id):
-            motions?[id].map(NameCardReading.init(motion:))
+            store.motions[id].map(NameCardReading.init(motion:))
         case .made(let id):
-            made?[id].map(NameCardReading.init(made:))
+            store.made[id].map(NameCardReading.init(made:))
         }
     }
 }
@@ -146,43 +141,42 @@ struct NameCardReading {
     /// The name, short, for "Ask about Maya".
     let short: String
 
-    init(page: MemoryPage) {
+    init(page: Wire.MemoryPage) {
         title = page.title
+        let shelf = page.shelf.rawValue
         short =
-            page.shelf == "people"
-            ? String(page.title.split(separator: " ").first ?? "") : page.title
+            shelf == "people" ? String(page.title.split(separator: " ").first ?? "") : page.title
         let lately = Self.firstSentence(page.markdown)
-        subtitle = page.gist ?? LibraryHome.title(ofShelf: page.shelf)
+        subtitle = page.gist ?? LibraryHome.title(ofShelf: shelf)
         facts = [
             lately.map { Fact(label: "Lately", value: $0) },
-            Fact(
-                label: "As of",
-                value: page.changedAt.date.formatted(.relative(presentation: .named))),
+            page.changedAt.map {
+                Fact(label: "As of", value: $0.formatted(.relative(presentation: .named)))
+            },
         ].compactMap(\.self)
-        letter =
-            page.shelf == "people" || page.shelf == "groups" ? String(page.title.prefix(1)) : nil
-        symbol = letter == nil ? ShelfGlyph.symbol(for: page.shelf) : nil
-        open = page.shelf == "people" ? "\(short)'s page" : "Open page"
+        letter = shelf == "people" || shelf == "groups" ? String(page.title.prefix(1)) : nil
+        symbol = letter == nil ? ShelfGlyph.symbol(for: shelf) : nil
+        open = shelf == "people" ? "\(short)'s page" : "Open page"
         ask = "Tell me about \(page.title)."
     }
 
-    init(motion: Motion) {
+    init(motion: Wire.Motion) {
         title = motion.title
         short = motion.title
-        subtitle = motion.kind.rawValue.prefix(1).uppercased() + motion.kind.rawValue.dropFirst()
+        subtitle = motion.kind.prefix(1).uppercased() + motion.kind.dropFirst()
         facts = [
             motion.summary.isEmpty ? nil : Fact(label: "Now", value: motion.summary),
             Fact(
                 label: "Changed",
-                value: motion.changedAt.date.formatted(.relative(presentation: .named))),
+                value: motion.changedAt.formatted(.relative(presentation: .named))),
         ].compactMap(\.self)
         letter = nil
-        symbol = MotionSymbol.name(for: motion.kind)
+        symbol = MotionSymbol.name(for: MotionKind(rawValue: motion.kind))
         open = "Open"
         ask = "How's \(motion.title) going?"
     }
 
-    init(made: Made) {
+    init(made: Wire.Made) {
         title = made.title
         short = made.title
         subtitle = "A page \(LeadName.current) made"
@@ -191,7 +185,7 @@ struct NameCardReading {
             made.forDay.flatMap(MadeLook.day).map { Fact(label: "For", value: $0) },
             Fact(
                 label: made.version > 1 ? "Updated" : "Made",
-                value: made.changedAt.date.formatted(.relative(presentation: .named))),
+                value: made.changedAt.formatted(.relative(presentation: .named))),
         ].compactMap(\.self)
         letter = nil
         symbol = "doc.richtext.fill"
@@ -250,7 +244,7 @@ extension EnvironmentValues {
 /// each one new, everything reading it would redraw with it.
 struct AskKumo: Equatable {
     let session: Session
-    var place: ThreadID?
+    var place: String?
 
     func callAsFunction(_ text: String) {
         session.send(text, in: place)

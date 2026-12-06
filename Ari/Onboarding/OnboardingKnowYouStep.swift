@@ -31,7 +31,7 @@ struct OnboardingCheckInStep: View {
 
 // MARK: - Kumo's questions
 
-/// Kumo asks, in its own hand, one question at a time, each answered by typing or by talking, or
+/// Kumo asks, in its own hand, one question at a time, each answered by typing, or
 /// skipped. Which question comes next is Kumo's call: it arrives from the box. It's one
 /// conversation: getting to know you, then how Kumo should check in, where the plans Kumo sets
 /// show under the talk as they come.
@@ -170,7 +170,7 @@ struct OnboardingTalk: View {
         VStack(alignment: .leading, spacing: 12) {
             TextField(
                 "", text: $words,
-                prompt: Text("Type, or talk it through").foregroundStyle(.ariTertiary),
+                prompt: Text("Type your answer").foregroundStyle(.ariTertiary),
                 axis: .vertical
             )
             .font(.body)
@@ -182,17 +182,6 @@ struct OnboardingTalk: View {
             .accessibilityLabel("Your answer")
             if let problem = sending.problem { DeskProblemLine(text: problem) }
             HStack(spacing: 12) {
-                Button(action: model.actions.talk) {
-                    Label("Talk", systemImage: "waveform")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.ariText)
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .overlay(Capsule().strokeBorder(Color.ariLine, lineWidth: 1))
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Answer by talking")
                 Spacer(minLength: 0)
                 Button(action: skip) {
                     Text("Skip")

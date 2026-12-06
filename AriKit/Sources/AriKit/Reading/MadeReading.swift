@@ -12,7 +12,7 @@ public enum MadeReading {
     public static func progress(_ content: MadeContent, state: MadeState) -> (done: Int, of: Int)? {
         let items = tickable(content)
         guard !items.isEmpty else { return nil }
-        return (items.filter { state.ticks[$0.id] != nil }.count, items.count)
+        return (items.filter { state.isTicked($0.id) }.count, items.count)
     }
 
     /// A section's ticked items, of how many, for its line; `nil` when it has none to tick.
@@ -20,7 +20,7 @@ public enum MadeReading {
         -> (done: Int, of: Int)?
     {
         guard content.check != nil, !section.items.isEmpty else { return nil }
-        return (section.items.filter { state.ticks[$0.id] != nil }.count, section.items.count)
+        return (section.items.filter { state.isTicked($0.id) }.count, section.items.count)
     }
 
     /// "3 of 9 spotted", from the page's own word.
@@ -37,10 +37,12 @@ public enum MadeReading {
     }
 
     /// The latest change worth showing as "Updated": none for a page Kumo hasn't changed since it
-    /// made it.
+    /// made it. The server keeps only the newest change's note, on the page itself.
     public static func latestChange(_ detail: MadeDetail) -> MadeChange? {
-        guard detail.made.version > 1 else { return nil }
-        return detail.changes.max { $0.version < $1.version }
+        guard detail.made.version > 1, let note = detail.made.note, !note.isEmpty else {
+            return nil
+        }
+        return MadeChange(version: detail.made.version, at: detail.made.changedAt, note: note)
     }
 
     /// Where a page's sections start, open: the first numbered one, the way you'd walk in.
@@ -69,7 +71,7 @@ public enum MadeReading {
             for item in section.items {
                 let mark =
                     content.check == nil
-                    ? "-" : (detail.state.ticks[item.id] == nil ? "[ ]" : "[x]")
+                    ? "-" : (detail.state.isTicked(item.id) ? "[x]" : "[ ]")
                 lines.append("\(mark) \(item.title)" + (item.detail.map { ": \($0)" } ?? ""))
             }
         }
@@ -82,7 +84,7 @@ public enum MadeReading {
 
     /// Every picture the page shows, the cover first.
     public static func pictures(_ detail: MadeDetail) -> [Photo] {
-        [detail.made.cover].compactMap(\.self)
+        [detail.cover].compactMap(\.self)
             + detail.content.sections.flatMap { section in
                 [section.image].compactMap(\.self) + section.items.compactMap(\.image)
             }
@@ -97,21 +99,21 @@ public enum MadeReading {
 
     /// Something on the Made shelf: a page Kumo made, or a file it showed you for review.
     public enum ShelfItem: Sendable, Equatable, Identifiable {
-        case page(Made)
-        case document(ShownFile)
+        case page(Wire.Made)
+        case document(Wire.ShownFile)
 
         public var id: String {
             switch self {
-            case .page(let page): "page \(page.id.rawValue)"
-            case .document(let file): "document \(file.id.rawValue)"
+            case .page(let page): "page \(page.id)"
+            case .document(let file): "document \(file.id)"
             }
         }
 
         /// When it was made: a page's making, a document's first version.
         public var madeAt: Date {
             switch self {
-            case .page(let page): page.madeAt.date
-            case .document(let file): file.versions.first?.madeAt.date ?? .distantPast
+            case .page(let page): page.madeAt
+            case .document(let file): file.versions.map(\.at).min() ?? .distantPast
             }
         }
     }
@@ -127,7 +129,8 @@ public enum MadeReading {
     /// The shelf by when each thing was made, newest first: "This week", then "Earlier in
     /// November", then each month before, with its year once it's another year's.
     public static func shelf(
-        pages: [Made], documents: [ShownFile], now: Date = .now, calendar: Calendar = .current,
+        pages: [Wire.Made], documents: [Wire.ShownFile], now: Date = .now,
+        calendar: Calendar = .current,
         locale: Locale = .current
     ) -> [ShelfGroup] {
         let items = (pages.map(ShelfItem.page) + documents.map(ShelfItem.document))
@@ -173,41 +176,5 @@ public enum MadeReading {
             timeZone: calendar.timeZone
         )
         .string(from: date)
-    }
-}
-
-/// A name in a reply linked to what Kumo keeps: a page in memory (`memory:people/maya-lind`), a
-/// thing in motion (`motion:lisbon-weekend`) or a page Kumo made (`made:va-guide`). Tapping one
-/// opens a small card about it.
-public enum NameLink: Hashable, Sendable, Identifiable {
-    case memory(PageAddress)
-    case motion(MotionID)
-    case made(MadeID)
-
-    /// Reads a link; `nil` for anything else, such as the web.
-    public init?(_ url: URL) {
-        let text = url.absoluteString
-        if text.hasPrefix("memory:"), text.count > 7 {
-            self = .memory(PageAddress(text))
-        } else if text.hasPrefix("motion:"), text.count > 7 {
-            self = .motion(MotionID(String(text.dropFirst(7))))
-        } else if text.hasPrefix("made:"), text.count > 5 {
-            self = .made(MadeID(String(text.dropFirst(5))))
-        } else {
-            return nil
-        }
-    }
-
-    public var id: String {
-        switch self {
-        case .memory(let address): address.rawValue
-        case .motion(let motion): "motion:\(motion.rawValue)"
-        case .made(let made): "made:\(made.rawValue)"
-        }
-    }
-
-    /// Whether a link's scheme is one of these, for a dotted underline.
-    public static func isName(_ url: URL) -> Bool {
-        ["memory", "motion", "made"].contains(url.scheme ?? "")
     }
 }

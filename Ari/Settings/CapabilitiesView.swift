@@ -14,7 +14,7 @@ struct CapabilitiesView: View {
                 ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
             case .failed(let error):
                 Section {
-                    Text("Couldn't reach your server: \(error.plainWords)")
+                    Text("Couldn't reach your server: \(error)")
                         .foregroundStyle(.ariSecondary)
                     Button("Try again") { Task { await capabilities.refresh() } }
                 }
@@ -71,11 +71,9 @@ struct CapabilitiesView: View {
 enum SettingsRoute: Hashable {
     case capabilities
     /// A capability's page, with its setup sheet open if `setup`.
-    case capability(CapabilityID, setup: Bool = false)
+    case capability(String, setup: Bool = false)
     /// The agent's model and how hard it thinks.
     case model
-    /// Ari's voice on a call.
-    case voice
     /// Backing memory up to GitHub, a step at a time.
     case memoryBackup
     /// Places: whether they're on, pausing them, photos and deleting.
@@ -85,6 +83,8 @@ enum SettingsRoute: Hashable {
 /// Places in Settings' own list to scroll to.
 enum SettingsAnchor: Hashable {
     case memory
+    /// Notifications, with each kind's level, and what Kumo does on its own.
+    case notifications
     /// Dreaming, with Full access below it.
     case dreaming
 }
@@ -145,14 +145,13 @@ extension Capability {
     }
 }
 
-extension RequestError {
+extension ItoProblem {
     /// What went wrong, briefly, for a footnote.
     var plainWords: String {
         switch self {
         case .network: "no connection."
-        case .refused(_, let error?, _): error.message
+        case .refused(_, let problem?, _): problem.detail ?? problem.title
         case .refused(let status, nil, _): "it answered \(status)."
-        case .protocolMismatch: "it speaks a different version of Ito."
         case .unreadable: "its answer couldn't be read."
         }
     }

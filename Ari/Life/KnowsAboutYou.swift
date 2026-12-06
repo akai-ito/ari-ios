@@ -10,8 +10,6 @@ struct KnowsAboutYouPage: View {
     let mood: FaceMood
 
     @Environment(UnderstandingYou.self) private var understanding: UnderstandingYou?
-    /// Life is hidden to show Ito to someone: what Kumo knows stays out of sight.
-    @Environment(\.hidesYou) private var hidesYou
     @Environment(LifeSummaries.self) private var summaries: LifeSummaries?
     @State private var correcting: Correction?
 
@@ -20,17 +18,13 @@ struct KnowsAboutYouPage: View {
             VStack(alignment: .leading, spacing: 15) {
                 header
                 OfflineLine()
-                if hidesYou {
-                    LifeQuiet(
-                        text:
-                            "Life is hidden on this iPhone, and what I know about you with it.")
-                } else if let about = summaries?.aboutYou {
+                if let about = summaries?.aboutYou {
                     known(about)
                 } else {
                     ProgressView().frame(maxWidth: .infinity)
                 }
                 knowYou
-                if !hidesYou { everything }
+                everything
             }
             .padding(.horizontal, 20)
             .padding(.top, 8)
@@ -153,8 +147,10 @@ struct KnowsAboutYouPage: View {
     }
 
     private var knowYou: some View {
-        let open = understanding?.current?.questions.count ?? summaries?.aboutYou?.toAsk ?? 0
-        let tracks = understanding?.current?.tracks ?? summaries?.aboutYou?.tracks ?? []
+        // Until Understanding you has answered, what Kumo knows says how many wait.
+        let asked = understanding.flatMap { $0.load == .loaded ? $0 : nil }
+        let open = asked?.open.count ?? summaries?.aboutYou?.toAsk ?? 0
+        let tracks = asked?.tracks ?? summaries?.aboutYou?.tracks ?? []
         return VStack(alignment: .leading, spacing: 11) {
             NavigationLink(value: DeskRoute.knowYou) {
                 HStack {
@@ -176,9 +172,9 @@ struct KnowsAboutYouPage: View {
         }
     }
 
-    static func when(_ time: Timestamp) -> String {
+    static func when(_ time: Date) -> String {
         let today = LifeCalendar.day(DeskClock.now())
-        let day = LifeCalendar.day(time.date)
+        let day = LifeCalendar.day(time)
         let ago = LifeCalendar.distance(from: day, to: today)
         return ago <= 0
             ? "today"
@@ -189,8 +185,9 @@ struct KnowsAboutYouPage: View {
 /// A line to put right, and the page it's from.
 private struct Correction: Identifiable {
     let line: String
-    let page: PageAddress
-    var id: String { "\(page.rawValue) \(line)" }
+    /// The page it's kept on, when Kumo says.
+    let page: PageAddress?
+    var id: String { "\(page?.rawValue ?? "") \(line)" }
 }
 
 /// Putting a line right: you say what's wrong, and Kumo changes what it keeps.
@@ -219,9 +216,9 @@ private struct PutItRight: View {
             HStack {
                 Spacer()
                 Button("Send to \(LeadName.current)") {
+                    let kept = correction.page.map { " in \($0.rawValue)" } ?? ""
                     askKumo?(
-                        "You keep this about me in \(correction.page.rawValue): “\(line)”. That's not right: \(words)"
-                    )
+                        "You keep this about me\(kept): “\(line)”. That's not right: \(words)")
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
@@ -267,9 +264,9 @@ struct PlaceQuestionDeck: View {
                     notAPlace: {
                         guard let place = question.place?.place, let places else { return }
                         understanding?.handled(question.id, saying: "Not a place") {
-                            () throws(RequestError) in
+                            () throws(ItoProblem) in
                             guard await places.notAPlace(place) else {
-                                throw RequestError.network(.cannotConnectToHost)
+                                throw ItoProblem.network(.cannotConnectToHost)
                             }
                         }
                     },
@@ -285,7 +282,7 @@ struct PlaceQuestionDeck: View {
     private var filedLately: String? {
         let hour = Date.now.addingTimeInterval(-3600)
         return understanding?.settled.first {
-            $0.kind == .place && $0.changedAt.date > hour && $0.filed != nil
+            $0.kind == .place && $0.changedAt > hour && $0.filed != nil
         }?.filed
     }
 }
@@ -297,8 +294,8 @@ private struct PlaceQuestionCard: View {
     /// What you just answered, while the card confirms it.
     let confirming: String?
     /// Why your last answer didn't get through.
-    let unsent: RequestError?
-    let answer: (QuestionReply) -> Void
+    let unsent: String?
+    let answer: (Wire.QuestionAnswer) -> Void
     let ownWords: () -> Void
     let notAPlace: () -> Void
     let skip: () -> Void
@@ -340,7 +337,7 @@ private struct PlaceQuestionCard: View {
                     WrappingStack(spacing: 8) {
                         ForEach(question.options, id: \.self) { option in
                             Button {
-                                answer(QuestionReply(picked: [option]))
+                                answer(Wire.QuestionAnswer(picked: [option]))
                             } label: {
                                 Chip(text: option)
                             }
@@ -364,7 +361,7 @@ private struct PlaceQuestionCard: View {
     /// "Last Tuesday · 19:40 to 21:40 · off Dalry Road".
     static func when(_ ask: PlaceAsk) -> String {
         let today = LifeCalendar.day(DeskClock.now())
-        let day = LifeCalendar.day(ask.arrivedAt.date)
+        let day = LifeCalendar.day(ask.arrivedAt)
         let ago = LifeCalendar.distance(from: day, to: today)
         let name =
             ago == 0
@@ -428,9 +425,9 @@ private struct ContactQuestionCard: View {
     let index: Int
     let count: Int
     let confirming: String?
-    let unsent: RequestError?
+    let unsent: String?
     /// An answer and what it says, or `nil` to skip.
-    let answer: (QuestionReply?, String?) -> Void
+    let answer: (Wire.QuestionAnswer?, String?) -> Void
 
     var body: some View {
         let contact = question.contact
@@ -462,7 +459,8 @@ private struct ContactQuestionCard: View {
                         ForEach(contact?.candidates ?? [], id: \.uid) { candidate in
                             Button {
                                 answer(
-                                    QuestionReply(picked: [candidate.uid.rawValue]), candidate.name)
+                                    Wire.QuestionAnswer(picked: [candidate.uid.rawValue]),
+                                    candidate.name)
                             } label: {
                                 CandidateCard(candidate: candidate)
                             }
@@ -471,11 +469,9 @@ private struct ContactQuestionCard: View {
                     }
                     DeckFoot(
                         ways: [
-                            ("Neither", { answer(QuestionReply(noneFit: true), "Neither") }),
-                            (
-                                "Not in my contacts",
-                                { answer(QuestionReply(notInContacts: true), nil) }
-                            ),
+                            // Why: "Not in my contacts" waits for ito-core #254's regen, which
+                            // lets an answer say so; until then it isn't offered.
+                            ("Neither", { answer(Wire.QuestionAnswer(noneFit: true), "Neither") }),
                             ("Skip", { answer(nil, nil) }),
                         ], index: index, count: count)
                 }
@@ -587,10 +583,11 @@ struct Confirmed: View {
 
 /// Why an answer didn't get through, over the question asking again.
 struct UnsentLine: View {
-    let error: RequestError
+    /// Why, in words.
+    let error: String
 
     var body: some View {
-        Text("Couldn't send that: \(error.plainWords) Try again.")
+        Text("Couldn't send that: \(error) Try again.")
             .font(.footnote)
             .foregroundStyle(.ariSecondary)
             .fixedSize(horizontal: false, vertical: true)

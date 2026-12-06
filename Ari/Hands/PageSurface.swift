@@ -6,8 +6,8 @@ import UIKit
 /// server that room, and how much of it the keyboard covers, and the page's viewport follows, so
 /// nothing sits under the bar or the keyboard. Your taps and scrolls go to the page, and when a
 /// field on it takes the focus, a real text field lies over it, invisible, so the iOS keyboard types
-/// into the page with Passwords, codes from Messages and paste. On a payment, the site's own button
-/// has a ring around it; while the picture isn't live, it dims.
+/// into the page with Passwords, codes from Messages and paste. While the picture isn't live, it
+/// dims.
 struct PageSurface: UIViewRepresentable {
     let stream: BrowserStream
     /// What Kumo asked your hand for: in a login, the email field is the username.
@@ -34,7 +34,6 @@ struct PageSurface: UIViewRepresentable {
             picture: frame.image, count: frame.shown,
             page: stream.view.map { CGSize(width: $0.width, height: $0.height) })
         view.focus(live ? stream.focus : nil)
-        view.ring(live ? stream.mark : nil)
         view.dims(stream.isReconnecting)
     }
 }
@@ -57,7 +56,7 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
     private let picture = UIImageView()
     private let field = PageTextField()
     private var shown = -1
-    private var page = CGSize(width: 390, height: 844)
+    private var page = PageGeometry.phone
     private var mapper = TouchMapper(geometry: PageGeometry(page: .zero, width: 0))
     private var tracked: UITouch?
     private var rest: Timer?
@@ -65,8 +64,6 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
     private var focusedField: FocusedField?
     private var mirror: FieldMirror?
     private var pasting = false
-    private let markRing = UIView()
-    private var shownMark: PageMark?
     /// The room's height while the keyboard is down, and the room last told to the server.
     private var fullHeight: CGFloat = 0
     private var reported: Room?
@@ -99,15 +96,9 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
             self.mirror = mirror
         }
         field.willPaste = { [weak self] in self?.pasting = true }
-        markRing.isUserInteractionEnabled = false
-        markRing.isHidden = true
-        markRing.layer.borderWidth = 2.5
-        markRing.layer.cornerRadius = 10
-        markRing.layer.borderColor = UIColor(Color.ariBone).cgColor
-        addSubview(markRing)
         addSubview(field)
         isAccessibilityElement = true
-        accessibilityLabel = "The page Kumo was on"
+        accessibilityLabel = "The page \(LeadName.current) was on"
         accessibilityTraits = .allowsDirectInteraction
     }
 
@@ -175,10 +166,7 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
         picture.frame = CGRect(
             x: 0, y: -geometry.shift, width: bounds.width, height: geometry.height)
         if let focusedField {
-            field.frame = geometry.screen(focusedField.box).insetBy(dx: 0, dy: 0)
-        }
-        if let shownMark {
-            markRing.frame = geometry.screen(shownMark.box).insetBy(dx: -5, dy: -5)
+            field.frame = geometry.screen(focusedField.box)
         }
         if !keyboardUp, bounds.height > 0 { fullHeight = bounds.height }
         reportRoom()
@@ -195,15 +183,6 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
         guard room != reported else { return }
         reported = room
         send(.viewport(width: room.width, height: room.height, keyboard: room.keyboard))
-    }
-
-    /// The site's own pay button, ringed, or no ring.
-    func ring(_ mark: PageMark?) {
-        guard mark != shownMark else { return }
-        shownMark = mark
-        markRing.isHidden = mark == nil
-        markRing.accessibilityLabel = mark.map { "Press \($0.label) yourself" }
-        setNeedsLayout()
     }
 
     /// While the picture isn't live, it dims, so it never passes for the page as it is now.

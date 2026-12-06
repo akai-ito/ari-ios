@@ -32,23 +32,7 @@ struct DayView: View {
     var body: some View {
         NavigationStack {
             TimelineView(.everyMinute) { context in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 28) {
-                        OfflineLine()
-                        Picker("Show", selection: $onlyMine) {
-                            Text("Everything").tag(false)
-                            Text("Only mine").tag(true)
-                        }
-                        .pickerStyle(.segmented)
-                        ForEach(days(now: context.date), id: \.day) { group in
-                            daySection(group, now: context.date)
-                        }
-                    }
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 16)
-                    .frame(maxWidth: Rhythm.column, alignment: .leading)
-                    .frame(maxWidth: .infinity)
-                }
+                page(now: context.date)
             }
             .scrollIndicators(.hidden)
             .background(.ariBackground)
@@ -71,7 +55,7 @@ struct DayView: View {
             titleVisibility: .visible, presenting: removing
         ) { item in
             Button("Remove it", role: .destructive) {
-                act(item.id.rawValue) { try await session.remove(item.id) }
+                act(item.id) { try await session.remove(item.id) }
             }
             Button("Keep it", role: .cancel) {}
         } message: { _ in
@@ -85,7 +69,7 @@ struct DayView: View {
             titleVisibility: .visible, presenting: cancelling
         ) { plan in
             Button("Cancel the check-in", role: .destructive) {
-                act(plan.id.rawValue) { try await session.cancel(plan.id) }
+                act(plan.id) { try await session.cancel(plan.id) }
             }
             Button("Keep it", role: .cancel) {}
         } message: { _ in
@@ -95,6 +79,28 @@ struct DayView: View {
     }
 
     /// Today, then tomorrow.
+    /// Today and tomorrow, as of `now`.
+    private func page(now: Date) -> some View {
+        let groups = days(now: now)
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                OfflineLine()
+                Picker("Show", selection: $onlyMine) {
+                    Text("Everything").tag(false)
+                    Text("Only mine").tag(true)
+                }
+                .pickerStyle(.segmented)
+                ForEach(groups, id: \.day) { group in
+                    daySection(group, now: now)
+                }
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            .frame(maxWidth: Rhythm.column, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+    }
+
     private func days(now: Date) -> [DayGroup] {
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: now) ?? now
         return [now, tomorrow].map { day in
@@ -122,7 +128,7 @@ struct DayView: View {
     }
 
     private func end(of entry: DayEntry) -> Date {
-        entry.item.map { $0.end.date } ?? entry.start
+        entry.item.map { $0.end } ?? entry.start
     }
 
     // MARK: Rows
@@ -227,22 +233,19 @@ struct DayView: View {
         }
     }
 
-    /// Unfolded: what it overlaps, and why Kumo meant it to, when it did.
+    /// Unfolded: what it overlaps.
     @ViewBuilder
     private func overlapWords(_ item: CalendarItem) -> some View {
         let others = overlapping(item)
         if !others.isEmpty {
             let names = DayReading.names(others)
-            quiet(
-                item.overlap.map { "Overlaps \(names) on purpose: \($0.reason)" }
-                    ?? "Overlaps \(names).")
+            quiet("Overlaps \(names).")
         }
     }
 
-    /// Where it is, or when to leave for it.
+    /// Where it is.
     private func note(_ item: CalendarItem) -> String? {
-        if let leave = item.leaveAt { return "leave \(leave.date.formatted(DeskTime.time))" }
-        return item.location
+        item.location
     }
 
     private func hint(_ entry: DayEntry, isOpen: Bool) -> String {
@@ -336,8 +339,8 @@ struct DayView: View {
         let lead = LeadName.current
         if item.allDay { return "\(lead)'s, all day." }
         let span =
-            "\(item.start.date.formatted(DeskTime.time))–\(item.end.date.formatted(DeskTime.time))"
-        return item.status == .hold ? "\(lead) is holding \(span)." : "\(lead) planned \(span)."
+            "\(item.start.formatted(DeskTime.time))–\(item.end.formatted(DeskTime.time))"
+        return item.block == .hold ? "\(lead) is holding \(span)." : "\(lead) planned \(span)."
     }
 
     /// What it really was: the usual kinds of time, other than the guess, or your own words.
@@ -438,15 +441,15 @@ private struct BlockMoveSheet: View {
     init(item: CalendarItem, session: Session) {
         self.item = item
         self.session = session
-        _start = State(initialValue: item.start.date)
+        _start = State(initialValue: item.start)
     }
 
-    private var length: TimeInterval { max(60, item.end.date.timeIntervalSince(item.start.date)) }
+    private var length: TimeInterval { max(60, item.end.timeIntervalSince(item.start)) }
 
     /// The box moves a block by up to 12 hours either way.
     private var reach: ClosedRange<Date> {
-        item.start.date.addingTimeInterval(
-            -12 * 3600)...item.start.date.addingTimeInterval(12 * 3600)
+        item.start.addingTimeInterval(
+            -12 * 3600)...item.start.addingTimeInterval(12 * 3600)
     }
 
     var body: some View {
@@ -478,7 +481,7 @@ private struct BlockMoveSheet: View {
                         ProgressView()
                     } else {
                         Button("Move") { Task { await move() } }
-                            .disabled(abs(start.timeIntervalSince(item.start.date)) < 60)
+                            .disabled(abs(start.timeIntervalSince(item.start)) < 60)
                     }
                 }
             }
@@ -492,9 +495,7 @@ private struct BlockMoveSheet: View {
         problem = nil
         defer { saving = false }
         do {
-            let times = EventMove(
-                start: Timestamp(start), end: Timestamp(start.addingTimeInterval(length)))
-            try await session.move(item.id, to: times)
+            try await session.move(item.id, to: (start, start.addingTimeInterval(length)))
             dismiss()
         } catch {
             problem = "Couldn't move it: \(DeskSending.words(for: error))"

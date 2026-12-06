@@ -78,16 +78,16 @@ struct CalendarEventView: View {
 
     /// A repeating event shares one UID: the occurrence nearest the box's start time.
     private func distance(_ event: EKEvent) -> TimeInterval {
-        abs(event.startDate.timeIntervalSince(item.start.date))
+        abs(event.startDate.timeIntervalSince(item.start))
     }
 
     private static func when(_ item: CalendarItem) -> String {
         if item.allDay {
-            return item.start.date.formatted(
+            return item.start.formatted(
                 .dateTime.weekday(.abbreviated).day().month(.abbreviated))
         }
-        let start = item.start.date.formatted(.dateTime.weekday(.abbreviated).day().hour().minute())
-        let end = item.end.date.formatted(.dateTime.hour().minute())
+        let start = item.start.formatted(.dateTime.weekday(.abbreviated).day().hour().minute())
+        let end = item.end.formatted(.dateTime.hour().minute())
         return "\(start)–\(end)"
     }
 }

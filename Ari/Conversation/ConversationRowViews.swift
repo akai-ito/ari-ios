@@ -32,10 +32,9 @@ extension ConversationView {
             DayLabel(date: date)
         case .thread(let thread, let underAnchor):
             // While Kumo browses in it, its line says what Kumo's doing.
-            let live = hands?.line(in: thread.id)
+            let live = session.browsing(in: thread.id)
             ThreadLine(
-                thread: thread, isUnderAnchor: underAnchor, detail: live?.detail,
-                live: live != nil
+                thread: thread, isUnderAnchor: underAnchor, detail: live, live: live != nil
             ) {
                 openedThread = OpenedThread(id: thread.id)
             }
@@ -45,8 +44,8 @@ extension ConversationView {
             }
         case .anchor(let entry):
             ThreadAnchor(entry: entry)
-        case .done(let done):
-            ThreadDoneLine(done: done)
+        case .done(let thread):
+            ThreadDoneLine(thread: thread)
         case .yours(let entry):
             VStack(alignment: .trailing, spacing: 6) {
                 if let quote = entry.quotes { QuotedLine(text: quote.text) }
@@ -59,25 +58,17 @@ extension ConversationView {
                         SharedPieces(share: share, hasAttachments: !entry.attachments.isEmpty)
                     }
                     if !entry.attachments.isEmpty {
-                        MessageAttachments(
-                            attachments: entry.attachments, recordings: entry.spoken == nil
-                        ) {
+                        MessageAttachments(attachments: entry.attachments) {
                             await session.bytes(of: $0)
                         }
                     }
                 } footer: {
-                    if let spoken = entry.spoken {
-                        SpokenFooter(spoken: spoken) { await session.bytes(of: $0) }
-                    }
+                    EmptyView()
                 }
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
-            .replySwipe(enabled: entry.position != nil) { reply(to: entry) }
+            .swipeToReply(enabled: entry.position != nil) { reply(to: entry) }
             .contextMenu { threadActions(for: entry) }
-        case .call(let call):
-            CallBlock(
-                call: call, returnToCall: returnToCall(call),
-                deleteAudio: { session.deleteAudio(of: call.id) })
         case .ari(let entry):
             let text = entry.text
             let document = cache.document(entry.id, text)
@@ -88,13 +79,10 @@ extension ConversationView {
                         ReplyView(document: document, position: position)
                             .environment(\.replyActions, replyActions(for: entry, in: conversation))
                     }
-                    if position == .infinity, let recording = RecordingLink.first(in: text) {
-                        TranscriptFold(recording: recording)
-                    }
                     if position == .infinity { footer(for: entry, in: conversation) }
                 }
             }
-            .replySwipe(enabled: entry.position != nil) { reply(to: entry) }
+            .swipeToReply(enabled: entry.position != nil) { reply(to: entry) }
             .contextMenu {
                 threadActions(for: entry)
                 Button("Copy", systemImage: "doc.on.doc") { Pasteboard.copy(entry.text) }
@@ -167,20 +155,14 @@ extension ConversationView {
         }
     }
 
-    func failureLine(turn: TurnID, error: ServerError?, in conversation: Conversation)
+    func failureLine(turn: String, error: String?, in conversation: Conversation)
         -> some View
     {
         FailureLine(
-            message: "Couldn't finish. "
-                + (error?.message ?? "Something went wrong on the server."),
+            message: "Couldn't finish. " + (error ?? "Something went wrong on the server."),
             canTryAgain: !conversation.retriedTurns.contains(turn),
             tryAgain: { session.tryAgain(turn) },
-            details: {
-                sheet = .details(
-                    error
-                        ?? ServerError(code: ErrorCode(rawValue: "unknown"), message: "No details.")
-                )
-            })
+            details: { sheet = .details(error ?? "No details.") })
     }
 }
 

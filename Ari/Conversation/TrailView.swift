@@ -12,9 +12,9 @@ struct TrailView: View {
     /// The runs and steps you've opened, by ``key(run:)`` and ``key(line:)``.
     @Binding var opened: Set<String>
     /// You tapped one of an ask's options.
-    var answer: (Ask, Ask.Option) -> Void = { _, _ in }
+    var answer: (Wire.Ask, String) -> Void = { _, _ in }
     /// A note's Markdown, read once for each text it has rather than on every frame.
-    var document: (MessageID, String) -> ReplyDocument = { ReplyDocument(markdown: $1) }
+    var document: (String, String) -> ReplyDocument = { ReplyDocument(markdown: $1) }
 
     var body: some View {
         let rows = rows
@@ -43,14 +43,14 @@ struct TrailView: View {
         case note(Conversation.Entry)
         case summary(StepRun, isOpen: Bool)
         case line(StepLine)
-        case ask(Ask)
+        case ask(Wire.Ask)
 
         var id: String {
             switch self {
-            case .note(let entry): entry.id.rawValue
+            case .note(let entry): entry.id
             case .summary(let run, _): TrailView.key(run: run)
             case .line(let line): TrailView.key(line: line)
-            case .ask(let ask): "ask " + ask.id.rawValue
+            case .ask(let ask): "ask " + ask.id
             }
         }
 
@@ -122,7 +122,7 @@ struct TrailView: View {
     /// An ask that waits for your answer, lit like a running step.
     private func isWaiting(_ row: Row) -> Bool {
         guard case .ask(let ask) = row else { return false }
-        return ask.outcome == nil && conversation.settling[ask.id] == nil
+        return ask.state == .open && conversation.settling[ask.id] == nil
     }
 
     private func isOpen(_ key: String) -> Bool {
@@ -224,9 +224,6 @@ private struct StepLineView: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
-            if let step = line.steps.last, let handoff = Handoff(step: step) {
-                HandoffAnswer(handoff: handoff)
-            }
             if line.isRunning, !isOpen, let items = line.steps.first?.items {
                 PlanChecklist(items: items)
             }
@@ -255,12 +252,10 @@ private struct StepLineView: View {
 
 /// Everything about a step, in place under its title.
 private struct StepDetails: View {
-    let steps: [Step]
+    let steps: [TrailStep]
 
-    @Environment(Memory.self) private var memory: Memory?
     @Environment(\.motionOpener) private var opener
-    @Environment(\.hidesYou) private var hidesYou
-    @State private var openedPage: PageAddress?
+    @State private var openedPage: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -275,22 +270,20 @@ private struct StepDetails: View {
             }
         }
         .padding(.top, 4)
-        .sheet(item: $openedPage) { address in
+        .sheet(
+            item: Binding(
+                get: { openedPage.map(OpenedPage.init) }, set: { openedPage = $0?.id })
+        ) { page in
             NavigationStack {
-                PageView(memory: memory, address: address)
-                    .navigationDestination(for: PageAddress.self) {
-                        PageView(memory: memory, address: $0)
-                    }
+                MemoryPageView(address: page.id)
             }
             .tint(.ariText)
         }
-        // Hiding You closes a page opened from here.
-        .onChange(of: hidesYou) { _, hidden in
-            if hidden { openedPage = nil }
-        }
     }
 
-    static func hasContent(_ step: Step) -> Bool {
+    private struct OpenedPage: Identifiable { let id: String }
+
+    static func hasContent(_ step: TrailStep) -> Bool {
         if step.detail != nil { return true }
         switch step.kind {
         case .thinking: return !thoughts(of: step).isEmpty
@@ -310,7 +303,7 @@ private struct StepDetails: View {
     }
 
     /// The summary of Ari's thinking, without the bold heading it opens with, already the title.
-    static func thoughts(of step: Step) -> String {
+    static func thoughts(of step: TrailStep) -> String {
         var text = step.summary ?? ""
         if let heading = step.heading, text.hasPrefix("**\(heading)**") {
             text.removeFirst("**\(heading)**".count)
@@ -321,13 +314,13 @@ private struct StepDetails: View {
     /// What a memory step used or changed: an update shows what changed, fetched now, since the
     /// trail never carries a page's words; each page opens.
     @ViewBuilder
-    private func memoryDetails(of step: Step) -> some View {
+    private func memoryDetails(of step: TrailStep) -> some View {
         if step.memoryAction == .updated, let change = step.change {
-            PageChangeView(memory: memory, change: change)
+            PageChangeView(change: change)
         }
         if step.memoryAction != .updated {
             ForEach(step.pages ?? []) { page in
-                if page.address.isPage {
+                if page.isPage {
                     Button(page.title + " ›") { openedPage = page.address }
                         .buttonStyle(.plain)
                         .font(.caption)
@@ -345,7 +338,7 @@ private struct StepDetails: View {
     }
 
     @ViewBuilder
-    private func details(of step: Step) -> some View {
+    private func details(of step: TrailStep) -> some View {
         switch step.kind {
         case .thinking:
             ReplyView(
@@ -385,12 +378,7 @@ private struct StepDetails: View {
         case .imageView:
             if let path = step.path { CodeBox(text: path) }
         case .memory:
-            if hidesYou {
-                // With You hidden, a memory step names its pages and opens nothing.
-                ForEach(step.pages ?? []) { page in Caption(page.title) }
-            } else {
-                memoryDetails(of: step)
-            }
+            memoryDetails(of: step)
         case .motion:
             // The thing itself, opened full screen: the trail never carries its content.
             if let motion = step.motion, let open = opener.open {
@@ -407,7 +395,7 @@ private struct StepDetails: View {
     }
 
     @ViewBuilder
-    private func footer(of step: Step) -> some View {
+    private func footer(of step: TrailStep) -> some View {
         if let detail = step.detail {
             Text(detail).font(.caption).foregroundStyle(.ariSecondary)
         }
@@ -418,7 +406,7 @@ private struct StepDetails: View {
         }
     }
 
-    private static func change(_ file: Step.FileChange) -> String {
+    private static func change(_ file: TrailStep.FileChange) -> String {
         var words: [String] =
             switch file.change {
             case .added: ["added"]
@@ -435,7 +423,7 @@ private struct StepDetails: View {
 
 /// A plan's items, each with where it stands.
 private struct PlanChecklist: View {
-    let items: [Step.PlanItem]
+    let items: [TrailStep.PlanItem]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -472,7 +460,7 @@ private struct PlanChecklist: View {
 /// The mails a step was about. One it read opens onto its words, a few lines until you ask for all
 /// of them; a search's results are a line each: sender, subject, date.
 private struct MailList: View {
-    let mails: [Step.Mail]
+    let mails: [TrailStep.Mail]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -499,7 +487,7 @@ private struct MailList: View {
 
 /// A mail found, in a line.
 private struct MailRow: View {
-    let mail: Step.Mail
+    let mail: TrailStep.Mail
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -508,7 +496,7 @@ private struct MailRow: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 0)
-            Text(MailList.when(mail.date.date))
+            Text(MailList.when(mail.date))
                 .foregroundStyle(.ariTertiary)
                 .fixedSize()
         }
@@ -519,7 +507,7 @@ private struct MailRow: View {
 
 /// A mail read, in a quiet box: who and when, the subject, then its words.
 private struct MailRead: View {
-    let mail: Step.Mail
+    let mail: TrailStep.Mail
 
     @State private var isWhole = false
 
@@ -531,7 +519,7 @@ private struct MailRead: View {
                     .foregroundStyle(.ariSecondary)
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                Text(MailList.when(mail.date.date))
+                Text(MailList.when(mail.date))
                     .font(.caption)
                     .foregroundStyle(.ariTertiary)
                     .fixedSize()
@@ -651,19 +639,19 @@ struct Chevron: View {
 /// like Send. Once answered or cancelled, it settles into a quiet line on the trail, and your answer
 /// is your own message below it.
 private struct AskView: View {
-    let ask: Ask
+    let ask: Wire.Ask
     let settling: Conversation.Settling?
-    let answer: (Ask.Option) -> Void
+    let answer: (String) -> Void
 
     var body: some View {
-        if ask.outcome == nil && settling == nil {
+        if ask.state == .open && settling == nil {
             open
         } else {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Asked: \(ask.question)")
                     .font(.footnote)
                     .foregroundStyle(.ariSecondary)
-                if ask.outcome == .cancelled || settling == .cancelling {
+                if ask.state == .cancelled || settling == .cancelling {
                     Tag(text: "Stopped before you answered")
                 }
             }
@@ -691,14 +679,15 @@ private struct AskView: View {
                 }
                 .textSelection(.enabled)
             }
-            if let pictures = ask.attachments, !pictures.isEmpty {
+            if !ask.attachments.isEmpty {
+                let pictures = ask.attachments.map(\.id)
                 // What would be made public if you agree: shown, not just named.
                 SharedPictures(pictures: pictures)
             }
             if !ask.options.isEmpty {
                 WrappingStack(spacing: 8) {
                     ForEach(ask.options, id: \.label) { option in
-                        OptionButton(option: option) { answer(option) }
+                        OptionButton(option: option) { answer(option.label) }
                     }
                 }
                 let described = ask.options.filter { $0.description != nil }
@@ -730,7 +719,7 @@ private struct AskView: View {
 /// An option under an ask: outlined, in your hand (SF Pro), or filled like Send when it's the
 /// option that goes ahead.
 private struct OptionButton: View {
-    let option: Ask.Option
+    let option: Wire.AskOption
     let action: () -> Void
 
     var body: some View {
@@ -805,10 +794,10 @@ struct WrappingStack: Layout {
 /// Pictures an approval would send out, such as a report's screenshots, small and in a row; tap
 /// one to see it whole.
 private struct SharedPictures: View {
-    let pictures: [AttachmentID]
+    let pictures: [String]
 
     /// The picture open whole.
-    private struct Opened: Identifiable { let id: AttachmentID }
+    private struct Opened: Identifiable { let id: String }
     @State private var opened: Opened?
 
     var body: some View {
@@ -847,7 +836,7 @@ private struct SharedPictures: View {
 
     /// One picture, fitted, fetched from your server.
     private struct Picture: View {
-        let id: AttachmentID
+        let id: String
         let longest: Int
 
         @Environment(\.attachmentBytes) private var bytes

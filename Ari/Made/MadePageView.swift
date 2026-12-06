@@ -10,12 +10,13 @@ import SwiftUI
 struct MadeCardView: View {
     let card: ReplyShape.MadeCard
 
-    @Environment(MadePages.self) private var made: MadePages?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
     @State private var opens = false
 
     var body: some View {
         Group {
-            if let page = made?[card.made] {
+            if let page = store.made[card.made] {
                 Button {
                     opens = true
                 } label: {
@@ -23,13 +24,13 @@ struct MadeCardView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityHint("Opens the page")
-            } else if made?.forgotten.contains(card.made) == true {
+            } else if sync.motionPages.gone.contains(card.made) {
                 Label("This page was forgotten.", systemImage: "doc")
                     .font(.footnote)
                     .foregroundStyle(.ariTertiary)
             } else {
                 ShapePlaceholder()
-                    .task(id: card.made) { _ = try? await made?.detail(card.made) }
+                    .task(id: card.made) { try? await sync.motionPages.openMade(card.made) }
             }
         }
         .fullScreenCover(isPresented: $opens) {
@@ -40,7 +41,7 @@ struct MadeCardView: View {
 
 /// The card's face, as in the chat and on the Made shelf.
 struct MadeCardFace: View {
-    let page: Made
+    let page: Wire.Made
     var showsOpen = true
 
     var body: some View {
@@ -100,11 +101,11 @@ struct MadeCardFace: View {
 
 /// A page's cover: its picture, or Kumo's dots when it has none.
 struct MadeCover: View {
-    let page: Made
+    let page: Wire.Made
     let longest: Int
 
     var body: some View {
-        if let cover = page.cover {
+        if let cover = page.cover.flatMap(Photo.init) {
             FoundPhoto(photo: cover, longest: longest, creditOnTap: false)
         } else {
             ZStack {
@@ -117,8 +118,8 @@ struct MadeCover: View {
 
 enum MadeLook {
     /// "Made just now", or "Updated 2 hours ago" once Kumo has changed it.
-    static func when(_ page: Made) -> String {
-        let ago = page.changedAt.date.formatted(.relative(presentation: .named))
+    static func when(_ page: Wire.Made) -> String {
+        let ago = page.changedAt.formatted(.relative(presentation: .named))
         return page.version > 1 ? "Updated \(ago)" : "Made \(ago)"
     }
 
@@ -134,16 +135,15 @@ enum MadeLook {
 /// A page Kumo made, opened: its cover, where it came from, how far along your ticks are, what Kumo
 /// last changed, its words, then its sections, folding, with things to tick.
 struct MadePageView: View {
-    let id: MadeID
+    let id: String
 
-    @Environment(MadePages.self) private var made: MadePages?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
     @Environment(\.openInChat) private var openInChat
     @Environment(\.openThread) private var openThread
     @State private var open: Set<String>?
-    /// The name of the thread it was made in, once the server has said.
-    @State private var threadName: String?
     @State private var problem: String?
     /// Scrolled past the cover: a strip behind the buttons keeps the words from the clock.
     @State private var isPastCover = false
@@ -151,10 +151,15 @@ struct MadePageView: View {
     var body: some View {
         ZStack(alignment: .top) {
             Color.ariBackground.ignoresSafeArea()
-            if let detail = made?.details[id] {
+            if let detail = sync.motionPages.made[id] {
                 page(detail)
             } else if let problem {
                 Text(problem)
+                    .foregroundStyle(.ariSecondary)
+                    .padding(40)
+                    .frame(maxHeight: .infinity)
+            } else if sync.motionPages.gone.contains(id) {
+                Text("This page was forgotten.")
                     .foregroundStyle(.ariSecondary)
                     .padding(40)
                     .frame(maxHeight: .infinity)
@@ -174,16 +179,15 @@ struct MadePageView: View {
             buttons
         }
         .animation(.easeOut(duration: 0.2), value: isPastCover)
-        .task(id: id) {
-            guard let made else {
-                problem = "Connect to your server to open this page."
-                return
-            }
-            do throws(RequestError) {
-                _ = try await made.detail(id)
+        // Its pictures load wherever it's opened from, not only over the chat.
+        .environment(\.attachmentBytes, AttachmentBytes(sync: sync))
+        // Read again whenever Kumo changes it, or a tick comes from another device.
+        .task(id: store.made[id]?.changedAt) {
+            do throws(ItoProblem) {
+                try await sync.motionPages.openMade(id)
             } catch {
-                if made.details[id] == nil {
-                    problem = "Couldn't open this page: \(error.plainWords)"
+                if sync.motionPages.made[id] == nil {
+                    problem = "Couldn't open this page: \(error.title)"
                 }
             }
         }
@@ -205,7 +209,7 @@ struct MadePageView: View {
                 .accessibilityLabel("Close")
             }
             Spacer()
-            if let detail = made?.details[id] {
+            if let detail = sync.motionPages.made[id] {
                 ShareLink(item: MadeReading.shareText(detail), subject: Text(detail.made.title)) {
                     glyph("square.and.arrow.up")
                 }
@@ -232,7 +236,7 @@ struct MadePageView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 MadeCover(page: detail.made, longest: 1600)
-                    .frame(height: detail.made.cover == nil ? 120 : 250)
+                    .frame(height: detail.cover == nil ? 120 : 250)
                     .clipped()
                     .overlay(alignment: .bottom) {
                         LinearGradient(
@@ -245,8 +249,8 @@ struct MadePageView: View {
                     if let change = MadeReading.latestChange(detail) {
                         LivingNote(change: change)
                     }
-                    if let intro = content.intro {
-                        ReplyView(document: ReplyDocument(markdown: intro), position: .infinity)
+                    if let intro = detail.intro {
+                        ReplyView(document: intro, position: .infinity)
                     }
                     sections(detail, opened: opened)
                     footer(detail.made)
@@ -293,21 +297,23 @@ struct MadePageView: View {
     /// Back to where it was made: "From your thread · V&A guide", which opens the thread, or
     /// "From your chat", at the message Kumo was answering.
     @ViewBuilder
-    private func backLink(_ page: Made) -> some View {
-        if let thread = page.thread, let openThread {
+    private func backLink(_ page: Wire.Made) -> some View {
+        if let thread = page.thread, thread != "main", let openThread {
             Button {
                 dismiss()
                 openThread(thread)
             } label: {
                 backLabel(
-                    ["From your thread", threadName].compactMap(\.self).joined(separator: " · "))
+                    ["From your thread", store.threads[thread]?.title].compactMap(\.self)
+                        .joined(separator: " · "))
             }
             .buttonStyle(.plain)
-            .task(id: thread) { threadName = await made?.threadName(thread) }
-        } else if page.thread == nil, let openInChat {
+        } else if page.thread == nil || page.thread == "main", let position = page.position,
+            let openInChat
+        {
             Button {
                 dismiss()
-                openInChat(page.position)
+                openInChat(position)
             } label: {
                 backLabel("From your chat")
             }
@@ -352,7 +358,7 @@ struct MadePageView: View {
         }
     }
 
-    private func footer(_ page: Made) -> some View {
+    private func footer(_ page: Wire.Made) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             let day = page.forDay.flatMap(MadeLook.day).map { " for \($0)" } ?? ""
             Text("Made by \(LeadName.current)\(day) · on your Made shelf")
@@ -368,7 +374,7 @@ struct MadePageView: View {
     }
 
     private func tick(_ item: MadeItem, _ done: Bool) {
-        Task { _ = await made?.tick(id, item: item.id, done: done) }
+        Task { _ = await sync.motionPages.tick(made: id, item: item.id, done: done) }
     }
 
     /// Each numbered section's number, counting only numbered ones.
@@ -389,7 +395,7 @@ private struct LivingNote: View {
         HStack(alignment: .top, spacing: 10) {
             Circle().fill(Color.ariBone).frame(width: 7, height: 7).padding(.top, 6)
             VStack(alignment: .leading, spacing: 2) {
-                Text("Updated \(change.at.date.formatted(.relative(presentation: .named)))")
+                Text("Updated \(change.at.formatted(.relative(presentation: .named)))")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.ariBone)
                 Text(change.note)
@@ -517,13 +523,14 @@ private struct SectionBody: View {
                     .frame(height: 150)
                     .clipShape(.rect(cornerRadius: 16, style: .continuous))
             }
-            if let text = section.text {
-                ReplyView(document: ReplyDocument(markdown: text), position: .infinity)
+            if let text = detail.texts[section.id] {
+                ReplyView(document: text, position: .infinity)
             }
             ForEach(section.items) { item in
                 ItemRow(
-                    item: item, check: detail.content.check, ticked: detail.state.ticks[item.id],
-                    tick: tick)
+                    item: item, check: detail.content.check,
+                    ticked: detail.state.isTicked(item.id),
+                    tickedAt: detail.state.tickedAt(item.id), tick: tick)
             }
         }
     }
@@ -533,17 +540,19 @@ private struct SectionBody: View {
 private struct ItemRow: View {
     let item: MadeItem
     let check: String?
-    let ticked: Timestamp?
+    let ticked: Bool
+    /// When you ticked it; a tick from before the server kept the time says only "Spotted".
+    let tickedAt: Date?
     let tick: (MadeItem, Bool) -> Void
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             if let check {
                 Button {
-                    tick(item, ticked == nil)
+                    tick(item, !ticked)
                 } label: {
                     ZStack {
-                        if ticked != nil {
+                        if ticked {
                             Circle().fill(Color.ariBone)
                             Image(systemName: "checkmark")
                                 .font(.caption.weight(.heavy))
@@ -556,23 +565,28 @@ private struct ItemRow: View {
                     .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(ticked == nil ? "\(check) it?" : "\(check), take it back")
+                .accessibilityLabel(!ticked ? "\(check) it?" : "\(check), take it back")
             }
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(ticked == nil ? Color.ariText : .ariSecondary)
+                    .foregroundStyle(!ticked ? Color.ariText : .ariSecondary)
                 if let detail = item.detail {
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(ticked == nil ? Color.ariSecondary : .ariTertiary)
+                        .foregroundStyle(!ticked ? Color.ariSecondary : .ariTertiary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if let check {
-                    if let ticked {
-                        Text("\(check) at \(ticked.date.formatted(.dateTime.hour().minute()))")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.ariBone.opacity(0.8))
+                    if ticked {
+                        Text(
+                            tickedAt.map {
+                                "\(check) at \($0.formatted(.dateTime.hour().minute()))"
+                            }
+                                ?? check
+                        )
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.ariBone.opacity(0.8))
                     } else {
                         Button {
                             tick(item, true)
@@ -653,9 +667,11 @@ struct MadeShelfTile: View {
 /// review, such as a CV. A page opens as it does from the chat, with its way back to where it was
 /// made; a document opens in the viewer.
 struct MadeShelfView: View {
-    @Environment(MadePages.self) private var made: MadePages?
-    @State private var opened: MadeID?
-    @State private var document: ShownFile?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
+    @State private var opened: OpenedMade?
+    @State private var document: Wire.ShownFile?
+    @State private var problem: String?
 
     var body: some View {
         ScrollView {
@@ -666,8 +682,11 @@ struct MadeShelfView: View {
                 .font(.footnote)
                 .foregroundStyle(.ariTertiary)
                 .padding(.bottom, 22)
-                if let made, made.shelfCount > 0 {
-                    ForEach(MadeReading.shelf(pages: made.all, documents: made.documents)) {
+                if !store.made.isEmpty || !store.files.isEmpty {
+                    ForEach(
+                        MadeReading.shelf(
+                            pages: Array(store.made.values), documents: Array(store.files.values))
+                    ) {
                         group in
                         Text(group.title)
                             .font(.ariHeading)
@@ -685,8 +704,8 @@ struct MadeShelfView: View {
                         .background(.ariSurface, in: .rect(cornerRadius: 20, style: .continuous))
                         .padding(.bottom, 26)
                     }
-                } else if case .failed(let error) = made?.load {
-                    Text("Couldn't reach your server: \(error.plainWords)")
+                } else if let problem {
+                    Text("Couldn't reach your server: \(problem)")
                         .foregroundStyle(.ariSecondary)
                 } else {
                     Text(
@@ -704,9 +723,10 @@ struct MadeShelfView: View {
         .background(.ariBackground)
         .navigationTitle("Made")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await made?.refresh() }
-        .refreshable { await made?.refresh() }
-        .fullScreenCover(item: $opened) { MadePageView(id: $0) }
+        .environment(\.attachmentBytes, AttachmentBytes(sync: sync))
+        .task { await refresh() }
+        .refreshable { await refresh() }
+        .fullScreenCover(item: $opened) { MadePageView(id: $0.id) }
         .sheet(item: $document) { file in
             DocumentViewer(file: file, version: file.latest)
                 .presentationDetents([.large])
@@ -715,10 +735,28 @@ struct MadeShelfView: View {
         }
     }
 
+    /// Reads the pages and the files again, into the store.
+    private func refresh() async {
+        let store = store
+        await sync.refresh { ito async throws(ItoProblem) in
+            do throws(ItoProblem) {
+                let made = try await ito.listMade()
+                let files = try await ito.listFiles()
+                await MainActor.run {
+                    store.take(made)
+                    store.take(files)
+                }
+            } catch {
+                await MainActor.run { problem = error.title }
+                throw error
+            }
+        }
+    }
+
     private func row(_ item: MadeReading.ShelfItem) -> some View {
         Button {
             switch item {
-            case .page(let page): opened = page.id
+            case .page(let page): opened = OpenedMade(id: page.id)
             case .document(let file): document = file
             }
         } label: {
@@ -734,7 +772,7 @@ struct MadeShelfView: View {
 /// A page on the shelf: its cover, its title, what's in it and when it was made, and Kumo's latest
 /// change.
 private struct MadeShelfRow: View {
-    let page: Made
+    let page: Wire.Made
 
     var body: some View {
         ShelfRowFrame {
@@ -746,7 +784,7 @@ private struct MadeShelfRow: View {
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
             Text(
-                [page.summary, MadeReading.shelfDay(page.madeAt.date)].filter { !$0.isEmpty }
+                [page.summary, MadeReading.shelfDay(page.madeAt)].filter { !$0.isEmpty }
                     .joined(separator: " · ")
             )
             .font(.caption)
@@ -756,7 +794,7 @@ private struct MadeShelfRow: View {
                 HStack(spacing: 6) {
                     Circle().fill(Color.ariBone).frame(width: 5, height: 5)
                     Text(
-                        "Updated \(page.changedAt.date.formatted(.relative(presentation: .named)))")
+                        "Updated \(page.changedAt.formatted(.relative(presentation: .named)))")
                 }
                 .font(.caption)
                 .foregroundStyle(.ariBone)
@@ -767,9 +805,9 @@ private struct MadeShelfRow: View {
 
 /// A file Kumo showed you, on the shelf: its first page, its name, and which version.
 struct DocumentShelfRow: View {
-    let file: ShownFile
+    let file: Wire.ShownFile
 
-    @Environment(\.filesActions) private var actions
+    @Environment(Sync.self) private var sync
     @State private var loaded: Loaded?
 
     var body: some View {
@@ -798,9 +836,7 @@ struct DocumentShelfRow: View {
                 .lineLimit(1)
         }
         .task(id: latest?.attachment.id) {
-            guard let latest, let session = actions.session,
-                let bytes = await session.bytes(of: latest.attachment.id)
-            else { return }
+            guard let latest, let bytes = await sync.bytes(of: latest.attachment.id) else { return }
             loaded = await Loaded.read(bytes, mediaType: latest.attachment.mediaType)
         }
     }

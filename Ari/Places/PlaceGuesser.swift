@@ -20,19 +20,24 @@ final class PlaceGuesser {
     }
 
     /// Looks up the places that want a guess among those loaded, unless a run is going already.
-    func guess(_ places: LifePlaces) {
+    /// Looks up the phone's map for unnamed places that matter, about one a second, and sends each
+    /// guess for you to confirm: not home, with an hour or more there or two visits.
+    func guess(_ all: [Wire.Place], with ito: Ito) {
         guard running == nil, !unsupported else { return }
         let tried = tried
-        let wanted = places.all.filter { $0.wantsGuess && !tried.contains($0.id.rawValue) }
+        let wanted = all.filter {
+            $0.name == nil && $0.guess == nil && !$0.home && ($0.hours >= 1 || $0.visits >= 2)
+                && !tried.contains($0.id)
+        }
         guard !wanted.isEmpty else { return }
         running = Task { [weak self] in
             for place in wanted.prefix(60) {
                 guard !Task.isCancelled, let self, !self.unsupported else { break }
                 if let guess = await Self.nearest(to: place) {
-                    do throws(RequestError) {
-                        try await places.guess(place.id, guess)
+                    do throws(ItoProblem) {
+                        _ = try await ito.guessPlace(guess, place: place.id)
                     } catch {
-                        if case .refused(404, let reason, _) = error, reason == nil {
+                        if error.status == 404, error.problem == nil {
                             // No route for it at all: a server from before guesses.
                             self.unsupported = true
                             break
@@ -53,7 +58,7 @@ final class PlaceGuesser {
     }
 
     /// The point of interest nearest a place's centre, within its spread.
-    static func nearest(to place: Place) async -> PlaceGuess? {
+    static func nearest(to place: Wire.Place) async -> Wire.PlaceGuess? {
         let centre = CLLocationCoordinate2D(latitude: place.latitude, longitude: place.longitude)
         let radius = min(max(Double(place.radius), 40), 150)
         let request = MKLocalPointsOfInterestRequest(center: centre, radius: radius)
@@ -69,7 +74,7 @@ final class PlaceGuesser {
         guard let nearest, nearest.metres <= 5000 else { return nil }
         let category = nearest.item.pointOfInterestCategory?.rawValue
             .replacingOccurrences(of: "MKPOICategory", with: "")
-        return PlaceGuess(
+        return Wire.PlaceGuess(
             name: String(nearest.name.prefix(120)),
             category: category.map { String($0.prefix(64)) },
             metres: Int(nearest.metres.rounded()))
@@ -80,9 +85,9 @@ final class PlaceGuesser {
         Set(defaults.stringArray(forKey: Keys.tried) ?? [])
     }
 
-    private func remember(_ id: PlaceID) {
+    private func remember(_ id: String) {
         var list = defaults.stringArray(forKey: Keys.tried) ?? []
-        list.append(id.rawValue)
+        list.append(id)
         // A few hundred is plenty; the oldest go first.
         defaults.set(Array(list.suffix(800)), forKey: Keys.tried)
     }

@@ -23,15 +23,15 @@ enum DayEntry: Identifiable, Equatable {
 
     var id: String {
         switch self {
-        case .event(let item), .block(let item), .guess(let item): "item:\(item.id.rawValue)"
-        case .checkIn(let plan): "plan:\(plan.id.rawValue)"
+        case .event(let item), .block(let item), .guess(let item): "item:\(item.id)"
+        case .checkIn(let plan): "plan:\(plan.id)"
         }
     }
 
     var start: Date {
         switch self {
-        case .event(let item), .block(let item), .guess(let item): item.start.date
-        case .checkIn(let plan): plan.at.date
+        case .event(let item), .block(let item), .guess(let item): item.start
+        case .checkIn(let plan): plan.at
         }
     }
 
@@ -84,7 +84,7 @@ enum DayReading {
             let last = calendar.date(byAdding: .day, value: days(of: item) - 1, to: first) ?? first
             return start <= last
         }
-        let plans = (desk?.plans ?? []).filter { calendar.isDate($0.at.date, inSameDayAs: start) }
+        let plans = (desk?.plans ?? []).filter { calendar.isDate($0.at, inSameDayAs: start) }
         let entries = (items.map(DayEntry.init) + plans.map(DayEntry.checkIn)).sorted { a, b in
             if a.isAllDay != b.isAllDay { return a.isAllDay }
             return a.start < b.start
@@ -104,13 +104,13 @@ enum DayReading {
     /// how it was written down (UTC or the box's zone), so it's read from midday instead, which
     /// lands on the same date either way.
     static func day(of item: CalendarItem, calendar: Calendar) -> Date {
-        let start = item.allDay ? item.start.date.addingTimeInterval(12 * 3600) : item.start.date
+        let start = item.allDay ? item.start.addingTimeInterval(12 * 3600) : item.start
         return calendar.startOfDay(for: start)
     }
 
     /// How many days an all-day item covers; its end is the morning after its last day.
     static func days(of item: CalendarItem) -> Int {
-        max(1, Int((item.end.date.timeIntervalSince(item.start.date) / 86_400).rounded()))
+        max(1, Int((item.end.timeIntervalSince(item.start) / 86_400).rounded()))
     }
 
     /// Items by name, for a line: "Call with Dana", "Call and Lunch", or "Call and 2 more".
@@ -124,10 +124,10 @@ enum DayReading {
     }
 
     /// The kinds of time Not right? offers.
-    static let corrections: [Activity] = [.working, .building, .people, .chilling]
+    static let corrections: [Wire.Activity] = [.working, .building, .people, .chilling]
 
     /// An activity as a choice: "Seeing people" for people.
-    static func name(_ activity: Activity) -> String {
+    static func name(_ activity: Wire.Activity) -> String {
         switch activity {
         case .working: "Working"
         case .building: "Building"

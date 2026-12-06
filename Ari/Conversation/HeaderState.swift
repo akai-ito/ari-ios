@@ -22,7 +22,7 @@ final class HeaderState {
 
     /// A running turn's clock. No timer ends a turn, so this is what tells you it has gone on long.
     struct Clock: Equatable {
-        let turn: TurnID
+        let turn: String
         /// When it started, by the server; from a snapshot that didn't say, when Ari first saw it.
         var startedAt: Date?
         /// Its status already says why it's quiet, such as reconnecting or tidying up its notes: it
@@ -99,8 +99,10 @@ final class HeaderState {
     }
 
     /// The connection changed: down shows only if it's still down two seconds later.
-    func notice(link: Session.Link, current: @escaping () -> Session.Link) {
-        func isDown(_ link: Session.Link) -> Bool { link == .reconnecting || link == .offline }
+    func notice(link: Sync.Link, current: @escaping () -> Sync.Link) {
+        func isDown(_ link: Sync.Link) -> Bool {
+            if case .offline = link { true } else { false }
+        }
         guard isDown(link) else {
             linkDown = false
             return

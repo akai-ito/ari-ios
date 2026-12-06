@@ -1,16 +1,32 @@
+import AriKit
+import ImageIO
 import SwiftUI
 
-/// Pictures made from bytes, decoded away from the main thread and ready to draw. `UIImage(data:)`
-/// alone only reads a picture's header: decoding waits for the first frame that draws it, on the
-/// main thread, which for a phone-sized picture is a frame's time. Every picture the app makes
-/// from bytes comes from here. (Swift rules)
+/// Pictures from the server, decoded downsampled and off the main thread, and kept while Ito runs:
+/// a picture decoded from bytes at draw time costs a frame on the main thread (AGENTS.md).
 enum Pictures {
+    private static let kept = NSCache<NSString, UIImage>()
+
+    static func image(_ attachment: String, from ito: Ito, side: CGFloat = 600) async -> Image? {
+        if let found = kept.object(forKey: attachment as NSString) { return Image(uiImage: found) }
+        guard let data = try? await ito.getAttachment(attachment: attachment),
+            let decoded = await decoded(data, side: side)
+        else { return nil }
+        kept.setObject(decoded, forKey: attachment as NSString)
+        return Image(uiImage: decoded)
+    }
+
     @concurrent
-    nonisolated static func decoded(_ data: Data) async -> UIImage? {
-        #if os(iOS)
-            await UIImage(data: data)?.byPreparingForDisplay()
-        #else
-            UIImage(data: data)
-        #endif
+    static func decoded(_ data: Data, side: CGFloat) async -> UIImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceThumbnailMaxPixelSize: side * 3,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { return nil }
+        return UIImage(cgImage: image)
     }
 }

@@ -89,7 +89,7 @@ struct PlanRow: View {
                 ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
                 : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 14))
             layout {
-                Text(plan.at.date, format: DeskTime.time)
+                Text(plan.at, format: DeskTime.time)
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.ariTertiary)
                     .frame(minWidth: timeWidth, alignment: .leading)
@@ -120,7 +120,7 @@ struct PlanRow: View {
     /// "Tomorrow · Weekdays at 08:30 · You asked": the day when it isn't today, how it comes back,
     /// and who set it.
     private var meta: String {
-        let day = PlanWords.day(plan.at.date)
+        let day = PlanWords.day(plan.at)
         return ([day, PlanWords.repeats(plan), PlanWords.origin(plan)].compactMap { $0 })
             .joined(separator: " · ")
     }
@@ -146,7 +146,7 @@ struct PlanEditor: View {
         self.plan = plan
         self.session = session
         _what = State(initialValue: plan.what)
-        _at = State(initialValue: plan.at.date)
+        _at = State(initialValue: plan.at)
     }
 
     var body: some View {
@@ -220,12 +220,12 @@ struct PlanEditor: View {
     }
 
     /// What you changed, or `nil` for nothing.
-    private var change: WakeUpChange? {
-        var change = WakeUpChange()
+    private var change: Wire.WakeUpEdit? {
+        var change = Wire.WakeUpEdit()
         if trimmed != plan.what { change.what = trimmed }
-        if abs(at.timeIntervalSince(plan.at.date)) >= 60 { change.at = Timestamp(at) }
-        if oneOff { change.repeat = .some(nil) }
-        return change == WakeUpChange() ? nil : change
+        if abs(at.timeIntervalSince(plan.at)) >= 60 { change.at = at }
+        if oneOff { change.oneOff = true }
+        return change == Wire.WakeUpEdit() ? nil : change
     }
 
     private func save() async {

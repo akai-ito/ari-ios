@@ -1,17 +1,15 @@
 import Foundation
 
-/// What Ari shares with its extensions through its app group: the server's address, the token (in
-/// the group's Keychain), and the outbox that shares wait in until they're sent.
+/// What Ito shares with its extensions: the server's address, its token in the group's Keychain,
+/// and shares that waited for a connection.
 public struct AppGroup: Sendable {
-    /// Such as `group.io.github.akai-ito.ari`.
     public let identifier: String
 
     public init(identifier: String) {
         self.identifier = identifier
     }
 
-    /// The group for this app, or for one of its extensions: named after the app's bundle
-    /// identifier.
+    /// The group for the app, from its bundle id, or from the app's own when an extension asks.
     public static func forThisApp(_ bundle: Bundle = .main) -> AppGroup {
         var identifier = bundle.bundleIdentifier ?? "io.github.akai-ito.ari"
         if bundle.bundleURL.pathExtension == "appex", let dot = identifier.lastIndex(of: ".") {
@@ -20,57 +18,85 @@ public struct AppGroup: Sendable {
         return AppGroup(identifier: "group." + identifier)
     }
 
-    /// The server Ari is connected to, for the extensions to reach it too.
+    public var defaults: UserDefaults? { UserDefaults(suiteName: identifier) }
+
     public var address: ServerAddress? {
-        get {
-            UserDefaults(suiteName: identifier)?.string(forKey: "address")
-                .flatMap { try? ServerAddress($0) }
-        }
-        nonmutating set {
-            UserDefaults(suiteName: identifier)?.set(newValue?.description, forKey: "address")
-        }
+        get { defaults?.string(forKey: "address").flatMap { try? ServerAddress($0) } }
+        nonmutating set { defaults?.set(newValue?.description, forKey: "address") }
     }
 
-    /// Tokens kept where the extensions can read them.
-    public var tokens: KeychainTokenStore {
-        KeychainTokenStore(accessGroup: identifier)
+    public var tokens: KeychainTokenStore { KeychainTokenStore(accessGroup: identifier) }
+
+    /// Where shares wait while the server can't be reached, one file each.
+    public var waitingShares: URL? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)?
+            .appending(path: "Shares", directoryHint: .isDirectory)
     }
 
-    /// Where a share waits until it's sent: by the share extension at once, or by Ari when it
-    /// next opens. `nil` without the app group, as in a build without its entitlement.
-    public func shares() -> OutboxStore? {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: identifier)
-            .map {
-                OutboxStore(directory: $0.appending(path: "Shares", directoryHint: .isDirectory))
-            }
+    /// An Ito for the server the app is paired with, if it is.
+    public func ito() -> Ito? {
+        guard let address, let token = try? tokens.token(for: address) else { return nil }
+        return Ito(address: address, token: token, transport: URLSessionTransport())
     }
 }
 
-/// Sends what waits in the share outbox: its photos and files first, then its messages. Repeating
-/// any of it is safe, so whatever doesn't go simply waits for the next try, by the extension or by
-/// Ari.
-public enum ShareDelivery {
-    /// Returns whether everything went.
-    public static func deliver(_ shares: OutboxStore, with client: ItoClient) async -> Bool {
-        for attachment in shares.attachments() {
+/// A share kept until it can go: its words, link and attachments' bytes.
+public struct WaitingShare: Codable, Sendable {
+    public var share: Wire.NewShare
+    public var files: [File]
+
+    public struct File: Codable, Sendable {
+        public var id: String
+        public var name: String
+        public var type: String
+        public var bytes: Data
+
+        public init(id: String, name: String, type: String, bytes: Data) {
+            self.id = id
+            self.name = name
+            self.type = type
+            self.bytes = bytes
+        }
+    }
+
+    public init(share: Wire.NewShare, files: [File]) {
+        self.share = share
+        self.files = files
+    }
+
+    /// Sends it: its files first, then the share itself. Sending again is safe: both are by id.
+    public func send(with ito: Ito) async throws(ItoProblem) {
+        for file in files {
+            _ = try await ito.putAttachment(
+                file.bytes, type: file.type, attachment: file.id, name: file.name)
+        }
+        _ = try await ito.share(share)
+    }
+
+    public func keep(in folder: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let data = try? Wire.encode(self) {
+            try? data.write(to: folder.appending(path: "\(share.id).json"), options: .atomic)
+        }
+    }
+
+    /// Sends every share that waited; each that goes is forgotten.
+    @concurrent
+    public static func sendWaiting(in folder: URL, with ito: Ito) async {
+        let files =
+            (try? FileManager.default.contentsOfDirectory(
+                at: folder, includingPropertiesForKeys: nil)) ?? []
+        for file in files where file.pathExtension == "json" {
+            guard let data = try? Data(contentsOf: file),
+                let waiting = try? Wire.decodeNow(WaitingShare.self, from: data)
+            else { continue }
             do {
-                _ = try await client.upload(
-                    attachment.id, name: attachment.name, mediaType: attachment.mediaType,
-                    bytes: attachment.bytes)
-                shares.removeAttachment(attachment.id)
+                try await waiting.send(with: ito)
+                try? FileManager.default.removeItem(at: file)
             } catch {
-                // Ari uploads it again, and says why if the server refuses it.
-                return false
+                if error.isTemporary { return }
+                try? FileManager.default.removeItem(at: file)
             }
         }
-        for message in (try? shares.load()) ?? [] {
-            do {
-                _ = try await client.send(message)
-                try? shares.remove(message.id)
-            } catch {
-                return false
-            }
-        }
-        return true
     }
 }

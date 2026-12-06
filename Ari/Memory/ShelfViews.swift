@@ -8,6 +8,7 @@ struct ShelfView: View {
     let memory: Memory?
     let shelf: String
 
+    @Environment(LifePeople.self) private var people: LifePeople?
     @State private var pages: [PageSummary]?
     @State private var problem: String?
     @State private var showsCalendar = false
@@ -60,12 +61,27 @@ struct ShelfView: View {
             #endif
             guard let memory else { return }
             // What the Library last read of the shelf shows at once, while it's asked for.
-            if pages == nil { pages = memory.shelfPages[shelf] }
-            do throws(RequestError) {
-                pages = try await memory.pages(on: shelf)
+            if pages == nil { pages = memory.shelfPages[shelf].map(withCircles) }
+            do throws(ItoProblem) {
+                let read = try await memory.pages(on: shelf)
+                if shelf == "people", people?.people == nil { await people?.refresh() }
+                pages = withCircles(read)
             } catch {
-                if pages == nil { problem = "Couldn't load this shelf: \(error.plainWords)" }
+                if pages == nil { problem = "Couldn't load this shelf: \(error.title)" }
             }
+        }
+    }
+
+    /// A shelf lists people without their circles: each takes the one People lists them under.
+    private func withCircles(_ list: [PageSummary]) -> [PageSummary] {
+        guard shelf == "people", let circles = people?.people?.circles else { return list }
+        let byPage = Dictionary(
+            circles.flatMap { circle in circle.people.map { ($0.id.page.rawValue, circle.name) } },
+            uniquingKeysWith: { first, _ in first })
+        return list.map {
+            PageSummary(
+                address: $0.address, title: $0.title, gist: $0.gist,
+                circle: $0.circle ?? byPage[$0.address], changedAt: $0.changedAt)
         }
     }
 }
@@ -96,7 +112,7 @@ private struct ShelfList: View {
 
     private func rows(_ pages: [PageSummary]) -> some View {
         ForEach(pages) { page in
-            NavigationLink(value: page.address) {
+            NavigationLink(value: PageAddress(page.address)) {
                 Text(page.title).foregroundStyle(.ariText)
             }
         }
@@ -135,7 +151,7 @@ private struct PeopleList: View {
 
     private func rows(_ pages: [PageSummary], group: Bool) -> some View {
         ForEach(pages) { page in
-            NavigationLink(value: page.address) {
+            NavigationLink(value: PageAddress(page.address)) {
                 HStack(spacing: 12) {
                     Monogram(name: page.title, group: group)
                     VStack(alignment: .leading, spacing: 2) {
@@ -187,7 +203,7 @@ private struct JournalList: View {
             ForEach(months) { month in
                 Section {
                     ForEach(month.days, id: \.page.address) { day in
-                        NavigationLink(value: day.page.address) { row(day, in: month) }
+                        NavigationLink(value: PageAddress(day.page.address)) { row(day, in: month) }
                     }
                     .listRowBackground(Color.ariSurface)
                 } header: {
@@ -258,7 +274,7 @@ private struct JournalCalendar: View {
     @ViewBuilder
     private func cell(_ number: Int, in month: ShelfReading.Month) -> some View {
         if let day = month.days.first(where: { $0.day == number }) {
-            NavigationLink(value: day.page.address) {
+            NavigationLink(value: PageAddress(day.page.address)) {
                 VStack(spacing: 3) {
                     Text("\(number)").font(.callout.monospacedDigit()).foregroundStyle(.ariText)
                     Circle().fill(.ariText).frame(width: 5, height: 5)

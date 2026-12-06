@@ -1,251 +1,234 @@
-import AriKit
-import Clocks
 import CoreGraphics
 import Foundation
 import Synchronization
 import Testing
 
+@testable import AriKit
+
 /// Kumo's hands: the live line where a task lives, a takeover from asking for the page to handing
-/// it back, and what your hand on the streamed page sends.
+/// it back, and what your hand on the streamed page sends, as ito-core's browser reads it.
 @MainActor
 @Suite("Kumo's hands")
 struct HandsTests {
-    private static let tablewise = Browser(
-        state: .browsing, line: "On Tablewise: choosing Sat 19:30 · step 6", thread: "h_table",
-        site: "Tablewise", url: "https://www.tablewise.example/kiln/times",
-        doing: "choosing Sat 19:30",
-        step: 6)
+    private static let tablewise = Wire.BrowserState(
+        state: "working", site: "https://www.tablewise.example/kiln/times",
+        step: "choosing Sat 19:30", thread: "h_table")
 
-    private static let login = Browser.Need(kind: .login, why: "Log in, then hand back")
+    private static let needs = Wire.BrowserState(
+        state: "needs_you", need: "login", why: "Log in to Northwind Rail, then hand back",
+        site: "https://northwind-rail.example/login", thread: "h_rail")
+
+    private static let taken = Wire.BrowserState(
+        state: "taken", need: "login", why: "Log in to Northwind Rail, then hand back",
+        site: "https://northwind-rail.example/login", thread: "h_rail")
+
+    /// Waits for the hands to have followed the store.
+    private static func settle(_ done: () -> Bool) async throws {
+        for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(5)) }
+    }
 
     // MARK: - The live line
 
-    @Test("the line says where Kumo is, what it's doing and the step, in the trail and in main")
+    @Test("the line says where Kumo is and what it's doing, and a tap watches it")
     func liveLine() throws {
         let line = try #require(LiveLine(Self.tablewise))
         #expect(line.kind == .browsing)
-        #expect(line.text == "On Tablewise · choosing Sat 19:30 · step 6")
-        #expect(line.detail == "On Tablewise · step 6")
+        #expect(line.text == "On tablewise.example · choosing Sat 19:30")
         #expect(line.hint == "Tap to watch")
-        #expect(line.showsPicture)
-
-        // Back after you had the page.
-        var later = Self.tablewise
-        later.doing = "filling in the checkout"
-        later.step = 7
-        let back = try #require(LiveLine(later, resumed: true))
-        #expect(back.text == "Back on it · filling in the checkout · step 7")
-        #expect(back.detail == "Back on it · step 7")
-
-        // Without the parts, the server's own line.
-        let bare = Browser(state: .browsing, line: "Looking at the menu")
-        #expect(LiveLine(bare)?.text == "Looking at the menu")
+        #expect(LiveLine(Self.tablewise, resumed: true)?.text == "Back on it · choosing Sat 19:30")
+        #expect(LiveLine(Wire.BrowserState(state: "working"))?.text == "Browsing")
     }
 
-    @Test("waiting on you, yours and waiting for a tap each say so; idle has no line")
-    func otherLines() throws {
-        let needs = Browser(
-            state: .needsYou, line: "Needs your hand on Railway", thread: "h_rail", site: "Railway",
-            need: Self.login)
-        #expect(LiveLine(needs)?.kind == .needsYou)
-        #expect(LiveLine(needs)?.text == "Needs your hand on Railway")
-        #expect(LiveLine(needs)?.hint == "Tap to take over")
-        let yours = Browser(state: .yours, site: "Railway")
-        #expect(LiveLine(yours)?.text == "You have the page on Railway")
-        #expect(LiveLine(yours)?.hint == "Tap to go back to it")
-        let waiting = Browser(state: .waiting, site: "Tablewise", card: "k_1")
-        #expect(LiveLine(waiting)?.text == "Waiting for your OK on Tablewise")
-        #expect(LiveLine(waiting)?.showsPicture == false)
-        #expect(LiveLine(.idle) == nil)
-        // A state Ari doesn't know is idle.
-        #expect(LiveLine(Browser(state: BrowserState(rawValue: "dreaming"))) == nil)
+    @Test("needing you and yours each say so; idle, off and unknown have no line")
+    func otherLines() {
+        #expect(LiveLine(Self.needs)?.kind == .needsYou)
+        #expect(LiveLine(Self.needs)?.text == "Log in to Northwind Rail, then hand back")
+        #expect(LiveLine(Self.needs)?.hint == "Tap to take over")
+        #expect(
+            LiveLine(Wire.BrowserState(state: "needs_you", site: "https://kestrel.example/"))?
+                .text == "Needs your hand on kestrel.example")
+        #expect(LiveLine(Self.taken)?.text == "You have the page on northwind-rail.example")
+        #expect(LiveLine(Self.taken)?.hint == "Tap to go back to it")
+        for state in ["idle", "off", "dreaming"] {
+            #expect(LiveLine(Wire.BrowserState(state: state)) == nil)
+        }
     }
 
-    @Test("the line shows only where its task lives")
-    func linePlace() {
-        let hands = Hands(backend: FakeHands())
-        hands.follow(Self.tablewise)
-        #expect(hands.line(in: "h_table")?.detail == "On Tablewise · step 6")
-        #expect(hands.line(in: nil) == nil)
-        #expect(hands.line(in: "h_other") == nil)
-        hands.follow(.idle)
-        #expect(hands.line(in: "h_table") == nil)
+    @Test("the line shows only where its task lives, and is back on it after you hand back")
+    func linePlace() async throws {
+        let store = Store()
+        let hands = Hands(backend: FakeHands(), store: store)
+        store.take(browser: Self.tablewise)
+        try await Self.settle { hands.phase == .browsing }
+        #expect(hands.line(in: "h_table")?.kind == .browsing)
+        #expect(hands.line(in: "main") == nil && hands.line(in: "h_rail") == nil)
+
+        store.take(browser: Self.needs)
+        try await Self.settle { hands.phase == .needsYou }
+        #expect(hands.line(in: "h_rail")?.kind == .needsYou)
+        store.take(browser: Self.taken)
+        try await Self.settle { hands.phase == .yours }
+        #expect(hands.line(in: "h_rail")?.kind == .yours)
+
+        // Handed back, the server is idle until Kumo's next step, there.
+        store.take(browser: Wire.BrowserState(state: "idle"))
+        try await Self.settle { hands.phase == .idle }
+        #expect(hands.line(in: "h_rail") == nil)
+        var next = Self.tablewise
+        next.thread = "h_rail"
+        store.take(browser: next)
+        try await Self.settle { hands.phase == .browsing }
+        #expect(hands.line(in: "h_rail")?.text == "Back on it · choosing Sat 19:30")
+
+        // The task over, the next one isn't back on anything.
+        store.take(browser: Wire.BrowserState(state: "idle"))
+        try await Self.settle { hands.phase == .idle }
+        store.take(browser: next)
+        try await Self.settle { hands.phase == .browsing }
+        #expect(hands.line(in: "h_rail")?.text == "On tablewise.example · choosing Sat 19:30")
     }
 
     // MARK: - Taking over
 
     @Test("a takeover holds the page once the server says it's yours, and only then takes input")
     func takeoverMachine() {
-        var takeover = Takeover(need: Self.login, thread: "h_rail")
+        var takeover = Takeover(need: .login, thread: "h_rail")
         #expect(takeover.phase == .taking && !takeover.acceptsInput)
-        takeover.took(Browser(state: .yours, need: Self.login))
+        // An answer older than the change on its way doesn't fail it.
+        takeover.took(Self.needs)
+        #expect(takeover.phase == .taking)
+        takeover.took(Self.taken)
         #expect(takeover.phase == .holding && takeover.acceptsInput)
+        #expect(takeover.need == .login && takeover.thread == "h_rail")
 
-        // Hand back: in flight, then done.
         let handing = takeover.handBack()
-        #expect(handing)
-        #expect(!takeover.acceptsInput)
+        #expect(handing && !takeover.acceptsInput)
         let again = takeover.handBack()
         #expect(!again, "only once")
         takeover.handedBack()
         #expect(takeover.phase == .handedBack && takeover.isOver)
-
-        // Asked again later.
-        let retaking = takeover.retake()
-        #expect(retaking)
-        takeover.took(Browser(state: .browsing))
-        #expect(takeover.phase == .failed("Kumo still has the page. Try again in a moment."))
     }
 
-    @Test("the page going back by itself ends the takeover; a failed hand back keeps it yours")
-    func leaseRunsOut() {
+    @Test("the page handed back elsewhere ends the takeover; a failed hand back keeps it yours")
+    func pageGoesBack() {
         var takeover = Takeover()
-        takeover.observed(Browser(state: .yours))
+        takeover.observed(Self.taken)
         #expect(takeover.phase == .holding)
-        takeover.observed(Browser(state: .browsing))
+        takeover.observed(Wire.BrowserState(state: "idle"))
         #expect(takeover.phase == .lost("The page went back to Kumo."))
 
-        var ended = Takeover()
-        ended.took(Browser(state: .yours))
-        ended.observed(.idle)
-        #expect(ended.phase == .lost("The task is over."))
+        var stopped = Takeover()
+        stopped.took(Self.taken)
+        stopped.observed(Wire.BrowserState(state: "off"))
+        #expect(stopped.phase == .lost("Kumo's browser stopped."))
 
         var stuck = Takeover()
-        stuck.took(Browser(state: .yours))
+        stuck.took(Self.taken)
         _ = stuck.handBack()
-        stuck.couldNotHandBack("No connection to your server.")
-        #expect(stuck.phase == .holding && stuck.problem == "No connection to your server.")
-        // While handing back, the stream saying browsing isn't the page lost.
+        stuck.couldNotHandBack("Can't reach your server.")
+        #expect(stuck.phase == .holding && stuck.problem == "Can't reach your server.")
+        // While handing back, the state going idle isn't the page lost.
         _ = stuck.handBack()
-        stuck.observed(Browser(state: .browsing))
+        stuck.observed(Wire.BrowserState(state: "idle"))
         #expect(stuck.phase == .handingBack)
     }
 
-    @Test("take over, type, hand back: the line is back on it")
+    @Test("take over, type, hand back: input goes only while the page is yours")
     func takeOverAndHandBack() async throws {
+        let store = Store()
         let backend = FakeHands()
         let socket = FakeSocket()
-        socket.script([.awaitSent(1)])
+        socket.script([.awaitSent(10_000)])
         let hands = Hands(
-            backend: backend, now: { Date(timeIntervalSince1970: 1_000) },
+            backend: backend, store: store,
             makeStream: { _ in BrowserStream(connect: { socket }) })
-        let needs = Browser(
-            state: .needsYou, line: "Needs your hand on Railway", thread: "h_rail", site: "Railway",
-            need: Self.login)
-        hands.follow(needs)
+        store.take(browser: Self.needs)
+        try await Self.settle { hands.phase == .needsYou }
         hands.watch()
-        // Connected before anything goes up: what's sent while it's down is dropped.
         try await Task.sleep(for: .milliseconds(20))
 
         // Before the page is yours, nothing goes up.
         hands.send(.tap(x: 1, y: 1))
-        backend.answer = Browser(state: .yours, thread: "h_rail", site: "Railway", need: Self.login)
+        #expect(hands.takeover == nil)
+
         await hands.takeOver()
         #expect(hands.showsTakeover)
         #expect(hands.takeover?.phase == .holding)
-        #expect(hands.takeover?.need == Self.login)
-        hands.send(.text("maya@home.example"))
-        try await Task.sleep(for: .milliseconds(60))
-        #expect(socket.sent == [.text(BrowserInput.text("maya@home.example").json)])
+        #expect(hands.takeover?.why == "Log in to Northwind Rail, then hand back")
+        #expect(store.browser?.state == "taken")
+        hands.send(.text("mira@example.com"))
+        hands.send(.key(.enter))
+        try await Self.settle { socket.sent.count == 2 }
+        #expect(
+            socket.sent == [
+                .text(BrowserInput.text("mira@example.com").json),
+                .text(BrowserInput.key(.enter).json),
+            ])
 
-        // Leave it with me: the screen goes, the page stays yours.
+        // Leave it with you, then come back to it: the server isn't asked again.
         hands.leave()
         #expect(!hands.showsTakeover && hands.takeover?.phase == .holding)
         await hands.takeOver()
-        #expect(hands.showsTakeover && backend.takes == 2, "coming back moves the lease on")
+        #expect(hands.showsTakeover && backend.calls == ["take"])
 
-        backend.answer = Browser(
-            state: .browsing, thread: "h_rail", site: "Railway", doing: "filling in the checkout",
-            step: 7)
         await hands.handBack()
+        #expect(backend.calls == ["take", "hand back"])
         #expect(!hands.showsTakeover && hands.takeover == nil)
-        #expect(backend.handBacks == 1)
-        #expect(hands.line(in: "h_rail")?.text == "Back on it · filling in the checkout · step 7")
+        #expect(store.browser?.state == "idle")
+        hands.send(.tap(x: 2, y: 2))
+        try await Task.sleep(for: .milliseconds(20))
+        #expect(socket.sent.count == 2, "nothing goes up once it's handed back")
         hands.unwatch()
     }
 
-    @Test("the trail's hand-off says what Kumo needed and how the page came back")
-    func handoffSteps() throws {
-        func step(_ facts: Step.HandoffFacts) -> Step {
-            var step = Step(
-                id: "s_1", turn: "t_1", kind: .handoff, title: "Needed you to log in",
-                at: Timestamp("2026-11-28T08:42:00.000Z")!, position: 4)
-            step.handoff = facts
-            return step
-        }
-        let asked = try #require(Handoff(step: step(.init(need: .login, site: "Railway"))))
-        #expect(asked.asked == "Needed you to log in")
-        #expect(asked.answered == nil, "still waiting on you")
-        let back = try #require(
-            Handoff(
-                step: step(
-                    .init(
-                        need: .login, site: "Railway", answer: "handed_back",
-                        answeredAt: Timestamp("2026-11-28T08:44:10.000Z")))))
-        #expect(back.answered == "You logged in and handed back")
-        #expect(back.at == Timestamp("2026-11-28T08:44:10.000Z")?.date)
-        #expect(
-            Handoff(step: step(.init(need: .captcha, site: "Railway", answer: "stopped")))?.answered
-                == "You stopped the task")
-        #expect(
-            Handoff(step: step(.init(site: "Railway", answer: "lapsed")))?.answered
-                == "The page went back to Kumo")
-        #expect(
-            Handoff(
-                step: Step(
-                    id: "s_2", turn: "t_1", kind: .tool, title: "Used browser",
-                    at: Timestamp("2026-11-28T08:42:00.000Z")!, position: 5)) == nil)
-
-        // Back with Kumo after you had it: "Back on it".
-        let hands = Hands(backend: FakeHands())
-        hands.follow(Browser(state: .yours, thread: "h_rail", need: Self.login))
-        hands.follow(Browser(state: .browsing, thread: "h_rail", site: "Railway", step: 8))
-        #expect(hands.resumed)
-        hands.follow(.idle)
-        #expect(!hands.resumed)
-    }
-
-    @Test("stopping the task ends the takeover; a card's outcome and reference come from the trail")
-    func stopAndSettle() async throws {
-        let backend = FakeHands()
-        backend.answer = Browser(state: .yours, thread: "h_rail")
-        let hands = Hands(backend: backend)
-        await hands.takeOver()
-        #expect(hands.takeover?.phase == .holding)
-        backend.answer = .idle
-        await hands.stopTask()
-        #expect(backend.stops == 1)
-        #expect(!hands.showsTakeover && hands.takeover == nil)
-
-        var step = Step(
-            id: "s_9", turn: "t_1", kind: .commit, title: "Pressed “Book now”",
-            at: Timestamp("2026-11-28T08:50:00.000Z")!, position: 9)
-        step.commit = .init(card: "k_1", title: "Book the 07:42", verb: "Book", outcome: "done")
-        hands.follow(step: step)
-        #expect(
-            hands.state(of: "k_1", on: nil)
-                == .done(reference: nil, at: Timestamp("2026-11-28T08:50:00.000Z")!.date))
-        step.commit?.reference = "FR-7Q2K"
-        hands.follow(step: step)
-        #expect(
-            hands.state(of: "k_1", on: nil)
-                == .done(reference: "FR-7Q2K", at: Timestamp("2026-11-28T08:50:00.000Z")!.date))
-        step.commit = .init(card: "k_2", title: "Again", verb: "Book", outcome: "changed")
-        hands.follow(step: step)
-        #expect(hands.state(of: "k_2", on: nil) == .changed)
-    }
-
     @Test("a takeover the server refuses says why, and can be asked for again")
-    func refusedTakeover() async {
+    func refusedTakeover() async throws {
+        let store = Store()
         let backend = FakeHands()
-        backend.failure = .refused(status: 503, error: nil, retryAfter: nil)
-        let hands = Hands(backend: backend)
+        backend.refuses = true
+        let hands = Hands(backend: backend, store: store)
+        store.take(browser: Self.needs)
+        try await Self.settle { hands.phase == .needsYou }
         await hands.takeOver()
-        #expect(hands.takeover?.phase == .failed("Kumo's browser isn't on."))
-        backend.failure = nil
-        backend.answer = Browser(state: .yours)
+        #expect(hands.takeover?.phase == .failed("The browser has no page open."))
+        backend.refuses = false
         await hands.takeOver()
         #expect(hands.takeover?.phase == .holding)
+    }
+
+    @Test("a page already yours, such as from another device, is held without asking again")
+    func alreadyYours() async throws {
+        let store = Store()
+        let backend = FakeHands()
+        let hands = Hands(backend: backend, store: store)
+        store.take(browser: Self.taken)
+        try await Self.settle { hands.phase == .yours }
+        await hands.takeOver()
+        #expect(hands.takeover?.phase == .holding && backend.calls.isEmpty)
+    }
+
+    @Test("stopping the task ends the takeover without waking Kumo; a failed stop keeps it yours")
+    func stopTask() async throws {
+        let store = Store()
+        let backend = FakeHands()
+        let hands = Hands(backend: backend, store: store)
+        store.take(browser: Self.needs)
+        try await Self.settle { hands.phase == .needsYou }
+        await hands.takeOver()
+        backend.refuses = true
+        await hands.stopTask()
+        #expect(hands.takeover?.phase == .holding)
+        #expect(hands.takeover?.problem == "The browser has no page open.")
+        backend.refuses = false
+        await hands.stopTask()
+        #expect(backend.calls == ["take", "stop"])
+        #expect(!hands.showsTakeover && hands.takeover == nil)
+        try await Self.settle { hands.phase == .idle }
+        store.take(browser: Self.taken)
+        try await Self.settle { hands.phase == .yours }
+        store.take(browser: Wire.BrowserState(state: "idle"))
+        try await Self.settle { hands.phase == .idle }
+        #expect(!hands.resumed)
     }
 
     // MARK: - Your hand on the page
@@ -332,11 +315,11 @@ struct HandsTests {
     @Test("typing, deleting, pasting and fixing a letter mid-word each send what the page needs")
     func typing() {
         #expect(TypedEdit.inputs(from: "", to: "d") == [.text("d")])
-        #expect(TypedEdit.inputs(from: "may", to: "maya@home.example") == [.text("a@home.example")])
-        #expect(TypedEdit.inputs(from: "maya", to: "ma") == [.key(.backspace), .key(.backspace)])
+        #expect(TypedEdit.inputs(from: "mir", to: "mira@home.example") == [.text("a@home.example")])
+        #expect(TypedEdit.inputs(from: "mira", to: "mi") == [.key(.backspace), .key(.backspace)])
         // A whole field replaced, as autofill does.
         #expect(
-            TypedEdit.inputs(from: "dvy", to: "sam")
+            TypedEdit.inputs(from: "leo", to: "sam")
                 == [.key(.backspace), .key(.backspace), .key(.backspace), .text("sam")])
         // A letter fixed mid-word: back over the end, fix it, forward again.
         #expect(
@@ -353,8 +336,8 @@ struct HandsTests {
         var empty = FieldMirror(field: FocusedField(kind: .email, length: 0))
         let typed = empty.change(to: "d")
         #expect(typed == [.fill("d")])
-        let filled = empty.change(to: "maya@home.example")
-        #expect(filled == [.fill("maya@home.example")])
+        let filled = empty.change(to: "mira@home.example")
+        #expect(filled == [.fill("mira@home.example")])
         let cleared = empty.change(to: "")
         #expect(cleared == [.fill("")])
         let nothing = empty.deleteWhenEmpty()
@@ -404,18 +387,17 @@ struct HandsTests {
 
     // MARK: - The stream
 
-    @Test("the stream's frames read as the contract writes them")
+    @Test("the stream's frames read as the server writes them")
     func frames() {
         func event(_ json: String) -> BrowserStreamEvent {
             BrowserStreamEvent(json: Data(json.utf8))
         }
         #expect(
             event(
-                #"{"type":"view","url":"https://railway.example/login","width":390,"height":844,"tab":1,"tabs":2}"#
+                #"{"type":"view","url":"https://northwind-rail.example/login","width":390,"height":844}"#
             )
                 == .view(
-                    PageView(url: "https://railway.example/login", width: 390, height: 844, tabs: 2)
-                ))
+                    PageView(url: "https://northwind-rail.example/login", width: 390, height: 844)))
         #expect(
             event(
                 #"{"type":"focus","field":{"kind":"password","label":"Password","box":{"x":16,"y":302,"width":358,"height":48},"length":0}}"#
@@ -424,69 +406,41 @@ struct HandsTests {
                     FocusedField(
                         kind: .password, label: "Password",
                         box: PageRect(x: 16, y: 302, width: 358, height: 48), length: 0)))
-        #expect(event(#"{"type":"focus"}"#) == .focus(nil))
+        #expect(event(#"{"type":"focus","field":null}"#) == .focus(nil))
         #expect(
-            event(#"{"type":"refused","message":"Take over first."}"#)
-                == .refused("Take over first."))
-        #expect(event(#"{"type":"ended","reason":"Switched off."}"#) == .ended("Switched off."))
+            event(#"{"type":"refused","message":"Take over the page first."}"#)
+                == .refused("Take over the page first."))
         #expect(
-            event(
-                #"{"type":"state","browser":{"state":"yours","lease":{"until":"2026-11-23T17:31:00.000Z"}}}"#
-            )
-                == .state(
-                    Browser(
-                        state: .yours,
-                        lease: Browser.Lease(until: Timestamp("2026-11-23T17:31:00.000Z")!))))
-        #expect(
-            event(
-                #"{"type":"mark","mark":{"box":{"x":20,"y":540,"width":362,"height":48},"label":"Pay £58.40"}}"#
-            )
-                == .mark(
-                    PageMark(
-                        box: PageRect(x: 20, y: 540, width: 362, height: 48), label: "Pay £58.40")
-                ))
-        #expect(event(#"{"type":"mark"}"#) == .mark(nil))
-        #expect(event(#"{"type":"link","state":"reconnecting"}"#) == .live(false))
-        #expect(event(#"{"type":"link","state":"live"}"#) == .live(true))
-        #expect(event(#"{"type":"link","state":"underwater"}"#) == .live(true))
-        #expect(
-            event(
-                #"{"type":"view","url":"https://a.example/","width":402,"height":640,"tab":1,"tabs":1,"display":"headful"}"#
-            )
-                == .view(
-                    PageView(
-                        url: "https://a.example/", width: 402, height: 640, display: "headful")))
+            event(#"{"type":"view","url":"https://a.example/","width":0,"height":0}"#) == .unknown)
         #expect(event(#"{"type":"cursor","x":1}"#) == .unknown)
         #expect(event("not json") == .unknown)
     }
 
-    @Test("what you do goes up as the contract writes it")
+    @Test("what you do goes up as the server reads it")
     func inputs() throws {
-        func object(_ input: BrowserInput) throws -> JSONValue { try JSONValue(data: input.json) }
-        #expect(
-            try object(.tap(x: 100.04, y: 200))
-                == JSONValue(json: #"{"type":"tap","x":100,"y":200}"#))
+        func object(_ input: BrowserInput) throws -> NSDictionary {
+            try #require(try JSONSerialization.jsonObject(with: input.json) as? NSDictionary)
+        }
+        #expect(try object(.tap(x: 100.04, y: 200)) == ["type": "tap", "x": 100, "y": 200])
         #expect(
             try object(.touch(.move, x: 10, y: -3))
-                == JSONValue(json: #"{"type":"touch","phase":"move","x":10,"y":0}"#))
+                == ["type": "touch", "phase": "move", "x": 10, "y": 0])
         #expect(
             try object(.scroll(x: 1, y: 2, dx: 0, dy: -40.25))
-                == JSONValue(json: #"{"type":"scroll","x":1,"y":2,"dx":0,"dy":-40.3}"#))
-        #expect(try object(.text("hi")) == JSONValue(json: #"{"type":"text","text":"hi"}"#))
-        #expect(try object(.fill("")) == JSONValue(json: #"{"type":"fill","text":""}"#))
-        #expect(try object(.key(.enter)) == JSONValue(json: #"{"type":"key","key":"Enter"}"#))
+                == ["type": "scroll", "x": 1, "y": 2, "dx": 0, "dy": -40.3])
+        #expect(try object(.text("hi")) == ["type": "text", "text": "hi"])
+        #expect(try object(.fill("")) == ["type": "fill", "text": ""])
+        #expect(try object(.key(.enter)) == ["type": "key", "key": "Enter"])
+        #expect(try object(.navigate(.reload)) == ["type": "navigate", "action": "reload"])
         #expect(
-            try object(.navigate(.reload))
-                == JSONValue(json: #"{"type":"navigate","action":"reload"}"#))
-        #expect(
-            try object(.navigate(.url("https://railway.example")))
-                == JSONValue(json: #"{"type":"navigate","url":"https://railway.example"}"#))
+            try object(.navigate(.url("https://kestrel.example")))
+                == ["type": "navigate", "url": "https://kestrel.example"])
         #expect(
             try object(.viewport(width: 402, height: 640.04, keyboard: 0))
-                == JSONValue(json: #"{"type":"viewport","width":402,"height":640}"#))
+                == ["type": "viewport", "width": 402, "height": 640])
         #expect(
             try object(.viewport(width: 402, height: 640, keyboard: 336))
-                == JSONValue(json: #"{"type":"viewport","width":402,"height":640,"keyboard":336}"#))
+                == ["type": "viewport", "width": 402, "height": 640, "keyboard": 336])
     }
 
     @Test("what waits to go up joins moves, scrolls and sizes, and never holds a tap behind them")
@@ -511,34 +465,6 @@ struct HandsTests {
         #expect(outbox.isEmpty && outbox.next() == nil)
     }
 
-    @Test("the picture says it isn't live while the server reconnects, and rings the pay button")
-    func reconnecting() async throws {
-        let socket = FakeSocket()
-        socket.script([
-            .message(.text(Data(#"{"type":"link","state":"reconnecting"}"#.utf8))),
-            .message(
-                .text(
-                    Data(
-                        #"{"type":"mark","mark":{"box":{"x":20,"y":540,"width":362,"height":48},"label":"Pay £58.40"}}"#
-                            .utf8))),
-            .awaitSent(1),
-            .message(.text(Data(#"{"type":"link","state":"live"}"#.utf8))),
-            .message(.text(Data(#"{"type":"state","browser":{"state":"browsing"}}"#.utf8))),
-            .awaitSent(10_000),
-        ])
-        let stream = BrowserStream(connect: { socket })
-        stream.start()
-        for _ in 0..<200 where stream.mark == nil { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(stream.isReconnecting)
-        #expect(stream.mark?.label == "Pay £58.40")
-        stream.send(.tap(x: 1, y: 1))
-        for _ in 0..<200 where stream.browser == nil { try await Task.sleep(for: .milliseconds(5)) }
-        #expect(socket.sent == [.text(BrowserInput.tap(x: 1, y: 1).json)])
-        #expect(!stream.isReconnecting)
-        #expect(stream.mark == nil, "the page went back: no ring")
-        stream.close()
-    }
-
     @Test(
         "the live view keeps the latest picture, forgets the focus on another page, and reconnects")
     func stream() async throws {
@@ -547,8 +473,8 @@ struct HandsTests {
             .message(
                 .text(
                     Data(
-                        #"{"type":"view","url":"https://a.example/","width":390,"height":844,"tab":1,"tabs":1}"#
-                            .utf8))),
+                        #"{"type":"view","url":"https://a.example/","width":390,"height":844}"#.utf8
+                    ))),
             .message(.binary(Data([1]))),
             .message(
                 .text(
@@ -563,95 +489,119 @@ struct HandsTests {
             .message(
                 .text(
                     Data(
-                        #"{"type":"view","url":"https://a.example/next","width":390,"height":844,"tab":1,"tabs":1}"#
+                        #"{"type":"view","url":"https://a.example/next","width":390,"height":844}"#
                             .utf8))),
-            .message(.text(Data(#"{"type":"ended","reason":"Switched off."}"#.utf8))),
+            .message(
+                .text(Data(#"{"type":"refused","message":"Take over the page first."}"#.utf8))),
         ])
         let sockets = Mutex([first, second])
-        let stream = BrowserStream(
-            connect: { sockets.withLock { $0.removeFirst() } }, clock: ImmediateClock())
-        var focused: [FocusedField?] = []
-        stream.listen { event in
-            if case .focus(let field) = event { focused.append(field) }
-        }
+        let stream = BrowserStream(connect: { sockets.withLock { $0.removeFirst() } })
         stream.start()
+        for _ in 0..<200 where stream.focus == nil { try await Task.sleep(for: .milliseconds(5)) }
+        #expect(stream.focus?.kind == .email && stream.focus?.length == 4)
         for _ in 0..<200 where stream.endReason == nil {
             try await Task.sleep(for: .milliseconds(5))
         }
-        #expect(stream.endReason == "Switched off.")
+        #expect(stream.endReason == "The browser stopped.", "the server closed it normally")
         #expect(stream.picture == Data([2]) && stream.pictures == 2)
         #expect(stream.view?.url == "https://a.example/next")
-        #expect(
-            focused == [
-                FocusedField(
-                    kind: .email, label: "Email",
-                    box: PageRect(x: 16, y: 200, width: 358, height: 48), length: 4)
-            ])
         #expect(stream.focus == nil, "another page: the field is gone")
+        #expect(stream.refusal == "Take over the page first.")
     }
 
-    @Test("a stream the server refuses says why")
+    @Test("a stream the server turns away, or whose browser is off, says why")
     func refusedStream() async throws {
         let socket = FakeSocket()
-        socket.script([.refused(503)])
+        socket.script([.refused(403)])
         let stream = BrowserStream(connect: { socket })
         stream.start()
         for _ in 0..<100 where stream.endReason == nil {
             try await Task.sleep(for: .milliseconds(5))
         }
-        #expect(stream.endReason == "Kumo's browser isn't on, on your server.")
-    }
+        #expect(stream.endReason == "Your server didn't accept Ari's token.")
 
-    // MARK: - Notifications
-
-    @Test("a takeover notification names what Kumo needs, and where")
-    func notification() throws {
-        let json =
-            #"{"kind":"takeover","text":"Your 08:00 on Friday is in the basket.","thread":"h_rail","thread_title":"Edinburgh tickets","takeover":{"need":"login","site":"Railway"}}"#
-        let notification = try JSONDecoder().decode(PushNotification.self, from: Data(json.utf8))
-        #expect(notification.kind == .takeover)
-        #expect(notification.thread == "h_rail" && notification.threadTitle == "Edinburgh tickets")
-        let takeover = try #require(notification.takeover)
-        #expect(takeover.title == "Kumo needs you to log into Railway")
-        #expect(
-            PushNotification.Takeover(need: .payment, site: "Railway").title
-                == "Kumo needs you to press Pay on Railway")
-        #expect(PushNotification.Takeover(need: .code).title == "Kumo needs a code from you")
-        #expect(
-            PushNotification.Takeover(need: BrowserNeedKind(rawValue: "selfie")).title
-                == "Kumo needs your hand")
+        let off = FakeSocket()
+        off.script([.closed(4503)])
+        let offStream = BrowserStream(connect: { off })
+        offStream.start()
+        for _ in 0..<100 where offStream.endReason == nil {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        #expect(offStream.endReason == "Kumo's browser isn't on, on your server.")
     }
 }
 
-/// The server's side of Kumo's hands, answering as told.
-final class FakeHands: HandsBackend, @unchecked Sendable {
-    var answer = Browser(state: .yours)
-    var failure: RequestError?
-    private(set) var takes = 0
-    private(set) var handBacks = 0
-    private(set) var stops = 0
+/// The server's browser, as the hands reach it.
+private final class FakeHands: HandsBackend, @unchecked Sendable {
+    private let state = Mutex<(calls: [String], refuses: Bool)>(([], false))
 
-    func takeOver() async throws(RequestError) -> Browser {
-        takes += 1
-        if let failure { throw failure }
-        return answer
+    private static let noPage = ItoProblem.refused(
+        status: 502,
+        problem: Wire.Problem(title: "The browser has no page open.", status: 502, code: .upstream),
+        retryAfter: nil)
+
+    var calls: [String] { state.withLock { $0.calls } }
+    var refuses: Bool {
+        get { state.withLock { $0.refuses } }
+        set { state.withLock { $0.refuses = newValue } }
     }
 
-    func handBack() async throws(RequestError) -> Browser {
-        handBacks += 1
-        if let failure { throw failure }
-        return answer
+    func takeOver() async throws(ItoProblem) -> Wire.BrowserState {
+        if refuses { throw Self.noPage }
+        state.withLock { $0.calls.append("take") }
+        return Wire.BrowserState(state: "taken", site: "https://northwind-rail.example/login")
     }
 
-    func stopTask() async throws(RequestError) -> Browser {
-        stops += 1
-        if let failure { throw failure }
-        return answer
+    func handBack() async throws(ItoProblem) -> Wire.BrowserState {
+        state.withLock { $0.calls.append("hand back") }
+        return Wire.BrowserState(state: "idle")
     }
 
-    func openStream() -> any WebSocketChannel {
-        let socket = FakeSocket()
-        socket.script([.awaitSent(10_000)])
-        return socket
+    func stopTask() async throws(ItoProblem) -> Wire.BrowserState {
+        if refuses { throw Self.noPage }
+        state.withLock { $0.calls.append("stop") }
+        return Wire.BrowserState(state: "idle")
     }
+
+    func openStream() -> any WebSocketChannel { FakeSocket() }
+}
+
+/// A socket that plays a script: messages, then how it closes.
+private final class FakeSocket: WebSocketChannel, @unchecked Sendable {
+    enum Step {
+        case message(WebSocketMessage)
+        case closed(Int)
+        case refused(Int)
+        /// Stays open until Ari has sent this many frames.
+        case awaitSent(Int)
+    }
+
+    private let steps = Mutex<[Step]>([])
+    private let outbox = Mutex<[WebSocketMessage]>([])
+
+    var sent: [WebSocketMessage] { outbox.withLock { $0 } }
+
+    func script(_ steps: [Step]) {
+        self.steps.withLock { $0 = steps }
+    }
+
+    func send(_ message: WebSocketMessage) async throws {
+        outbox.withLock { $0.append(message) }
+    }
+
+    func receive() async throws -> WebSocketMessage {
+        // A beat between frames, so what the stream sends in between can go.
+        try await Task.sleep(for: .milliseconds(5))
+        let step = steps.withLock { $0.isEmpty ? Step.closed(1000) : $0.removeFirst() }
+        switch step {
+        case .message(let message): return message
+        case .closed(let code): throw WebSocketClosed(code: code)
+        case .refused(let status): throw WebSocketRefused(status: status)
+        case .awaitSent(let count):
+            while sent.count < count { try await Task.sleep(for: .milliseconds(5)) }
+            return try await receive()
+        }
+    }
+
+    func close(code: Int) {}
 }

@@ -83,7 +83,7 @@ struct OtherView: View {
     let detail: MotionDetail
     let other: OtherMatter
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Sync.self) private var sync
 
     var body: some View {
         MotionPage {
@@ -134,7 +134,7 @@ struct OtherView: View {
         let done = detail.state[OtherMatter.todoList]?[todo.id]?.done ?? todo.done
         return Button {
             Task {
-                _ = await motions?.tick(
+                _ = await sync.motionPages.tick(
                     detail.motion.id, list: OtherMatter.todoList, item: todo.id, done: !done)
             }
         } label: {

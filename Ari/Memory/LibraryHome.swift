@@ -8,7 +8,7 @@ import SwiftUI
 struct LibraryHome: View {
     let memory: Memory
 
-    @Environment(MadePages.self) private var made: MadePages?
+    @Environment(Store.self) private var store
 
     var body: some View {
         ScrollView {
@@ -16,7 +16,7 @@ struct LibraryHome: View {
                 OfflineLine()
                 switch memory.load {
                 case .failed(let error):
-                    Text("Couldn't reach your server: \(error.plainWords)")
+                    Text("Couldn't reach your server: \(error.title)")
                         .foregroundStyle(.ariSecondary)
                 case .loading:
                     ProgressView().frame(maxWidth: .infinity)
@@ -30,7 +30,7 @@ struct LibraryHome: View {
                     inMind
                     ChaptersRow(memory: memory)
                     LearntLately(lines: memory.learnt)
-                    if !memory.shelves.isEmpty || (made?.shelfCount ?? 0) > 0 { shelves }
+                    if !memory.shelves.isEmpty || madeCount > 0 { shelves }
                 }
             }
             .padding(.horizontal, 20)
@@ -74,12 +74,15 @@ struct LibraryHome: View {
                     ShelfTile(shelf: shelf)
                 }
                 // What Kumo made you, beside what it knows.
-                if let made, made.shelfCount > 0 {
-                    MadeShelfTile(count: made.shelfCount)
+                if madeCount > 0 {
+                    MadeShelfTile(count: madeCount)
                 }
             }
         }
     }
+
+    /// The pages Kumo made you and the documents it showed you, on the Made shelf.
+    private var madeCount: Int { store.made.count + store.files.count }
 
     /// The shelves you'll reach for most first.
     private static func ordered(_ shelves: [Shelf]) -> [Shelf] {
@@ -94,8 +97,8 @@ struct LibraryHome: View {
         shelf.prefix(1).uppercased() + shelf.dropFirst()
     }
 
-    static func ago(_ time: Timestamp) -> String {
-        time.date.formatted(.relative(presentation: .named))
+    static func ago(_ time: Date) -> String {
+        time.formatted(.relative(presentation: .named))
     }
 }
 
@@ -114,9 +117,11 @@ private struct NowCard: View {
                         .tracking(1.4)
                         .foregroundStyle(.ariTertiary)
                     Spacer()
-                    Text(ChapterReading.freshness(page.changedAt))
-                        .font(.caption)
-                        .foregroundStyle(.ariTertiary)
+                    if let changed = page.changedAt {
+                        Text(ChapterReading.freshness(changed))
+                            .font(.caption)
+                            .foregroundStyle(.ariTertiary)
+                    }
                 }
                 Text(Self.excerpt(page))
                     .font(.ariBody)

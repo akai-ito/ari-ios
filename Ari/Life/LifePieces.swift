@@ -435,9 +435,9 @@ struct DayStrip: View {
     static func hours(_ day: PlaceDay) -> [ClosedRange<Double>] {
         guard let start = LifeCalendar.date(day.day) else { return [] }
         return day.stops.compactMap { stop in
-            let from = stop.arrivedAt.map { $0.date.timeIntervalSince(start) / 3600 } ?? 0
+            let from = stop.arrivedAt.map { $0.timeIntervalSince(start) / 3600 } ?? 0
             let to =
-                stop.departedAt.map { $0.date.timeIntervalSince(start) / 3600 }
+                stop.departedAt.map { $0.timeIntervalSince(start) / 3600 }
                 ?? from + Double(stop.minutes) / 60
             let a = max(0, from)
             let b = min(24, max(a, to))

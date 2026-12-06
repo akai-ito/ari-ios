@@ -1,16 +1,15 @@
 import AriKit
 import SwiftUI
 
-/// Settings › Kumo, under the lead's own name: what it's called, and where it thinks you are.
+/// Settings › Kumo, under the lead's own name: what it's called, where it thinks you are, and
+/// whether it may compact a long chat to keep going.
 struct KumoSettings: View {
+    let session: Session
     let model: AppModel
-    let client: ItoClient?
 
     @State private var renaming = false
-    /// The name just saved, until the server's info catches up.
-    @State private var saved: String?
 
-    private var name: String { saved ?? model.server?.leadName ?? LeadName.current }
+    private var name: String { session.store.settings?.leadName ?? LeadName.current }
 
     var body: some View {
         Section {
@@ -20,15 +19,13 @@ struct KumoSettings: View {
                 LabeledContent("Name", value: name)
                     .foregroundStyle(.ariText)
             }
-            .disabled(client == nil)
+            .disabled(session.store.settings == nil)
             .sheet(isPresented: $renaming) {
                 RenameSheet(
                     title: "\(name)'s name", original: name,
                     footer: "What \(name) answers to, from its next message."
-                ) { (newName: String) throws(RequestError) in
-                    guard let client else { throw .network(.userAuthenticationRequired) }
-                    saved = try await client.renameLead(to: newName).name
-                    model.refreshServer()
+                ) { (newName: String) throws(ItoProblem) in
+                    try await session.saveSettings { $0.leadName = newName }
                 }
             }
             LabeledContent("Where you are", value: whereabouts)
@@ -45,23 +42,31 @@ struct KumoSettings: View {
             case .allowed:
                 EmptyView()
             }
+            if let settings = session.store.settings {
+                Toggle(
+                    "Compacts long chats",
+                    isOn: Binding(
+                        get: { settings.compaction.allowed },
+                        set: { on in
+                            Task { try? await session.saveSettings { $0.compaction.allowed = on } }
+                        }))
+            }
         } header: {
             Text(name)
         } footer: {
             Text(
                 "Your phone tells \(name) its time zone, and its town when you allow location, "
                     + "for the weather on your Desk and so \(name) follows you when you travel. "
-                    + "Only Places, when you turn them on, sends more.")
+                    + "Only Places, when you turn them on, sends more. Compacting lets a long chat "
+                    + "go on by summing up its start.")
         }
         .listRowBackground(Color.ariSurface)
     }
 
-    /// What the box keeps: "London · Europe/London", the time zone alone, or "Not yet".
+    /// What the phone says: "London · Europe/London", or the time zone alone.
     private var whereabouts: String {
-        guard let kept = model.server?.whereabouts else {
-            return model.server?.timeZone ?? "Not yet"
-        }
-        return [kept.area?.name, kept.timeZone].compactMap { $0 }.joined(separator: " · ")
+        [model.whereabouts.town, TimeZone.current.identifier].compactMap { $0 }
+            .joined(separator: " · ")
     }
 }
 
@@ -70,7 +75,7 @@ struct RenameSheet: View {
     let title: String
     let original: String
     var footer: String?
-    let save: (String) async throws(RequestError) -> Void
+    let save: (String) async throws(ItoProblem) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var name: String
@@ -80,7 +85,7 @@ struct RenameSheet: View {
 
     init(
         title: String, original: String, footer: String? = nil,
-        save: @escaping (String) async throws(RequestError) -> Void
+        save: @escaping (String) async throws(ItoProblem) -> Void
     ) {
         self.title = title
         self.original = original
@@ -134,11 +139,11 @@ struct RenameSheet: View {
         saving = true
         problem = nil
         defer { saving = false }
-        do throws(RequestError) {
+        do throws(ItoProblem) {
             try await save(trimmed)
             dismiss()
         } catch {
-            problem = "Couldn't rename it: \(error.plainWords)"
+            problem = "Couldn't rename it: \(error.title)"
         }
     }
 }

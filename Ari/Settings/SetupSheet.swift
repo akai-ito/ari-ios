@@ -43,6 +43,8 @@ struct SetupSheet: View {
                     steps
                     if !current.typedFields.isEmpty {
                         inputs
+                    }
+                    if !current.typedFields.isEmpty, capabilities.canCheck {
                         HStack(spacing: 12) {
                             Button("Test connection") { Task { await testConnection() } }
                                 .buttonStyle(SetupPill())
@@ -289,13 +291,13 @@ struct SetupSheet: View {
             UIPasteboard.general.string = started.code
             connection = started
         } catch {
-            problem = "Couldn't start connecting: \(error.plainWords)"
+            problem = "Couldn't start connecting: \(error.title)"
         }
     }
 
     /// Asks your box every couple of seconds until the field is set, or the code expires.
     private func waitForConnection(_ name: String, until started: CapabilityConnection) async {
-        while !Task.isCancelled, Date.now < started.expiresAt.date {
+        while !Task.isCancelled, Date.now < started.expiresAt {
             try? await Task.sleep(for: .seconds(2))
             await capabilities.refresh()
             if current.fields.first(where: { $0.name == name })?.set == true {
@@ -356,7 +358,7 @@ struct SetupSheet: View {
             check = try await capabilities.check(capability.id, values: changes)
         } catch {
             check = nil
-            problem = "Couldn't test it: \(error.plainWords)"
+            problem = "Couldn't test it: \(error.title)"
         }
     }
 
@@ -369,7 +371,7 @@ struct SetupSheet: View {
             if saved.state == .off { try await capabilities.setOn(capability.id, true) }
             dismiss()
         } catch {
-            problem = "Couldn't save: \(error.plainWords)"
+            problem = "Couldn't save: \(error.title)"
         }
     }
 

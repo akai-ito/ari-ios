@@ -38,9 +38,6 @@ struct DeskCardView: View {
                 card: card, context: context, presentation: presentation, answer: answer)
         case .offer:
             OfferCardView(card: card, context: context, presentation: presentation, answer: answer)
-        case .commit:
-            CommitCardView(
-                card: card, context: context, presentation: presentation, answer: answer)
         default:
             UnknownCardView(card: card, presentation: presentation)
         }
@@ -140,7 +137,7 @@ struct UnknownCardView: View {
                 ForEach(DeskSamples.allCards) { card in
                     DeskCardView(card: card, context: DeskSamples.context(card)) { _ in
                         try await Task.sleep(for: .seconds(1))
-                        throw RequestError.network(.notConnectedToInternet)
+                        throw ItoProblem.network(.notConnectedToInternet)
                     }
                 }
             }

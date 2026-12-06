@@ -470,17 +470,20 @@ struct DeskItems: Equatable {
     }
 
     var session: Session?
-    var place: ThreadID?
+    var place: String?
 
-    func card(_ id: CardID) -> Lookup {
-        guard let desk = session?.desk else { return .loading }
-        return desk.waiting.first { $0.id == id }.map { .waiting($0) } ?? .settled
+    func card(_ id: String) -> Lookup {
+        guard let session else { return .loading }
+        guard let card = session.store.cards[id] else {
+            return session.store.cards.isEmpty ? .loading : .settled
+        }
+        return .waiting(session.deskCard(card))
     }
 
     var canAnswer: Bool { session != nil }
 
-    func answer(_ card: CardID, _ answer: CardAnswer) async throws {
-        try await session?.answer(card, answer, in: place)
+    func answer(_ card: String, _ answer: CardAnswer) async throws {
+        try await session?.answer(card, answer)
     }
 
     static func == (a: DeskItems, b: DeskItems) -> Bool {
@@ -499,7 +502,6 @@ struct DeskItemCard: View {
     let item: ReplyShape.DeskItem
 
     @Environment(\.deskItems) private var desk
-    @Environment(Hands.self) private var hands: Hands?
 
     var body: some View {
         switch desk.card(item.card) {
@@ -509,14 +511,7 @@ struct DeskItemCard: View {
             }
             .disabled(!desk.canAnswer)
         case .settled:
-            // A one-tap card you pressed keeps its still, and says what you did.
-            if let card = hands?.commits[item.card],
-                let state = hands?.state(of: item.card, on: nil)
-            {
-                CommitCardView(card: card, state: state) { _ in }
-            } else {
-                settled
-            }
+            settled
         case .loading:
             ShapePlaceholder()
         }

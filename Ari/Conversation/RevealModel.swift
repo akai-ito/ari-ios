@@ -9,9 +9,9 @@ import SwiftUI
 @MainActor @Observable
 final class RevealModel {
     @ObservationIgnored private(set) var reveal = Reveal()
-    @ObservationIgnored private var positions: [MessageID: Shown] = [:]
+    @ObservationIgnored private var positions: [String: Shown] = [:]
     /// Messages that have ended and are fully on screen: they never move again.
-    @ObservationIgnored private var settled: Set<MessageID> = []
+    @ObservationIgnored private var settled: Set<String> = []
 
     /// Whether anything is still being revealed.
     private(set) var isRevealing = false
@@ -87,7 +87,7 @@ struct RevealDriver: View {
     let model: RevealModel
     let session: Session
     /// The main chat, or the thread on screen.
-    var place: ThreadID?
+    var place: String?
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !model.isRevealing)) {

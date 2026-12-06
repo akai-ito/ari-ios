@@ -16,6 +16,9 @@ public struct PageGeometry: Sendable, Equatable {
     /// How far the picture is shifted up, in points.
     public var shift: Double
 
+    /// The server's browser starts at a phone's size, until the stream says the page's view.
+    public static let phone = CGSize(width: 390, height: 844)
+
     public init(page: CGSize, width: Double, shift: Double = 0) {
         self.page = page
         self.width = width

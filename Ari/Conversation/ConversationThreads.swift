@@ -15,7 +15,7 @@ extension ConversationView {
         guard let place else { return nil }
         if let anchor = conversation.anchor { return Conversation.Entry(anchor) }
         guard let replied = session.drafts[place] ?? nil else { return nil }
-        return session.conversation[replied]
+        return session.conversation(in: nil)[replied]
     }
 
     /// Replying to a message: in the main chat, it opens the thread under it, or starts one; in a
@@ -47,13 +47,13 @@ extension ConversationView {
     /// The thread's ⋯ menu: done, or open again.
     func markDone(_ isDone: Bool) {
         guard let place else { return }
-        Task { try? await session.change(place, ThreadChange(state: isDone ? .done : .open)) }
+        Task { await session.setDone(place, isDone) }
     }
 
     func rename(to title: String) {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let place, !trimmed.isEmpty else { return }
-        Task { try? await session.change(place, ThreadChange(title: trimmed)) }
+        Task { await session.rename(place, to: trimmed) }
     }
 
     /// Where a message can go, and which messages can go: the main chat and the other open threads.
@@ -62,62 +62,12 @@ extension ConversationView {
         let movable = conversation.entries.filter { $0.isShown && $0.position != nil }
         return MoveSheet(
             messages: movable.reversed(), chosen: request.chosen,
-            destinations: session.conversation.openThreads.filter { $0.id != here },
+            destinations: session.conversation(in: nil).openThreads.filter { $0.id != here },
             isInMainChat: place == nil
         ) { entry, destination in
-            Task { try? await session.move(entry.id, to: destination) }
+            Task { await session.move(entry.id, to: destination) }
         }
         .presentationDetents([.medium, .large])
         .presentationBackground(.ariBackground)
-    }
-}
-
-extension View {
-    /// Swiping a message to the left replies to it, as Messages does; a little give shows it's
-    /// coming. Mostly-vertical drags stay the scroll view's.
-    func replySwipe(enabled: Bool, reply: @escaping () -> Void) -> some View {
-        modifier(ReplySwipe(isEnabled: enabled, reply: reply))
-    }
-}
-
-private struct ReplySwipe: ViewModifier {
-    let isEnabled: Bool
-    let reply: () -> Void
-    @State private var offset: CGFloat = 0
-    @State private var replied = 0
-
-    private static let reach: CGFloat = 60
-
-    func body(content: Content) -> some View {
-        content
-            .offset(x: offset)
-            .overlay(alignment: .trailing) {
-                if offset < -12 {
-                    Image(systemName: "arrowshape.turn.up.left")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(offset <= -Self.reach ? Color.ariBone : .ariTertiary)
-                        .offset(x: 28)
-                        .accessibilityHidden(true)
-                }
-            }
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 24)
-                    .onChanged { drag in
-                        guard isEnabled,
-                            abs(drag.translation.width) > abs(drag.translation.height) * 2
-                        else { return }
-                        offset = max(-Self.reach * 1.3, min(0, drag.translation.width))
-                    }
-                    .onEnded { _ in
-                        if offset <= -Self.reach {
-                            replied += 1
-                            reply()
-                        }
-                        withAnimation(.spring(duration: 0.25)) { offset = 0 }
-                    },
-                isEnabled: isEnabled
-            )
-            .sensoryFeedback(.impact(weight: .light), trigger: replied)
-            .accessibilityAction(named: "Reply") { reply() }
     }
 }

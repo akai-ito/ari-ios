@@ -116,7 +116,6 @@
                         model.reveal = Self.reveal
                     }
                 },
-                talk: {},
                 answer: { id, _ in try await next(after: id) },
                 skip: { id in try await next(after: id) },
                 confirm: { _ in try await Task.sleep(for: .milliseconds(500)) },

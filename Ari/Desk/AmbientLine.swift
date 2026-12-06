@@ -23,14 +23,14 @@ struct AmbientLine: View {
     private var words: String {
         let weather = "\(ambient.temperature)° \(Self.name(ambient.condition))"
         var parts = [ambient.place, weather].compactMap { $0 }
-        if ambient.isDay { parts.append("sunset \(ambient.sunset.date.formatted(DeskTime.time))") }
+        if ambient.isDay { parts.append("sunset \(ambient.sunset.formatted(DeskTime.time))") }
         return parts.joined(separator: " · ")
     }
 
     private var spoken: String {
         let place = ambient.place.map { "In \($0), " } ?? ""
         let sunset =
-            ambient.isDay ? ", sunset at \(ambient.sunset.date.formatted(DeskTime.time))" : ""
+            ambient.isDay ? ", sunset at \(ambient.sunset.formatted(DeskTime.time))" : ""
         return "\(place)\(ambient.temperature) degrees, \(Self.name(ambient.condition))\(sunset)"
     }
 

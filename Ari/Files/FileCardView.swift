@@ -9,11 +9,16 @@ import SwiftUI
 struct FileCardView: View {
     let card: ReplyShape.FileCard
 
-    @Environment(\.filesActions) private var actions
-    @State private var file: ShownFile?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
+    /// The file as the server last answered, until the store has it.
+    @State private var fetched: Wire.ShownFile?
     @State private var gone = false
     @State private var document: Loaded?
     @State private var opens = false
+
+    /// The store's copy follows the change stream; the fetched one fills in until it has one.
+    private var file: Wire.ShownFile? { store.files[card.file] ?? fetched }
 
     var body: some View {
         Group {
@@ -47,7 +52,7 @@ struct FileCardView: View {
         .accessibilityHint("Opens it")
     }
 
-    private var version: ShownFile.Version? { file?.version(card.version) }
+    private var version: Wire.FileVersion? { file?.version(card.version) }
 
     private var latest: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -107,7 +112,7 @@ struct FileCardView: View {
                 Color.ariLine.opacity(0.7), lineWidth: 1))
     }
 
-    private func older(_ file: ShownFile) -> some View {
+    private func older(_ file: Wire.ShownFile) -> some View {
         HStack(spacing: 12) {
             Group {
                 if let thumbnail = document?.thumbnail {
@@ -146,23 +151,23 @@ struct FileCardView: View {
         return parts.joined(separator: " · ")
     }
 
-    static func kind(of attachment: Attachment) -> String {
+    static func kind(of attachment: Wire.Attachment) -> String {
         let ext = (attachment.name as NSString).pathExtension.uppercased()
         if attachment.mediaType == "application/pdf" { return "PDF" }
-        return ext.isEmpty ? UploadLimits.sizeWords(attachment.size) : ext
+        return ext.isEmpty ? attachment.size.formatted(.byteCount(style: .file)) : ext
     }
 
     private func load() async {
-        guard let session = actions.session else { return }
-        do {
-            let shown = try await session.shownFile(card.file, refresh: file == nil)
-            file = shown
-            guard let version = shown.version(card.version) else { return }
-            if let bytes = await session.bytes(of: version.attachment.id) {
-                document = await Loaded.read(bytes, mediaType: version.attachment.mediaType)
+        if store.files[card.file] == nil {
+            do throws(ItoProblem) {
+                fetched = try await sync.ito.getFile(file: card.file)
+            } catch {
+                if error.status == 404 { gone = true }
             }
-        } catch {
-            if error.status == 404 { gone = true }
+        }
+        guard let version = file?.version(card.version) else { return }
+        if let bytes = await sync.bytes(of: version.attachment.id) {
+            document = await Loaded.read(bytes, mediaType: version.attachment.mediaType)
         }
     }
 }
@@ -186,22 +191,23 @@ nonisolated struct Loaded: @unchecked Sendable {
 /// The file open over its thread: its pages to scroll and pinch, which version, share, and Use in
 /// draft, which asks Kumo to attach exactly this version to the draft it's for. Kumo never sends.
 struct DocumentViewer: View {
-    let file: ShownFile
+    let file: Wire.ShownFile
     @State var version: Int
 
     @Environment(\.filesActions) private var actions
+    @Environment(Sync.self) private var sync
     @Environment(\.dismiss) private var dismiss
     @State private var document: Loaded?
     @State private var page = 1
     @State private var shared: URL?
     @State private var looking: URL?
 
-    init(file: ShownFile, version: Int) {
+    init(file: Wire.ShownFile, version: Int) {
         self.file = file
         _version = State(initialValue: version)
     }
 
-    private var current: ShownFile.Version? { file.version(version) }
+    private var current: Wire.FileVersion? { file.version(version) }
 
     var body: some View {
         NavigationStack {
@@ -240,7 +246,7 @@ struct DocumentViewer: View {
     private var title: some View {
         Menu {
             Picker("Version", selection: $version) {
-                ForEach(file.versions.reversed(), id: \.version) { each in
+                ForEach(file.ordered.reversed(), id: \.version) { each in
                     Text(
                         each.note.map { "Version \(each.version): \($0)" }
                             ?? "Version \(each.version)"
@@ -300,7 +306,7 @@ struct DocumentViewer: View {
                 .background(Capsule().fill(Color.ariText))
             }
             .buttonStyle(.plain)
-            .disabled(actions.session == nil || current == nil)
+            .disabled(actions.sync == nil || current == nil)
             Text(
                 "Attaches version \(version) to the draft \(LeadName.current)'s writing with it. "
                     + "To change it, tell \(LeadName.current) in the thread."
@@ -325,9 +331,7 @@ struct DocumentViewer: View {
     }
 
     private func load() async {
-        guard let current, let session = actions.session,
-            let bytes = await session.bytes(of: current.attachment.id)
-        else { return }
+        guard let current, let bytes = await sync.bytes(of: current.attachment.id) else { return }
         document = await Loaded.read(bytes, mediaType: current.attachment.mediaType)
         page = 1
         // A copy under its own name, to share or preview.

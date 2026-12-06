@@ -232,7 +232,7 @@ struct TripView: View {
                         .padding(.top, 10)
                         .padding(.bottom, 28)
                 }
-                DaysSection(
+                TripDaysSection(
                     motion: detail.motion.id, trip: trip, state: detail.state, space: placeSpace
                 ) {
                     openedPlace = $0.id
@@ -315,14 +315,14 @@ private struct TripNextCard: View {
 
 /// What's left to do, then each day as a timeline: every stop with its time, its photo, where it
 /// stands, and the way to the next.
-private struct DaysSection: View {
-    let motion: MotionID
+private struct TripDaysSection: View {
+    let motion: String
     let trip: Trip
     let state: MotionState
     let space: Namespace.ID
     let openPlace: (Trip.Place) -> Void
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Sync.self) private var sync
     @State private var problem: String?
     @State private var ticks = 0
 
@@ -373,7 +373,7 @@ private struct DaysSection: View {
     private func tick(_ item: Trip.Todo, _ done: Bool) {
         ticks += 1
         Task {
-            guard let motions else { return }
+            let motions = sync.motionPages
             if !(await motions.tick(motion, list: TripReading.todoList, item: item.id, done: done))
             {
                 problem = "Couldn't tick that. Try again in a moment."
@@ -844,18 +844,18 @@ private struct PlacePhoto: View {
 /// sits in the plan, and the way there. It follows the thing as it changes, so your choice and Ari
 /// fitting it into a day show here at once.
 private struct PlacePage: View {
-    let motion: MotionID
+    let motion: String
     let place: Trip.Place
     let trip: Trip
     let state: MotionState
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Sync.self) private var sync
     @State private var problem: String?
     @State private var chosen = 0
 
     /// The thing as it is now: your choices and Ari's changes since the page opened.
     private var live: (trip: Trip, place: Trip.Place, state: MotionState) {
-        guard let detail = motions?.details[motion], case .trip(let trip) = detail.content,
+        guard let detail = sync.motionPages.details[motion], case .trip(let trip) = detail.content,
             let place = trip.places.first(where: { $0.id == place.id })
         else { return (trip, place, state) }
         return (trip, place, detail.state)
@@ -953,7 +953,7 @@ private struct PlacePage: View {
         chosen += 1
         problem = nil
         Task {
-            guard let motions else { return }
+            let motions = sync.motionPages
             if !(await motions.choose(motion, place: place.id, status: status)) {
                 problem = "Couldn't save that. Try again in a moment."
             }

@@ -370,7 +370,7 @@ struct Segments: View {
 /// How something ended, as a mark: solid when achieved, half when not met, a dashed ring when let
 /// go, two joining when merged, and a plain ring when it ended untold.
 struct OutcomeMark: View {
-    let outcome: MotionOutcome?
+    let outcome: Wire.MotionOutcome?
     var side: CGFloat = 10
 
     var body: some View {
@@ -403,7 +403,7 @@ struct OutcomeMark: View {
 
 /// How something ended, as its mark and its name.
 struct OutcomeLabel: View {
-    let outcome: MotionOutcome?
+    let outcome: Wire.MotionOutcome?
     var large = false
     /// Inline in a line of text, without its capsule.
     var plain = false

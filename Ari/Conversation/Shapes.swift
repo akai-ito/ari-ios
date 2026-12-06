@@ -10,7 +10,7 @@ struct ReplyActions: Equatable {
     /// Sends a choice as your message; `nil` once the conversation has moved on.
     var choose: ((String) -> Void)?
     /// The message the shapes are in, for what you choose on its proposed changes.
-    var message: MessageID?
+    var message: String?
 
     static func == (a: ReplyActions, b: ReplyActions) -> Bool {
         a.message == b.message && (a.choose == nil) == (b.choose == nil)
@@ -298,7 +298,7 @@ private struct ImagesView: View {
     let images: ReplyShape.Images
 
     /// Pictures that couldn't be loaded: they leave the reply rather than stay as empty boxes.
-    @State private var failed: Set<AttachmentID> = []
+    @State private var failed: Set<String> = []
 
     var body: some View {
         let shown = images.images.filter { !failed.contains($0.attachment) }

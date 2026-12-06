@@ -1,4 +1,5 @@
 import AriKit
+import LocalAuthentication
 import SwiftUI
 
 /// Settings: the server Ari talks to, notifications, and the icon. Native grouped lists in Ari's
@@ -7,28 +8,14 @@ struct SettingsView: View {
     let model: AppModel
     let session: Session
 
-    init(model: AppModel, session: Session) {
-        self.model = model
-        self.session = session
-        let client = model.client()
-        _client = State(initialValue: client)
-        _capabilities = State(initialValue: client.map(Capabilities.init(client:)))
-        _models = State(initialValue: client.map(Models.init(client:)))
-        _backup = State(initialValue: client.map { Backup(client: $0) })
-    }
-
     @Environment(\.dismiss) private var dismiss
     @State private var confirmingSwitch = false
-    /// For the lead's settings, made once with Settings.
-    @State private var client: ItoClient?
-    /// Made with Settings, so a place already on the stack (from `ARI_SETTINGS`) has it at once.
-    @State private var capabilities: Capabilities?
-    @State private var models: Models?
-    /// Where memory is backed up, and backing it up to GitHub.
-    @State private var backup: Backup?
-    /// Ari's voice on the server, from the main view.
-    @Environment(Voices.self) private var voices: Voices?
     @State private var path = Self.startingPath
+
+    private var capabilities: Capabilities? { session.capabilities }
+    private var models: Models? { session.models }
+    /// Where memory is backed up, and backing it up to GitHub.
+    private var backup: Backup? { session.backup }
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -36,7 +23,7 @@ struct SettingsView: View {
                 Form {
                     ServerProblems(problems: session.problems)
                     server
-                    KumoSettings(model: model, client: client)
+                    KumoSettings(session: session, model: model)
                     Section {
                         NavigationLink(value: SettingsRoute.places) {
                             LabeledContent("Places", value: PlacesWords.state(model.places))
@@ -49,12 +36,14 @@ struct SettingsView: View {
                     capabilitiesSection
                     GettingStartedAgain(session: session) { dismiss() }
                     MemoryBackupSection(
-                        backup: backup, isBackedUp: model.server?.setup?.memoryBackup
+                        backup: backup,
+                        isBackedUp: model.server?.setup.memoryBackup
+                            ?? session.store.backup.map { $0.state == .on }
                     )
                     .id(SettingsAnchor.memory)
-                    YouTabSection()
                     notifications
-                    TalkSettings()
+                        .id(SettingsAnchor.notifications)
+                    OnItsOwnSection(session: session)
                     Section("App icon") {
                         AppIconChooser()
                     }
@@ -64,6 +53,7 @@ struct SettingsView: View {
                 .scrollContentBackground(.hidden)
                 .background(.ariBackground)
                 .task {
+                    model.refreshServer()
                     async let capabilitiesLoaded: Void? = capabilities?.refresh()
                     async let modelsLoaded: Void? = models?.refresh()
                     async let backupLoaded: Void? = backup?.refresh()
@@ -85,10 +75,8 @@ struct SettingsView: View {
                         }
                     case .model:
                         if let models {
-                            ModelPickerView(models: models, chosen: model.refreshServer)
+                            ModelPickerView(models: models, chosen: {})
                         }
-                    case .voice:
-                        if let voices { VoicePickerView(voices: voices) }
                     case .memoryBackup:
                         if let backup { MemoryBackupPage(backup: backup) }
                     case .places:
@@ -125,7 +113,7 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(model.server?.name ?? "Your server")
                         .font(.body.weight(.semibold))
-                    Text(session.address.description)
+                    Text(session.address)
                         .font(.footnote.monospaced())
                         .foregroundStyle(.ariTertiary)
                         .textSelection(.enabled)
@@ -148,15 +136,13 @@ struct SettingsView: View {
             .padding(.vertical, 2)
             if let server = model.server {
                 LabeledContent("Version", value: server.version)
-                LabeledContent("Protocol", value: server.protocolVersion.description)
-                if models != nil || server.agent.model != nil {
-                    NavigationLink(value: SettingsRoute.model) {
-                        LabeledContent("Model", value: modelSummary(server.agent))
-                    }
-                }
-                if let account = server.agent.account {
-                    LabeledContent("Signed in with", value: Self.describe(account))
-                }
+                LabeledContent("Protocol", value: server.protocol)
+            }
+            NavigationLink(value: SettingsRoute.model) {
+                LabeledContent("Model", value: modelSummary)
+            }
+            if let account = model.server?.agent.account {
+                LabeledContent("Signed in with", value: Self.describe(account))
             }
             Button("Connect to another server…") { confirmingSwitch = true }
         } header: {
@@ -194,10 +180,10 @@ struct SettingsView: View {
     }
 
     /// The model and how hard it thinks, as the picker names them once it has loaded: "GPT-6-Luna ·
-    /// Balanced". Until then, what the server reports.
-    private func modelSummary(_ agent: ServerInfo.Agent) -> String {
+    /// Balanced". Until then, what the settings say.
+    private var modelSummary: String {
         guard let list = models?.list, let chosen = models?.chosenModel else {
-            return agent.model ?? ""
+            return session.store.settings?.model ?? "The engine's default"
         }
         let effort = chosen.choices(current: list.chosen.effort).first {
             $0.effort.id == list.chosen.effort
@@ -232,23 +218,55 @@ struct SettingsView: View {
                             model.turnOffNotifications()
                         }
                     }))
+            // The server's own levels, for every device: shown off while this phone's switch is.
+            if let levels = session.store.settings?.notifications {
+                Group {
+                    level("Messages", levels.messages) { $0.notifications.messages = $1 }
+                    level("Mail \(LeadName.current) sent", levels.mailSent) {
+                        $0.notifications.mailSent = $1
+                    }
+                    level("\(LeadName.current)'s questions", levels.asks) {
+                        $0.notifications.asks = $1
+                    }
+                    level("Last night's dream", levels.dream) { $0.notifications.dream = $1 }
+                    level("Something's wrong", levels.issues) { $0.notifications.issues = $1 }
+                }
+                .disabled(!model.notificationsOn)
+            }
             Button("Notification sounds in iOS Settings…", action: openSystemSettings)
         } header: {
             Text("Notifications")
         } footer: {
             if model.notificationsOn, let problem = model.notificationProblem {
                 Text("Notifications couldn't start on this iPhone: \(problem)")
-            } else if model.server?.setup?.notifications == false {
+            } else if model.server?.setup.notifications == false {
                 Text(
                     "Your server can't send notifications yet. Run ito push setup on it, and "
                         + "they start.")
             } else {
                 Text(
-                    "Every message from \(LeadName.current) comes as it's sent, and the phone's Focus "
-                        + "decides what makes a sound. Only what can't wait breaks through Focus.")
+                    "Each kind comes as you set it: off, as a notification, or urgent, which breaks "
+                        + "through Focus. Otherwise the phone's Focus decides what makes a sound.")
             }
         }
         .listRowBackground(Color.ariSurface)
+    }
+
+    /// How one kind of thing reaches you: not at all, as a notification, or through Focus.
+    private func level(
+        _ title: String, _ value: Wire.LevelField,
+        _ set: @escaping (inout Wire.Settings, Wire.LevelField) -> Void
+    ) -> some View {
+        Picker(
+            title,
+            selection: Binding(
+                get: { value },
+                set: { picked in Task { try? await session.saveSettings { set(&$0, picked) } } })
+        ) {
+            Text("Off").tag(Wire.LevelField.off)
+            Text("Notify").tag(Wire.LevelField.normal)
+            Text("Urgent").tag(Wire.LevelField.urgent)
+        }
     }
 
     private func openSystemSettings() {
@@ -258,7 +276,7 @@ struct SettingsView: View {
     }
 
     /// How the agent is signed in, in a few words: "ChatGPT Plus · example.com".
-    private static func describe(_ account: ServerInfo.Agent.Account) -> String {
+    private static func describe(_ account: Wire.AgentAccount) -> String {
         let kind =
             switch account.kind {
             case "chatgpt":
@@ -272,84 +290,22 @@ struct SettingsView: View {
     /// While the server isn't answering, "Reconnecting to studio.example.ts.net:8443".
     private static func trying(_ session: Session) -> String? {
         switch session.link {
-        case .connecting: "Connecting to \(session.address.shown)"
-        case .reconnecting: "Reconnecting to \(session.address.shown)"
-        // Offline, the phone has no network: the right side says so.
-        case .live, .paused, .offline: nil
+        case .connecting: "Connecting to \(session.address)"
+        // Offline, the right side says so.
+        case .live, .offline, .needsPairing: nil
         }
     }
 
-    private static func describe(_ link: Session.Link) -> String {
+    private static func describe(_ link: Sync.Link) -> String {
         switch link {
         case .live: "Connected"
         case .connecting: "Connecting"
-        case .reconnecting: "Reconnecting"
         case .offline: "No connection"
-        case .paused: "Paused"
+        case .needsPairing: "Needs pairing"
         }
     }
 }
 
-/// How calls with Ari go: Ari's voice, from the server, and whether it knows yours.
-private struct TalkSettings: View {
-    @Environment(Voices.self) private var voices: Voices?
-    @State private var confirmsRelearning = false
-    @State private var problem: String?
-
-    var body: some View {
-        Section {
-            NavigationLink(value: SettingsRoute.voice) {
-                LabeledContent("Voice", value: voices?.chosen?.name ?? "")
-            }
-            .disabled(voices == nil)
-            if let voices, let voiceprint = voices.voiceprint {
-                LabeledContent(
-                    "Your voice",
-                    value: voiceprint == .learnt ? "\(LeadName.current) knows it" : "Learning")
-                Button("Relearn my voice") { confirmsRelearning = true }
-                    .disabled(voices.relearning)
-                    .confirmationDialog(
-                        "Relearn your voice?", isPresented: $confirmsRelearning,
-                        titleVisibility: .visible
-                    ) {
-                        Button("Relearn") { relearn(voices) }
-                    } message: {
-                        Text(
-                            "\(LeadName.current) forgets how you sound and learns again from the next couple of "
-                                + "minutes you talk on a call. Until then, any voice can hold "
-                                + "a turn open.")
-                    }
-            }
-        } header: {
-            Text("Talk")
-        } footer: {
-            if let problem {
-                Text(problem)
-            } else if let voices, !voices.canTalk, let reason = voices.reason {
-                Text(reason)
-            } else if voices?.voiceprint == .learning {
-                Text(
-                    "\(LeadName.current) learns your voice from your first couple of minutes on calls, so "
-                        + "only you hold a turn open.")
-            }
-        }
-        .listRowBackground(Color.ariSurface)
-    }
-
-    private func relearn(_ voices: Voices) {
-        problem = nil
-        Task {
-            do throws(RequestError) {
-                try await voices.relearn()
-            } catch {
-                problem = "Couldn't relearn your voice: \(error.plainWords)"
-            }
-        }
-    }
-}
-
-/// Going through getting started again, to see it: nothing is wiped, connected accounts stay
-/// connected, and Kumo reads mail again only for an account added now. Settings closes so getting
 /// started can open over everything.
 private struct GettingStartedAgain: View {
     let session: Session
@@ -382,11 +338,11 @@ private struct GettingStartedAgain: View {
     private func open() async {
         opening = true
         problem = nil
-        do throws(RequestError) {
-            try await session.replayOnboarding()
+        do throws(ItoProblem) {
+            session.store.take(onboarding: try await session.sync.ito.replayOnboarding())
             close()
         } catch {
-            problem = "Couldn't open getting started: \(error.plainWords)"
+            problem = "Couldn't open getting started: \(error.title)"
         }
         opening = false
     }
@@ -395,7 +351,7 @@ private struct GettingStartedAgain: View {
 /// What's wrong on the server, at the top of Settings until it's fixed: each problem, what it means
 /// and how to fix it.
 private struct ServerProblems: View {
-    let problems: [ServerProblem]
+    let problems: [Wire.Issue]
 
     var body: some View {
         if !problems.isEmpty {
@@ -410,5 +366,53 @@ private struct ServerProblems: View {
             }
             .listRowBackground(Color.ariSurface)
         }
+    }
+}
+
+/// What Kumo may do without asking: send low-stakes mail itself, after Face ID says it's you.
+private struct OnItsOwnSection: View {
+    let session: Session
+
+    @State private var problem: String?
+
+    var body: some View {
+        if let settings = session.store.settings {
+            Section {
+                Toggle(
+                    "Sends low-stakes mail itself",
+                    isOn: Binding(
+                        get: { settings.autoSend },
+                        set: { on in Task { await change(on) } }))
+            } header: {
+                Text("On its own")
+            } footer: {
+                Text(
+                    problem
+                        ?? "Mail \(LeadName.current) sends waits two minutes, with Undo. Anything with money, a commitment or feelings stays a draft. Turning it on asks for Face ID."
+                )
+            }
+            .listRowBackground(Color.ariSurface)
+        }
+    }
+
+    private func change(_ on: Bool) async {
+        if on, !(await Self.itsYou("let \(LeadName.current) send mail for you")) { return }
+        do throws(ItoProblem) {
+            try await session.saveSettings { $0.autoSend = on }
+            problem = nil
+        } catch {
+            problem = "Couldn't change it: \(error.title)"
+        }
+    }
+
+    /// Face ID, or the passcode, says it's you. Cancelling is a quiet no.
+    static func itsYou(_ reason: String) async -> Bool {
+        let context = LAContext()
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil) else {
+            return true
+        }
+        return
+            (try? await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason))
+            ?? false
     }
 }

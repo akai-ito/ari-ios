@@ -40,12 +40,12 @@ struct DayThread: View {
     private var nextLabel: some View {
         if let next {
             Text(
-                "\(Text(next.start.date, format: DeskTime.time).monospacedDigit().foregroundStyle(.ariTertiary))  \(next.title)"
+                "\(Text(next.start, format: DeskTime.time).monospacedDigit().foregroundStyle(.ariTertiary))  \(next.title)"
             )
             .foregroundStyle(.ariSecondary)
         } else if let tomorrow {
             Text(
-                "\(Text("Tomorrow \(tomorrow.start.date.formatted(DeskTime.time))").monospacedDigit().foregroundStyle(.ariTertiary))  \(tomorrow.title)"
+                "\(Text("Tomorrow \(tomorrow.start.formatted(DeskTime.time))").monospacedDigit().foregroundStyle(.ariTertiary))  \(tomorrow.title)"
             )
             .foregroundStyle(.ariTertiary)
         } else {
@@ -56,27 +56,27 @@ struct DayThread: View {
     /// What VoiceOver says: what's next.
     private var spoken: String {
         if let next {
-            return "Your day. Next: \(next.title) at \(next.start.date.formatted(DeskTime.time))"
+            return "Your day. Next: \(next.title) at \(next.start.formatted(DeskTime.time))"
         }
         if let tomorrow {
             return
-                "Your day. Nothing more today; tomorrow \(tomorrow.title) at \(tomorrow.start.date.formatted(DeskTime.time))"
+                "Your day. Nothing more today; tomorrow \(tomorrow.title) at \(tomorrow.start.formatted(DeskTime.time))"
         }
         return "Your day. Nothing more today"
     }
 
     private var hour: Double { DayLight.hour(of: now, calendar: calendar) }
 
-    private var next: CalendarItem? { events.first { $0.start.date > now } }
+    private var next: CalendarItem? { events.first { $0.start > now } }
 
     private func start(_ item: CalendarItem) -> Double {
-        DayLight.hour(of: item.start.date, calendar: calendar)
+        DayLight.hour(of: item.start, calendar: calendar)
     }
 
     private func end(_ item: CalendarItem) -> Double {
         // An event running past midnight ends at the thread's end.
-        guard calendar.isDate(item.end.date, inSameDayAs: item.start.date) else { return 24 }
-        return DayLight.hour(of: item.end.date, calendar: calendar)
+        guard calendar.isDate(item.end, inSameDayAs: item.start) else { return 24 }
+        return DayLight.hour(of: item.end, calendar: calendar)
     }
 
     /// The thread runs from seven, or the first event if earlier, to midnight.
@@ -136,7 +136,7 @@ struct DayThread: View {
 #if DEBUG
     #Preview("The day as a thread") {
         let today = DeskSamples.comingUp.filter {
-            !$0.allDay && !DayReading.isKumos($0) && Calendar.current.isDateInToday($0.start.date)
+            !$0.allDay && !DayReading.isKumos($0) && Calendar.current.isDateInToday($0.start)
         }
         VStack(spacing: 40) {
             DayThread(events: today, now: .now)

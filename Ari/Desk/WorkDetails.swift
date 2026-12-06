@@ -123,7 +123,7 @@ struct WorkActions: View {
 /// A line from the dream, opened: what Kumo did, when in which dream, why where Kumo said, and Undo
 /// and "That was wrong" for a line that changed something.
 struct DreamLineDetail: View {
-    let line: DreamLine
+    let line: Wire.DreamLine
     let dream: Dream
 
     @Environment(Dreams.self) private var dreams: Dreams?
@@ -153,24 +153,25 @@ struct DreamLineDetail: View {
     }
 
     /// The entry as far as it's known: read from Done, or, until then, the line itself.
-    private func shownEntry(_ done: DoneID) -> DoneEntry {
+    private func shownEntry(_ done: String) -> DoneEntry {
         entry
             ?? DoneEntry(
-                id: done, at: dream.endedAt, text: line.text, undo: line.undo,
-                dream: dream.id)
+                id: done, at: dream.endedAt ?? dream.startedAt, text: line.text, quiet: false,
+                undo: line.undo, dream: dream.id)
     }
 
     /// "Planned in last night's dream · 04:12", or "in the dream you asked for" for Dream now.
     private var when: String {
         let verb: String =
-            switch line.group.shown {
+            switch line.group {
             case .planned: "Planned"
             case .tidied: "Tidied"
             case .saved: "Saved for you"
             default: "Noticed"
             }
         let which = dream.trigger == .manual ? "the dream you asked for" : "last night's dream"
-        return "\(verb) in \(which) · \(dream.endedAt.date.formatted(DeskTime.time))"
+        let at = dream.endedAt ?? dream.startedAt
+        return "\(verb) in \(which) · \(at.formatted(DeskTime.time))"
     }
 
     private var sections: [(label: String, text: String)] {
@@ -193,10 +194,10 @@ struct DoneDetail: View {
     var body: some View {
         let entry = shown ?? entry
         DetailSheetLayout(
-            title: entry.text, when: "Done at \(entry.at.date.formatted(DeskTime.time))",
+            title: entry.text, when: "Done at \(entry.at.formatted(DeskTime.time))",
             sections: entry.reason.map { [("Why", $0)] } ?? []
         ) {
-            if let mail = entry.mail, let url = DraftCardView.mailURL(messageID: mail.messageID) {
+            if let mail = entry.mail, let url = DraftCardView.mailURL(messageID: mail.messageId) {
                 Button {
                     openURL(url)
                 } label: {
@@ -285,8 +286,8 @@ struct PlanDetail: View {
             return PlanWords.ending(
                 "\(PlanWords.repeats(repeating)) at \(repeating.time)", repeating)
         }
-        let day = PlanWords.day(plan.at.date, now: DeskClock.now()) ?? "Today"
-        return "\(day) at \(plan.at.date.formatted(DeskTime.time))"
+        let day = PlanWords.day(plan.at, now: DeskClock.now()) ?? "Today"
+        return "\(day) at \(plan.at.formatted(DeskTime.time))"
     }
 
     /// "Cancel it" for a one-off; for a repeat, "Stop it", or "Stop all four" when it counts down.
@@ -298,8 +299,8 @@ struct PlanDetail: View {
     }
 
     private var skipTitle: String {
-        Calendar.current.isDate(plan.at.date, inSameDayAs: DeskClock.now())
-            ? (Calendar.current.component(.hour, from: plan.at.date) >= 18
+        Calendar.current.isDate(plan.at, inSameDayAs: DeskClock.now())
+            ? (Calendar.current.component(.hour, from: plan.at) >= 18
                 ? "Skip tonight" : "Skip today")
             : "Skip the next one"
     }

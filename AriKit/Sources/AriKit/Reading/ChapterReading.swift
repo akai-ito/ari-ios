@@ -66,13 +66,15 @@ public enum ChapterReading {
     }
 
     /// Where a chapter came from: "Kumo noticed this chapter on 10 October, from your journal, 86
-    /// photos and what you told it." Only what it drew on, as the server counted it.
+    /// photos and what you told it." Only what it drew on, as the server counted it: `nil` until
+    /// the server counts it, rather than a guess at the sources.
     public static func provenance(
         _ facts: ChapterFacts, lead: String, now: Date = .now, calendar: Calendar = .current
-    ) -> String {
+    ) -> String? {
+        guard let drawn = facts.drawnFrom else { return nil }
         var sources: [String] = []
-        if facts.drawnFrom.journalDays > 0 { sources.append("your journal") }
-        if facts.drawnFrom.photos > 0 { sources.append(count(facts.drawnFrom.photos, "photo")) }
+        if drawn.journalDays > 0 { sources.append("your journal") }
+        if drawn.photos > 0 { sources.append(count(drawn.photos, "photo")) }
         sources.append("what you told it")
         let from =
             sources.count == 1
@@ -123,10 +125,9 @@ public enum ChapterReading {
 
     /// When Kumo learnt something: "Today", "Yesterday", the weekday within the week, then the
     /// date, "12 Nov".
-    public static func learnt(_ time: Timestamp, now: Date = .now, calendar: Calendar = .current)
+    public static func learnt(_ date: Date, now: Date = .now, calendar: Calendar = .current)
         -> String
     {
-        let date = time.date
         if calendar.isDate(date, inSameDayAs: now) { return "Today" }
         let days =
             calendar.dateComponents(
@@ -141,12 +142,11 @@ public enum ChapterReading {
 
     /// How fresh a page is, for Now's card: "this morning", "this afternoon", "this evening",
     /// "yesterday", the weekday within the week, then the date.
-    public static func freshness(_ time: Timestamp, now: Date = .now, calendar: Calendar = .current)
+    public static func freshness(_ date: Date, now: Date = .now, calendar: Calendar = .current)
         -> String
     {
-        let date = time.date
         guard calendar.isDate(date, inSameDayAs: now) else {
-            let when = learnt(time, now: now, calendar: calendar)
+            let when = learnt(date, now: now, calendar: calendar)
             return when == "Yesterday" ? "yesterday" : when
         }
         switch calendar.component(.hour, from: date) {

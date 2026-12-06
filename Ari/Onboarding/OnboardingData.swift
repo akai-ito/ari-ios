@@ -125,7 +125,6 @@ struct OnboardingActions {
     var connect: (ConnectableSource) -> Void
     /// Starts a call with Kumo, to answer the question in your voice. Kumo's next question arrives
     /// by setting `asking`.
-    var talk: () -> Void
     /// Sends an answer to a question; returns what Kumo does next: its next question, still
     /// thinking, or finished once it has enough.
     var answer: (KumoQuestion.ID, String) async throws -> KumoAsking

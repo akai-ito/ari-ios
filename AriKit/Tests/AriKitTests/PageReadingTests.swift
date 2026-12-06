@@ -49,7 +49,7 @@ struct PageReadingTests {
     private func page(_ markdown: String, photos: [MemoryPhoto]) throws -> MemoryPage {
         MemoryPage(
             address: PageAddress("memory:journal/2026-11-03"), title: "3 November 2026",
-            shelf: "journal", changedAt: try #require(Timestamp("2026-11-03T18:30:00.000Z")),
+            shelf: "journal", changedAt: try Date("2026-11-03T18:30:00Z", strategy: .iso8601),
             markdown: markdown, photos: photos)
     }
 

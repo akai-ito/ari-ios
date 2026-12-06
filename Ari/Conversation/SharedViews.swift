@@ -5,7 +5,7 @@ import SwiftUI
 /// what the server read of the page (Ito never goes to the site to draw it), and text from another
 /// app as a quote. A photo or file shared with nothing else is marked as shared.
 struct SharedPieces: View {
-    let share: Shared
+    let share: Wire.Shared
     /// Whether the message carries photos or files, which show below as any message's do.
     let hasAttachments: Bool
 
@@ -26,7 +26,7 @@ struct SharedPieces: View {
 /// A shared link: its title, its summary and its site, beside a quiet link mark. Tap it to open
 /// the page.
 struct SharedLinkCard: View {
-    let link: SharedLink
+    let link: Wire.SharedLink
 
     @Environment(\.openURL) private var openURL
 

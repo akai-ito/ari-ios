@@ -9,55 +9,38 @@ struct AriApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                #if DEBUG
-                    if DebugScript.showsMoods { KumoMoods() } else { app }
-                #else
-                    app
-                #endif
-            }
-            .onOpenURL { model.open($0) }
-            #if DEBUG
-                .task { if let url = DebugScript.openURL { model.open(url) } }
-            #endif
-            .preferredColorScheme(.dark)
-            .tint(.ariText)
-            .onChange(of: scenePhase, initial: true) { _, phase in
-                // On screen, the stream is live; in the background it closes, while a waiting
-                // message or a Stop still goes. Only the background: Control Center, a permission
-                // prompt or a call's banner make Ari inactive for a moment, and closing the stream
-                // for each made it reconnect.
-                switch phase {
-                case .active:
-                    model.session?.start()
-                    model.collectShares()
-                    model.resumeUploads()
-                    model.refreshServer()
-                    model.whereabouts.refresh()
-                    model.sendTrail()
-                case .background:
-                    // A call carries on in your pocket: Ari's replies still have to arrive.
-                    model.pauseUploads()
-                    if CallEngine.isOn { break }
-                    model.session?.pause()
-                default:
-                    break
+            app
+                .onOpenURL { model.open($0) }
+                .preferredColorScheme(.dark)
+                .tint(.ariText)
+                // On screen, the stream is live; in the background it closes, and the copy is kept.
+                // Only the background: Control Centre or a permission prompt make Ito inactive for
+                // a moment, and closing the stream for each made it reconnect.
+                .onChange(of: scenePhase, initial: true) { _, phase in
+                    model.isLooking = phase == .active
+                    switch phase {
+                    case .active:
+                        model.sync?.start()
+                        model.cameBack()
+                    case .background: model.sync?.pause()
+                    default: break
+                    }
                 }
-            }
         }
-
     }
 
-    /// Ito itself: the Desk and its tabs once connected, else connecting.
+    /// Ito itself once connected, else connecting.
     @ViewBuilder
     private var app: some View {
-        if let session = model.session, model.pairing == nil {
+        if let sync = model.sync, let session = model.session, model.pairing == nil {
             MainView(session: session, model: model)
+                .environment(sync)
+                .environment(sync.store)
+                .environment(session)
         } else {
-            // A pairing link opened while connected pairs at once; Not now goes back.
             ConnectView(
                 address: model.lastAddress, pairing: model.pairing,
-                cancel: model.session == nil ? nil : { model.pairing = nil },
+                cancel: model.sync == nil ? nil : { model.pairing = nil },
                 connected: model.connected
             )
             .id(model.pairing?.code)

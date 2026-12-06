@@ -1,96 +1,40 @@
 import Foundation
 import Observation
 
-// What Life tells: a range of days with Kumo's line, the journal's lines, weeks and chapters;
-// what's going on as one list; what Kumo knows about you; and the search at the top.
-
-/// A chapter of your life as a span of days.
-public struct ChapterSpan: Sendable, Equatable, Hashable, Identifiable {
-    public let page: PageAddress
-    public let title: String
-    public let gist: String?
-    public let began: String
-    /// Absent while you're in it.
-    public let ended: String?
-
-    public var id: PageAddress { page }
-
-    public init(page: PageAddress, title: String, gist: String?, began: String, ended: String?) {
-        self.page = page
-        self.title = title
-        self.gist = gist
-        self.began = began
-        self.ended = ended
-    }
-
-    public init(_ chapter: Chapter) {
-        self.init(
-            page: chapter.address, title: chapter.title, gist: chapter.gist,
-            began: Self.day(chapter.began.rawValue),
-            ended: chapter.ended.map { Self.day($0.rawValue) })
-    }
-
-    /// Whether it touches a range.
-    public func touches(_ range: DayRange, today: String) -> Bool {
-        began <= range.to && (ended ?? today) >= range.from
-    }
-
-    /// The first day a local time names: `2026-10` is the 1st of October.
-    static func day(_ time: String) -> String {
-        let day = String(time.prefix(10))
-        return day.count == 7 ? day + "-01" : day.count == 4 ? day + "-01-01" : day
-    }
-}
-
-/// Life's own answers from the server, kept as they were last read: a range of days told, what's
-/// going on, and what Kumo knows about you. A refresh that fails keeps what was shown.
+/// Life's own answers from the server, as they were last read: a range of days told, what's going
+/// on, and what Kumo knows about you. A refresh that fails keeps what was shown.
 @MainActor
 @Observable
 public final class LifeSummaries {
     public enum Load: Equatable, Sendable {
         case loading
         case loaded
-        case failed(RequestError)
+        case failed(ItoProblem)
     }
 
     public private(set) var days: [DayRange: LifeDays] = [:]
+    /// Projects and goals Kumo keeps as pages; what's in motion is the store's.
     public private(set) var goingOn: [GoingOnThread]?
     public private(set) var goingOnLoad = Load.loading
     public private(set) var aboutYou: AboutYou?
 
-    @ObservationIgnored private let client: ItoClient
+    @ObservationIgnored private let ito: Ito
 
-    public init(client: ItoClient) {
-        self.client = client
-    }
-
-    /// Shows what was kept on the device last time, read away from the main thread, unless the
-    /// server has answered since.
-    public func restore() async {
-        let goingOn: GoingOn? = await client.kept("/v0/life/going-on")
-        let aboutYou: AboutYou? = await client.kept("/v0/life/about-you")
-        if let goingOn, goingOnLoad != .loaded {
-            self.goingOn = goingOn.threads
-            goingOnLoad = .loaded
-        }
-        if self.aboutYou == nil { self.aboutYou = aboutYou }
+    public init(ito: Ito) {
+        self.ito = ito
     }
 
     /// A range of days told: every day with its journal line, the weeks, the chapters, the trips
     /// and Kumo's line.
     public func refresh(_ range: DayRange) async {
-        if days[range] == nil {
-            let kept = await client.keptLifeDays(from: range.from, to: range.to)
-            if days[range] == nil { days[range] = kept }
-        }
-        if let told = try? await client.lifeDays(from: range.from, to: range.to) {
-            days[range] = told
-        }
+        let told = try? await ito.lifeDays(
+            start: Day(rawValue: range.from), end: Day(rawValue: range.to))
+        if let told { days[range] = LifeDays(told) }
     }
 
     public func refreshGoingOn() async {
-        do {
-            goingOn = try await client.goingOn().threads
+        do throws(ItoProblem) {
+            goingOn = try await ito.goingOn().threads.map(GoingOnThread.init)
             goingOnLoad = .loaded
         } catch {
             if goingOnLoad != .loaded { goingOnLoad = .failed(error) }
@@ -98,23 +42,23 @@ public final class LifeSummaries {
     }
 
     public func refreshAboutYou() async {
-        if let about = try? await client.aboutYou() { aboutYou = about }
+        if let about = try? await ito.aboutYou() { aboutYou = AboutYou(about) }
     }
 }
 
 /// Searches your life, and asks Kumo.
 public protocol LifeSearching: Sendable {
-    func search(_ text: String) async throws(RequestError) -> SearchAnswer
+    func search(_ text: String) async throws(ItoProblem) -> SearchAnswer
 }
 
-/// Searching on your server: `GET /v0/life/search`.
+/// Searching on your server: `GET /v1/life/search`.
 public struct ServerSearch: LifeSearching {
-    let client: ItoClient
+    let ito: Ito
 
-    public init(client: ItoClient) { self.client = client }
+    public init(ito: Ito) { self.ito = ito }
 
-    public func search(_ text: String) async throws(RequestError) -> SearchAnswer {
-        try await client.lifeSearch(text)
+    public func search(_ text: String) async throws(ItoProblem) -> SearchAnswer {
+        SearchAnswer(try await ito.searchLife(query: text))
     }
 }
 
@@ -126,7 +70,7 @@ public final class LifeSearch {
         case idle
         case searching
         case found(SearchAnswer)
-        case failed(RequestError)
+        case failed(ItoProblem)
         /// The server can't search: it's older than this app.
         case unavailable
     }
@@ -149,7 +93,7 @@ public final class LifeSearch {
         asked += 1
         let mine = asked
         state = .searching
-        do {
+        do throws(ItoProblem) {
             let found = try await source.search(query)
             if mine == asked { state = .found(found) }
         } catch {

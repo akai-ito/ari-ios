@@ -182,7 +182,7 @@ extension ConversationView {
                     ($0.position ?? .max) >= position
                 })
             else { return }
-            jump(to: entry.id.rawValue)
+            jump(to: entry.id)
         }
     }
 

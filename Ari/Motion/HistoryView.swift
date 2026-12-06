@@ -4,11 +4,11 @@ import SwiftUI
 /// What ended, by month, each with how it ended and Kumo's line. A copy, a test and small admin
 /// kept elsewhere are never here. Each opens its short story.
 struct HistoryView: View {
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Store.self) private var store
     @Environment(\.motionOpener) private var opener
 
     var body: some View {
-        let done = motions?.done ?? []
+        let done = Array(store.motions.values.filter { $0.status == .done })
         let months = InMotionReading.history(done)
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
@@ -39,7 +39,7 @@ struct HistoryView: View {
     }
 
     /// Everything that ended, as marks, with the counts under them.
-    private func tally(_ done: [Motion], months: [InMotionReading.Month]) -> some View {
+    private func tally(_ done: [Wire.Motion], months: [InMotionReading.Month]) -> some View {
         let all = months.flatMap(\.items)
         return VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -64,7 +64,7 @@ struct HistoryView: View {
         }
     }
 
-    private func row(_ motion: Motion) -> some View {
+    private func row(_ motion: Wire.Motion) -> some View {
         let source = "history \(motion.id)"
         return Button {
             opener.open?(motion.id, source)
@@ -107,9 +107,9 @@ struct HistoryView: View {
 struct StoryView: View {
     let detail: MotionDetail
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Store.self) private var store
 
-    private var motion: Motion { detail.motion }
+    private var motion: Wire.Motion { detail.motion }
     private var story: MotionStory? { detail.extras.story }
 
     var body: some View {
@@ -198,7 +198,7 @@ struct StoryView: View {
 
     /// "Body · 15 Sep – 9 Nov".
     private var kicker: String {
-        let start = motion.startedAt.date.formatted(.dateTime.day().month(.abbreviated))
+        let start = motion.startedAt.formatted(.dateTime.day().month(.abbreviated))
         let end = InMotionReading.endedAt(motion).formatted(.dateTime.day().month(.abbreviated))
         return "\(motion.section.kicker) · \(start) – \(end)"
     }
@@ -213,8 +213,8 @@ struct StoryView: View {
     }
 
     /// Another thing in motion, to open from here.
-    private func link(to id: MotionID, line: String?) -> some View {
-        let other = motions?[id]
+    private func link(to id: String, line: String?) -> some View {
+        let other = store.motions[id]
         return NavigationLink {
             LinkedMotionView(id: id)
         } label: {
@@ -228,7 +228,7 @@ struct StoryView: View {
                                 .textCase(.uppercase)
                                 .foregroundStyle(.ariTertiary)
                         }
-                        Text(other?.title ?? line ?? id.rawValue).font(.headline).foregroundStyle(
+                        Text(other?.title ?? line ?? id).font(.headline).foregroundStyle(
                             .ariText)
                         if let summary = other?.summary ?? (other == nil ? nil : line) {
                             Text(summary).font(.footnote).foregroundStyle(.ariSecondary).lineLimit(

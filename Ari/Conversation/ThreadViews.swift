@@ -7,12 +7,17 @@ import SwiftUI
 
 /// A thread open over the chat.
 struct OpenedThread: Identifiable, Equatable {
-    let id: ThreadID
+    let id: String
 }
 
 /// What a thread is called where it shows: its name, or a plain stand-in until Kumo names it.
-extension SideThread {
-    var shownTitle: String { title ?? (anchor == nil ? "New thread" : "Reply thread") }
+extension Wire.Thread {
+    var shownTitle: String {
+        title.isEmpty ? (anchor == nil ? "New thread" : "Reply thread") : title
+    }
+
+    /// Open unless it's done: a state this Ari doesn't know still keeps its open marker.
+    var isOpen: Bool { state != .done }
 }
 
 /// The corner a thread hangs from: down, then along.
@@ -44,7 +49,7 @@ private struct OpenRing: View {
 /// ring while it's open; under the message it hangs from, just `└ 2 replies ›`. With something new
 /// from Kumo, it carries a bone dot and the news's first line.
 struct ThreadLine: View {
-    let thread: SideThread
+    let thread: Wire.Thread
     /// Whether it sits under the message it hangs from, which names it well enough.
     let isUnderAnchor: Bool
     /// What it says in place of its replies, such as how its recording is getting on.
@@ -104,7 +109,7 @@ struct ThreadLine: View {
         .lineLimit(1)
     }
 
-    private func bumped(_ news: SideThread.News) -> some View {
+    private func bumped(_ news: Wire.ThreadNews) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 6) {
             if thread.isOpen { OpenRing() }
             Text(thread.shownTitle).fontWeight(.semibold).foregroundStyle(.ariText)
@@ -146,43 +151,44 @@ struct LiveDot: View {
     }
 }
 
-/// In the main chat, a thread you started here that the server hasn't named yet, such as the one a
-/// recording starts while it goes up: `└ New thread · Uploading your recording · 42% ›`.
+/// In the main chat, a thread you started here that the server hasn't made yet:
+/// `└ New thread · Sending ›`.
 struct StartedThreadLine: View {
     let session: Session
-    let thread: ThreadID
+    let thread: String
     let open: () -> Void
-    @Environment(BigUploads.self) private var uploads: BigUploads?
 
     var body: some View {
-        let conversation = session.conversation(in: thread)
-        let progress = RecordingProgress(
-            in: conversation, uploads: uploads?.uploads ?? [:],
-            sent: { uploads?.sent($0.id) ?? $0.received }, recordings: session.recordings)
+        let isReply = (session.drafts[thread] ?? nil) != nil
         ThreadLine(
-            thread: SideThread(
-                id: thread, by: .you, startedAt: Timestamp(.now), position: 0,
-                anchor: session.drafts[thread] ?? nil, replies: conversation.entries.count),
-            isUnderAnchor: false, detail: progress?.line, open: open)
+            thread: Wire.Thread(
+                id: thread, title: isReply ? "Reply thread" : "New thread", state: .open,
+                startedAt: .now, by: .you, position: .max, replies: 1, lastAt: .now, page: false),
+            isUnderAnchor: false, detail: "Sending", open: open)
     }
 }
 
 /// The quiet line at the end of a thread that's done: who marked it, when, and that replying opens it.
 struct ThreadDoneLine: View {
-    let done: SideThread.Done
+    let thread: Wire.Thread
 
     var body: some View {
-        let who = done.by == .you ? "You" : LeadName.current
-        let time = done.at.date.formatted(date: .omitted, time: .shortened)
         HStack(spacing: 6) {
             Image(systemName: "checkmark").font(.caption2.weight(.heavy))
-            Text("\(who) marked this done · \(time) · reply to reopen")
+            Text(words)
         }
         .font(.caption)
         .foregroundStyle(.ariTertiary)
         .frame(maxWidth: .infinity)
         .padding(.top, 4)
         .accessibilityElement(children: .combine)
+    }
+
+    private var words: String {
+        guard let done = thread.done else { return "Marked done · reply to reopen" }
+        let who = done.by == .you ? "You" : LeadName.current
+        let time = done.at.formatted(date: .omitted, time: .shortened)
+        return "\(who) marked this done · \(time) · reply to reopen"
     }
 }
 
@@ -252,12 +258,11 @@ struct QuoteChip: View {
     }
 }
 
-/// A thread's header: back to the chat, its name, whether it's open or done, and its menu. While
-/// your recording in it goes up and is transcribed, it says how that's getting on instead.
+/// A thread's header: back to the chat, its name, whether it's open or done, and its menu.
 struct ThreadHeader: View {
-    let thread: SideThread?
+    let thread: Wire.Thread?
     let session: Session
-    let place: ThreadID
+    let place: String
     let back: () -> Void
     let markDone: (Bool) -> Void
     let rename: () -> Void
@@ -319,26 +324,14 @@ struct ThreadHeader: View {
     }
 }
 
-/// Under a thread's name: how your recording is getting on while it goes up and is transcribed, then
-/// whether the thread is open or done, and how many replies it has. Its own view, so an upload's
-/// progress redraws only this line.
+/// Under a thread's name: whether the thread is open or done, and how many replies it has.
 private struct ThreadStatusLine: View {
-    let thread: SideThread?
+    let thread: Wire.Thread?
     let session: Session
-    let place: ThreadID
-    @Environment(BigUploads.self) private var uploads: BigUploads?
-
+    let place: String
     var body: some View {
         Group {
-            if let progress = RecordingProgress(
-                in: session.conversation(in: place), uploads: uploads?.uploads ?? [:],
-                sent: { uploads?.sent($0.id) ?? $0.received }, recordings: session.recordings)
-            {
-                Text(progress.line)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .contentTransition(.numericText())
-            } else if let thread {
+            if let thread {
                 HStack(spacing: 5) {
                     Image(systemName: thread.isOpen ? "circle.dotted" : "checkmark")
                         .font(.caption2.weight(.heavy))
@@ -362,9 +355,9 @@ struct MoveSheet: View {
     /// The message already chosen, from its own menu.
     let chosen: Conversation.Entry?
     /// Where it can go: the main chat (`nil`), then the open threads, but not where it is.
-    let destinations: [SideThread]
+    let destinations: [Wire.Thread]
     let isInMainChat: Bool
-    let move: (Conversation.Entry, ThreadID?) -> Void
+    let move: (Conversation.Entry, String?) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var picked: Conversation.Entry?
 
@@ -430,11 +423,11 @@ struct MoveSheet: View {
 /// Days with nothing in them don't show. Older days load as you scroll down to them.
 struct ThreadsSheet: View {
     let session: Session
-    let open: (ThreadID) -> Void
+    let open: (String) -> Void
     let startThread: () -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var listed: ThreadList?
+    @State private var listed: Session.ThreadList?
     @State private var failed = false
     /// Older days are on their way.
     @State private var loadingOlder = false
@@ -504,7 +497,7 @@ struct ThreadsSheet: View {
     }
 
     /// The foot of the list while there's more: it asks for the days before as it comes into view.
-    private func older(_ listed: ThreadList) -> some View {
+    private func older(_ listed: Session.ThreadList) -> some View {
         HStack {
             Spacer()
             if olderFailed {
@@ -535,7 +528,7 @@ struct ThreadsSheet: View {
             // A search changed meanwhile: this page is for the old one.
             guard listed?.threads.last?.id == oldest.id else { return }
             let known = Set(current.threads.map(\.id))
-            listed = ThreadList(
+            listed = Session.ThreadList(
                 open: current.open,
                 threads: current.threads + page.threads.filter { !known.contains($0.id) },
                 hasMore: page.hasMore && !page.threads.isEmpty)
@@ -559,12 +552,12 @@ struct ThreadsSheet: View {
     }
 
     /// Done threads by the day they started, newest first.
-    private func days(_ threads: [SideThread]) -> [(title: String, threads: [SideThread])] {
+    private func days(_ threads: [Wire.Thread]) -> [(title: String, threads: [Wire.Thread])] {
         let calendar = Calendar.current
-        var days: [(title: String, threads: [SideThread])] = []
+        var days: [(title: String, threads: [Wire.Thread])] = []
         var current: Date?
         for thread in threads {
-            let date = thread.startedAt.date
+            let date = thread.startedAt
             if let day = current, calendar.isDate(day, inSameDayAs: date) {
                 days[days.count - 1].threads.append(thread)
             } else {
@@ -575,7 +568,7 @@ struct ThreadsSheet: View {
         return days
     }
 
-    private func section(_ title: String, _ threads: [SideThread], isOpen: Bool) -> some View {
+    private func section(_ title: String, _ threads: [Wire.Thread], isOpen: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
                 .font(.footnote.weight(.semibold))
@@ -599,7 +592,7 @@ struct ThreadsSheet: View {
 /// One thread in Threads by day.
 private struct ThreadRow: View {
     let session: Session
-    let thread: SideThread
+    let thread: Wire.Thread
     let isOpenSection: Bool
     @State private var picture: UIImage?
 
@@ -654,7 +647,7 @@ private struct ThreadRow: View {
         .task(id: thread.picture) {
             guard let attachment = thread.picture, let bytes = await session.bytes(of: attachment)
             else { return }
-            picture = await Pictures.decoded(bytes)
+            picture = await Pictures.decoded(bytes, side: 120)
         }
     }
 
@@ -662,7 +655,7 @@ private struct ThreadRow: View {
     /// this week, or a date.
     private var time: String {
         if thread.news != nil { return "Now" }
-        let date = isOpenSection ? thread.lastAt.date : thread.startedAt.date
+        let date = isOpenSection ? thread.lastAt : thread.startedAt
         let calendar = Calendar.current
         if calendar.isDateInToday(date) { return date.formatted(date: .omitted, time: .shortened) }
         if !isOpenSection { return date.formatted(date: .omitted, time: .shortened) }

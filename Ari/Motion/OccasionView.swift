@@ -7,7 +7,7 @@ struct OccasionView: View {
     let detail: MotionDetail
     let occasion: Occasion
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Sync.self) private var sync
     @State private var problem: String?
     @State private var ticks = 0
 
@@ -112,7 +112,7 @@ struct OccasionView: View {
     private func tick(_ item: Occasion.Prep, _ done: Bool) {
         ticks += 1
         Task {
-            guard let motions else { return }
+            let motions = sync.motionPages
             let ticked = await motions.tick(
                 detail.motion.id, list: OccasionReading.prepList, item: item.id, done: done)
             if !ticked { problem = "Couldn't tick that. Try again in a moment." }
@@ -146,7 +146,7 @@ struct OccasionView: View {
             checkIn: true)
 
         static let detail = MotionDetail(
-            motion: Motion(
+            motion: .preview(
                 id: "dentist", kind: .occasion, title: "Dentist",
                 summary: "Fri 13 Nov, 09:30", startedAt: .day(-10, at: 8)),
             content: .occasion(dentist))
@@ -156,7 +156,7 @@ struct OccasionView: View {
             prep: [.init(id: "gift", text: "Pick up the print from the framer")], checkIn: true)
 
         static let birthdayDetail = MotionDetail(
-            motion: Motion(
+            motion: .preview(
                 id: "mira-birthday", kind: .occasion, title: "Mira's birthday",
                 summary: "Sat 14 Nov", startedAt: .day(-3, at: 20)),
             content: .occasion(birthday))

@@ -5,7 +5,7 @@ import SwiftUI
 /// trip's bookings, a project's parts. Until its content is here, or for a kind Ari doesn't know,
 /// it's its title and Kumo's line.
 struct MotionLead: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let detail: MotionDetail?
     let space: Namespace.ID?
 
@@ -45,7 +45,7 @@ struct MotionLead: View {
 /// Anything in a section that isn't the loudest: its name, Kumo's line, and for a role, its
 /// pipeline small.
 struct MotionRow: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let detail: MotionDetail?
     let space: Namespace.ID?
     var source = "row"
@@ -101,7 +101,7 @@ private struct LeadTitle: View {
 
 /// For a kind with no shape of its own here: its title and Kumo's line.
 private struct PlainLead: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let detail: MotionDetail?
 
     var body: some View {
@@ -117,7 +117,7 @@ private struct PlainLead: View {
 // MARK: - Career
 
 private struct CareerLead: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let career: Career
 
     var body: some View {
@@ -145,7 +145,7 @@ private struct CareerLead: View {
 }
 
 private struct RoleRow: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let career: Career
 
     var body: some View {
@@ -182,7 +182,7 @@ private struct RoleRow: View {
 // MARK: - Body
 
 private struct BodyLead: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let block: BodyBlock
     let state: MotionState
 
@@ -365,7 +365,7 @@ enum SessionSymbol {
 // MARK: - Trips
 
 private struct TripLead: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let trip: Trip
     let state: MotionState
 
@@ -585,7 +585,7 @@ struct TripMoment: View {
 // MARK: - Projects, learning and other
 
 private struct PartsLead: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let parts: [MotionPart]
     var habit: String?
 
@@ -611,7 +611,7 @@ private struct PartsLead: View {
 }
 
 private struct OtherLead: View {
-    let motion: Motion
+    let motion: Wire.Motion
     let other: OtherMatter
     let state: MotionState
 

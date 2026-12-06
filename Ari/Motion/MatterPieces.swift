@@ -8,7 +8,7 @@ import SwiftUI
 struct MatterEyebrow: View {
     /// Such as "Pursuit".
     let kind: String
-    let motion: Motion
+    let motion: Wire.Motion
 
     @ScaledMetric(relativeTo: .caption) private var ring: CGFloat = 22
 
@@ -19,7 +19,7 @@ struct MatterEyebrow: View {
                     .strokeBorder(
                         Color.ariBone.opacity(0.55),
                         style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [0.1, 4.2]))
-                Image(systemName: MotionSymbol.name(for: motion.kind))
+                Image(systemName: MotionSymbol.name(for: motion.motionKind))
                     .font(.system(size: ring * 0.4, weight: .semibold))
                     .foregroundStyle(.ariBone)
             }
@@ -131,10 +131,22 @@ struct MatterPage<Content: View>: View {
         }
     }
 
-    extension Timestamp {
+    extension Date {
         /// A moment this far from today at a time on the clock, for previews that stay current.
-        static func day(_ days: Int, at hour: Int, _ minute: Int = 0) -> Timestamp {
-            Timestamp(LocalTime.day(days, at: hour, minute).date.ISO8601Format())!
+        static func day(_ days: Int, at hour: Int, _ minute: Int = 0) -> Date {
+            LocalTime.day(days, at: hour, minute).date
+        }
+    }
+
+    extension Wire.Motion {
+        /// A thing going on and pinned, as Kumo starts one, for previews.
+        static func preview(
+            id: String, kind: MotionKind, title: String, summary: String, startedAt: Date
+        ) -> Wire.Motion {
+            Wire.Motion(
+                id: id, kind: kind.rawValue, title: title, summary: summary, status: .active,
+                pinned: true, salience: .normal, version: 1, startedAt: startedAt,
+                changedAt: startedAt)
         }
     }
 

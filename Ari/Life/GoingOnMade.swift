@@ -9,21 +9,27 @@ import SwiftUI
 /// place as one quiet line, so nothing moves. Then projects and goals Kumo keeps as pages, and
 /// History, where ended things go. A tap opens the thing itself.
 struct GoingOnView: View {
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
     @Environment(LifeSummaries.self) private var summaries: LifeSummaries?
     @Environment(\.motionOpener) private var opener
     @State private var appeared = false
+    @State private var problem: ItoProblem?
 
     var body: some View {
+        let motions = Array(store.motions.values)
+        let going = motions.filter { $0.status != .done }
+        let done = motions.filter { $0.status == .done }
         LifeScroll(spacing: 18, refresh: { await refresh() }) {
             LifeTitle(title: "Going on", subtitle: "What's in motion, by kind")
                 .padding(.top, 4)
-            if let motions, !motions.all.isEmpty {
-                let sections = InMotionReading.sections(motions.going)
+            if !motions.isEmpty {
+                let sections = InMotionReading.sections(going)
                 VStack(alignment: .leading, spacing: 34) {
                     ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
                         MotionSectionView(
-                            section: section, details: motions.details, space: opener.namespace
+                            section: section, details: sync.motionPages.details,
+                            space: opener.namespace
                         )
                         .opacity(appeared ? 1 : 0)
                         .offset(y: appeared ? 0 : 14)
@@ -36,17 +42,26 @@ struct GoingOnView: View {
                 quiet
             }
             if !pages.isEmpty { kept }
-            if let motions, !InMotionReading.history(motions.done).isEmpty {
-                HistoryLink(done: motions.done).padding(.top, 4)
+            if !InMotionReading.history(done).isEmpty {
+                HistoryLink(done: done).padding(.top, 4)
             }
         }
         .onAppear { appeared = true }
         .task { await refresh() }
+        // The leads draw from what's in each thing, read as the section shows it.
+        .task(id: going.map(\.id)) { await sync.motionPages.keepCurrent(going.map(\.id)) }
     }
 
     private func refresh() async {
         async let going: Void = summaries?.refreshGoingOn() ?? ()
-        await motions?.refresh()
+        let store = store
+        do throws(ItoProblem) {
+            let read = try await sync.ito.listMotion()
+            store.take(read)
+            problem = nil
+        } catch {
+            problem = error
+        }
         await going
     }
 
@@ -79,17 +94,16 @@ struct GoingOnView: View {
     /// What shows while there's nothing in motion to list.
     @ViewBuilder
     private var quiet: some View {
-        switch motions?.load {
-        case .failed(let error)?:
+        if let problem, !store.hasRead(.motion) {
             VStack(alignment: .leading, spacing: 12) {
-                LifeQuiet(text: "Couldn't load what's in motion: \(error.plainWords)")
+                LifeQuiet(text: "Couldn't load what's in motion: \(problem.title)")
                 Button("Try again") { Task { await refresh() } }
                     .buttonStyle(.bordered)
                     .tint(.ariText)
             }
-        case .loading?, nil:
+        } else if !store.hasRead(.motion) {
             ProgressView().tint(.ariSecondary).frame(maxWidth: .infinity).padding(.top, 30)
-        case .loaded?:
+        } else {
             LifeQuiet(
                 text:
                     "Nothing in motion yet. When \(LeadName.current) keeps something going with you, like a trip, a role or a training block, it lives here, and \(LeadName.current) keeps it current as you talk."
@@ -126,7 +140,7 @@ private struct KeptRow: View {
 /// rows are the pictures. Empty, it's one quiet line.
 private struct MotionSectionView: View {
     let section: InMotionReading.Section
-    let details: [MotionID: MotionDetail]
+    let details: [String: MotionDetail]
     let space: Namespace.ID?
 
     var body: some View {
@@ -213,11 +227,14 @@ private struct MotionSectionView: View {
 struct MotionSectionPage: View {
     let section: MotionSection
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
     @Environment(\.motionOpener) private var opener
 
     var body: some View {
-        let found = InMotionReading.sections(motions?.going ?? []).first { $0.kind == section }
+        let going = store.motions.values.filter { $0.status != .done }
+        let found = InMotionReading.sections(Array(going)).first { $0.kind == section }
+        let details = sync.motionPages.details
         let all = found?.all ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -230,11 +247,11 @@ struct MotionSectionPage: View {
                             if motion.id != all.first?.id { Hairline().padding(.leading, 16) }
                             if motion.id == found?.lead?.id {
                                 MotionLead(
-                                    motion: motion, detail: motions?.details[motion.id],
+                                    motion: motion, detail: details[motion.id],
                                     space: opener.namespace)
                             } else {
                                 MotionRow(
-                                    motion: motion, detail: motions?.details[motion.id],
+                                    motion: motion, detail: details[motion.id],
                                     space: opener.namespace, source: "list")
                             }
                         }
@@ -250,10 +267,12 @@ struct MotionSectionPage: View {
         .scrollIndicators(.hidden)
         .background(Color.ariBackground)
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await motions?.refresh() }
+        .refreshable {
+            if let read = try? await sync.ito.listMotion() { store.take(read) }
+        }
     }
 
-    private func subtitle(_ all: [Motion]) -> String? {
+    private func subtitle(_ all: [Wire.Motion]) -> String? {
         guard !all.isEmpty else { return nil }
         let quiet = all.filter { $0.salience == .quiet }.count
         return quiet > 0 ? "\(all.count) going · \(quiet) quiet" : "\(all.count) going"
@@ -262,7 +281,7 @@ struct MotionSectionPage: View {
 
 /// The way to History: how each ended thing ended, as marks.
 private struct HistoryLink: View {
-    let done: [Motion]
+    let done: [Wire.Motion]
 
     var body: some View {
         let ended = InMotionReading.history(done).flatMap(\.items)
@@ -294,18 +313,19 @@ private struct HistoryLink: View {
 /// Made for you: the guides, comparisons, menus and how-tos Kumo made, newest first, each with its
 /// cover, then the documents it showed you.
 struct MadeView: View {
-    let open: (MadeID) -> Void
-
-    @Environment(MadePages.self) private var made: MadePages?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
     @Environment(LifeFinder.self) private var finder
-    @State private var document: ShownFile?
+    @State private var document: Wire.ShownFile?
+    @State private var problem: ItoProblem?
 
     var body: some View {
-        let all = made?.all ?? []
+        let all = store.made.values.sorted { ($0.changedAt, $0.id) > ($1.changedAt, $1.id) }
+        let documents = store.files.values.sorted { ($0.changedAt, $0.id) > ($1.changedAt, $1.id) }
         let cutoff = LifeCalendar.adding(-30, to: finder.today)
-        let lately = all.filter { LifeCalendar.day($0.changedAt.date) >= cutoff }
-        let kept = all.filter { LifeCalendar.day($0.changedAt.date) < cutoff }
-        LifeScroll(spacing: 18, refresh: { await made?.refresh() }) {
+        let lately = all.filter { LifeCalendar.day($0.changedAt) >= cutoff }
+        let kept = all.filter { LifeCalendar.day($0.changedAt) < cutoff }
+        LifeScroll(spacing: 18, refresh: { await refresh() }) {
             LifeTitle(
                 title: "Made for you",
                 subtitle: all.isEmpty ? nil : "Guides, comparisons, menus · \(all.count) so far"
@@ -313,13 +333,13 @@ struct MadeView: View {
             .padding(.top, 4)
             if !lately.isEmpty {
                 SectionHead(text: "Lately")
-                MadeGrid(pages: lately, open: open)
+                MadeGrid(pages: lately)
             }
             if !kept.isEmpty {
                 SectionHead(text: "Kept")
-                MadeGrid(pages: kept, open: open)
+                MadeGrid(pages: kept)
             }
-            if let documents = made?.documents, !documents.isEmpty {
+            if !documents.isEmpty {
                 SectionHead(text: "Documents")
                 VStack(spacing: 0) {
                     ForEach(documents) { file in
@@ -333,9 +353,9 @@ struct MadeView: View {
                 }
                 .background(.ariSurface, in: .rect(cornerRadius: 20, style: .continuous))
             }
-            if all.isEmpty, made?.documents.isEmpty ?? true {
-                if case .failed(let error) = made?.load {
-                    LifeQuiet(text: "Couldn't reach your server: \(error.plainWords)")
+            if all.isEmpty, documents.isEmpty {
+                if let problem {
+                    LifeQuiet(text: "Couldn't reach your server: \(problem.title)")
                 } else {
                     LifeQuiet(
                         text:
@@ -344,7 +364,7 @@ struct MadeView: View {
                 }
             }
         }
-        .task { await made?.refresh() }
+        .task { await refresh() }
         .sheet(item: $document) { file in
             DocumentViewer(file: file, version: file.latest)
                 .presentationDetents([.large])
@@ -352,11 +372,23 @@ struct MadeView: View {
                 .tint(.ariText)
         }
     }
+
+    /// Reads the pages and the files again, into the store.
+    private func refresh() async {
+        do throws(ItoProblem) {
+            let made = try await sync.ito.listMade()
+            let files = try await sync.ito.listFiles()
+            store.take(made)
+            store.take(files)
+            problem = nil
+        } catch {
+            problem = error
+        }
+    }
 }
 
 private struct MadeGrid: View {
-    let pages: [Made]
-    let open: (MadeID) -> Void
+    let pages: [Wire.Made]
 
     var body: some View {
         LazyVGrid(
@@ -364,26 +396,23 @@ private struct MadeGrid: View {
             alignment: .leading, spacing: 16
         ) {
             ForEach(Array(pages.enumerated()), id: \.element.id) { index, page in
-                Button {
-                    open(page.id)
-                } label: {
+                MadeRowButton(id: page.id) {
                     MadeTile(page: page, accent: index)
                 }
-                .buttonStyle(.plain)
             }
         }
     }
 }
 
 private struct MadeTile: View {
-    let page: Made
+    let page: Wire.Made
     let accent: Int
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ZStack {
                 Color.ariSurface
-                if let cover = page.cover {
+                if let cover = page.cover.flatMap(Photo.init) {
                     FoundPhoto(photo: cover, longest: 400, creditOnTap: false)
                 } else {
                     KindCover(kind: MadeKind(page), accent: accent)
@@ -407,7 +436,7 @@ private struct MadeTile: View {
         let kind = MadeKind(page).title
         let when =
             page.forDay.map { LifeCalendar.format($0, "EEE d MMM") }
-            ?? LifeCalendar.format(page.changedAt.date, "d MMM")
+            ?? LifeCalendar.format(page.changedAt, "d MMM")
         return "\(kind) · \(when)"
     }
 }
@@ -416,7 +445,7 @@ private struct MadeTile: View {
 enum MadeKind {
     case guide, comparison, menu, steps
 
-    init(_ page: Made) {
+    init(_ page: Wire.Made) {
         let words = (page.title + " " + page.summary).lowercased()
         if ["side by side", " vs ", "compar", "which "].contains(where: words.contains) {
             self = .comparison

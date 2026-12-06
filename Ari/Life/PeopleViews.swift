@@ -33,13 +33,13 @@ struct PersonPhoto: View {
         .accessibilityHidden(true)
         .task(id: "\(photo?.rawValue ?? "")|\(card?.rawValue ?? "")") {
             if let photo, let data = await people?.photo(photo),
-                let found = await Pictures.decoded(data)
+                let found = await Pictures.decoded(data, side: side)
             {
                 image = found
             } else {
                 #if os(iOS)
                     if let data = await PhoneContacts.photo(card: card, name: name) {
-                        image = await Pictures.decoded(data)
+                        image = await Pictures.decoded(data, side: side)
                     }
                 #endif
             }
@@ -141,7 +141,7 @@ struct PeopleView: View {
                 .buttonStyle(.plain)
                 .padding(.top, 6)
             } else if case .failed(let error) = people?.load {
-                LifeQuiet(text: "Couldn't reach your server: \(error.plainWords)")
+                LifeQuiet(text: "Couldn't reach your server: \(error.title)")
             } else if people?.load == .loaded {
                 LifeQuiet(
                     text:
@@ -231,8 +231,13 @@ struct PersonRow: View {
             PersonPhoto(name: person.name, photo: person.photo, side: 42, card: person.contact)
             VStack(alignment: .leading, spacing: 2) {
                 Text(person.name).font(.ariName).foregroundStyle(.ariText).lineLimit(1)
-                Text(LifeReading.lastSeen(person.lastSeen, today: today))
-                    .font(.caption).foregroundStyle(.ariTertiary).lineLimit(1)
+                // When you last saw them, once the server says; it never claims you haven't.
+                if let seen = person.lastSeen {
+                    Text(LifeReading.lastSeen(seen, today: today))
+                        .font(.caption).foregroundStyle(.ariTertiary).lineLimit(1)
+                } else if let gist = person.gist {
+                    Text(gist).font(.caption).foregroundStyle(.ariTertiary).lineLimit(1)
+                }
             }
             .layoutPriority(1)
             Spacer(minLength: 8)
@@ -595,9 +600,9 @@ struct PersonPageView: View {
                                     row
                                 }
                             }
-                            if page.together.days > 0 {
+                            if let together = page.together, together.days > 0 {
                                 Text(
-                                    "\(page.together.days) days together since \(LifeCalendar.format(page.together.since, "MMMM"))"
+                                    "\(together.days) days together since \(LifeCalendar.format(together.since, "MMMM"))"
                                 )
                                 .font(.caption).foregroundStyle(.ariTertiary)
                             }
@@ -628,15 +633,15 @@ struct PersonPageView: View {
                     if let id = place.placeID { _ = try? await places?.page(id) }
                 }
                 #if DEBUG
-                    if LifeStills.screen == "card", let found = page?.card {
+                    if LifeStills.screen == "card", let found = page?.card, let uid = found.uid {
                         card = ContactMatch.Facts(
-                            id: found.uid.rawValue, names: [found.name],
+                            id: uid.rawValue, names: [found.name],
                             phones: found.orderedPhones, emails: found.orderedEmails)
                     }
                 #endif
             } catch {
                 problem =
-                    "Couldn't open their page: \((error as? RequestError)?.plainWords ?? "your server didn't answer.")"
+                    "Couldn't open their page: \((error as? ItoProblem)?.title ?? "your server didn't answer.")"
             }
         }
     }
@@ -650,11 +655,10 @@ struct PersonPageView: View {
                 Text(person.name).font(.ariTitle).foregroundStyle(.ariText)
                     .accessibilityAddTraits(.isHeader)
                 Text(LifeReading.role(person)).font(.subheadline).foregroundStyle(.ariSecondary)
-                if let found = page?.card {
+                if let found = page?.card, let uid = found.uid {
                     Button {
                         card = ContactMatch.Facts(
-                            id: found.uid.rawValue,
-                            names: [found.name, found.nickname].compactMap(\.self),
+                            id: uid.rawValue, names: [found.name],
                             phones: found.orderedPhones, emails: found.orderedEmails)
                     } label: {
                         HStack(spacing: 5) {
@@ -764,7 +768,7 @@ struct ContactsSettingsView: View {
     @State private var status = CNContactStore.authorizationStatus(for: .contacts)
 
     var body: some View {
-        let unsure = (understanding?.current?.questions ?? []).filter {
+        let unsure = (understanding?.open ?? []).filter {
             $0.kind == .contact && $0.contact != nil
         }
         ScrollView {

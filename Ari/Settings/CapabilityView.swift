@@ -4,7 +4,7 @@ import SwiftUI
 /// One capability's page: what it is, On, why it needs you, its setup, and what it reaches.
 struct CapabilityView: View {
     let capabilities: Capabilities
-    let id: CapabilityID
+    let id: String
     var opensSetup = false
 
     @State private var settingUp = false
@@ -91,12 +91,12 @@ struct CapabilityView: View {
             set: { on in
                 problem = nil
                 Task {
-                    do throws(RequestError) {
+                    do throws(ItoProblem) {
                         try await capabilities.setOn(id, on)
                         // On, but setup isn't complete: the sheet asks for what's missing.
                         if on, capabilities.capability(id)?.state == .setup { settingUp = true }
                     } catch {
-                        problem = "Couldn't switch it \(on ? "on" : "off"): \(error.plainWords)"
+                        problem = "Couldn't switch it \(on ? "on" : "off"): \(error.title)"
                     }
                 }
             })

@@ -26,13 +26,13 @@ extension EnvironmentAction where Input == Void {
 }
 
 /// An attachment's bytes, from the server or the device's cache: equal while it's the same
-/// session's.
+/// connection's.
 struct AttachmentBytes: Equatable {
-    let session: Session
+    let sync: Sync
 
-    func callAsFunction(_ id: AttachmentID) async -> Data? {
-        await session.bytes(of: id)
+    func callAsFunction(_ id: String) async -> Data? {
+        await sync.bytes(of: id)
     }
 
-    static func == (a: AttachmentBytes, b: AttachmentBytes) -> Bool { a.session === b.session }
+    static func == (a: AttachmentBytes, b: AttachmentBytes) -> Bool { a.sync === b.sync }
 }

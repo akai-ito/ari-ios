@@ -5,7 +5,7 @@ import SwiftUI
 /// what it means for you and how to fix it. It follows the server, so a problem fixed meanwhile
 /// leaves the list, and the Desk closes it once nothing's wrong.
 struct ProblemsSheet: View {
-    let problems: [ServerProblem]
+    let problems: [Wire.Issue]
 
     @Environment(\.dismiss) private var dismiss
 
@@ -41,7 +41,7 @@ struct ProblemsSheet: View {
 /// One problem: what's wrong, what it means for you, and how to fix it. The same on the Desk's
 /// list and at the top of Settings.
 struct ProblemDetail: View {
-    let problem: ServerProblem
+    let problem: Wire.Issue
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -63,22 +63,22 @@ struct ProblemDetail: View {
 
 /// How each area of problem looks: a symbol for what it's about.
 enum ProblemLook {
-    static func symbol(_ problem: ServerProblem) -> String {
+    static func symbol(_ problem: Wire.Issue) -> String {
         if problem.isPause { return "pause.circle" }
         switch problem.area {
-        case .notifications: return "bell.slash"
-        case .mail: return "envelope.badge"
-        case .calendar: return "calendar.badge.exclamationmark"
-        case .contacts: return "person.crop.circle.badge.exclamationmark"
-        case .capabilities: return "puzzlepiece.extension"
-        case .memory: return "externaldrive.badge.exclamationmark"
+        case "notifications": return "bell.slash"
+        case "mail": return "envelope.badge"
+        case "calendar": return "calendar.badge.exclamationmark"
+        case "contacts": return "person.crop.circle.badge.exclamationmark"
+        case "capabilities": return "puzzlepiece.extension"
+        case "memory": return "externaldrive.badge.exclamationmark"
         default: return "exclamationmark.circle"
         }
     }
 
     /// The quiet line under Kumo's face: the pause says until when; anything else, that something's
     /// wrong.
-    static func line(_ problems: [ServerProblem]) -> String {
+    static func line(_ problems: [Wire.Issue]) -> String {
         if let pause = problems.first, problems.allSatisfy(\.isPause) { return pause.title }
         return "Something's wrong"
     }
@@ -96,24 +96,26 @@ enum ProblemLook {
     }
 
     enum ProblemSamples {
-        static let paused = ServerProblem(
-            id: "kumo:paused", area: .kumo, title: "Kumo's paused until 18:00",
+        static let paused = Wire.Issue(
+            id: "kumo:paused", area: "kumo", title: "Kumo's paused until 18:00",
             detail:
                 "Your plan's usage limit was reached, so wake-ups and mail wait until it resets. Then Kumo catches up once, and tells you in one message what it missed.",
             fix:
-                "Nothing to do: Kumo picks up on its own. To go on sooner, add usage to your plan; Kumo starts again as soon as a message in the chat goes through."
+                "Nothing to do: Kumo picks up on its own. To go on sooner, add usage to your plan; Kumo starts again as soon as a message in the chat goes through.",
+            since: .now
         )
-        static let push = ServerProblem(
-            id: "push", area: .notifications, title: "Notifications can't be sent",
+        static let push = Wire.Issue(
+            id: "push", area: "notifications", title: "Notifications can't be sent",
             detail:
                 "This server has no Apple push key, so nothing reaches your phone while Ito is closed.",
             fix:
-                "On the server, run ito push setup with your APNs key. The server's README, under Notifications, has the steps."
+                "On the server, run ito push setup with your APNs key. The server's README, under Notifications, has the steps.",
+            since: .now
         )
-        static let outlook = ServerProblem(
-            id: "mail:outlook", area: .mail, title: "Outlook mail isn't working",
+        static let outlook = Wire.Issue(
+            id: "mail:outlook", area: "mail", title: "Outlook mail isn't working",
             detail:
                 "Kumo can't read or file your Outlook mail: Microsoft didn't renew the sign-in.",
-            fix: "Sign in to Outlook again in Settings › Capabilities › Outlook.")
+            fix: "Sign in to Outlook again in Settings › Capabilities › Outlook.", since: .now)
     }
 #endif

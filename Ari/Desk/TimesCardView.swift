@@ -66,11 +66,11 @@ struct TimesCardView: View {
                     .font(.body)
                     .foregroundStyle(on ? Color.ariBone : .ariTertiary)
                     .contentTransition(.symbolEffect(.replace))
-                Text(slot.start.date, format: DeskTime.weekdayDayMonth)
+                Text(slot.start, format: DeskTime.weekdayDayMonth)
                     .font(.subheadline)
                     .foregroundStyle(.ariText)
                     .frame(minWidth: dayWidth, alignment: .leading)
-                Text(slot.start.date, format: DeskTime.time)
+                Text(slot.start, format: DeskTime.time)
                     .font(.subheadline.monospacedDigit())
                     .foregroundStyle(.ariText)
                 Spacer(minLength: 8)
@@ -111,9 +111,9 @@ struct TimesCardView: View {
 
     /// "Monday 9 November, 10:00 to 11:00, WFH", for VoiceOver.
     static func spoken(_ slot: TimeSlot) -> String {
-        let day = slot.start.date.formatted(.dateTime.weekday(.wide).day().month(.wide))
-        let from = slot.start.date.formatted(DeskTime.time)
-        let to = slot.end.date.formatted(DeskTime.time)
+        let day = slot.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        let from = slot.start.formatted(DeskTime.time)
+        let to = slot.end.formatted(DeskTime.time)
         return [day, "\(from) to \(to)", slot.note].compactMap(\.self).joined(separator: ", ")
     }
 }

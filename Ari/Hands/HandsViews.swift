@@ -1,52 +1,31 @@
 import AriKit
 import SwiftUI
 
-#if os(iOS)
-    import UIKit
-#endif
-
-/// The end of a conversation while Kumo's hands are busy in it: its live line, and a one-tap card
-/// waiting that no reply of Kumo's holds yet. The times it needed you are in the trail.
+/// The end of a conversation while Kumo's hands are busy in it: its live line on the rail, which
+/// lets you watch it at work, or takes you to the page when it needs you or is yours.
 struct HandsTail: View {
     let session: Session
     /// The thread, or `nil` for the main chat.
-    let place: ThreadID?
+    let place: String?
     /// Whether the conversation's last row is a trail, which the rail carries on from.
     let followsTrail: Bool
 
-    @Environment(Hands.self) private var hands: Hands?
-    @Environment(\.deskItems) private var desk
     @State private var peeking = false
 
     var body: some View {
-        if let hands {
-            let line = hands.line(in: place)
-            let card = waitingCard(hands)
-            if line != nil || card != nil {
-                VStack(alignment: .leading, spacing: 10) {
-                    if let line {
-                        RailRow(
-                            dot: .live, breathing: true, starts: !followsTrail, continues: false
-                        ) {
-                            LiveBrowseLine(line: line, hands: hands) { open(line, hands) }
-                        }
-                    }
-                    if let card {
-                        DeskCardView(card: card) { answer in
-                            try await desk.answer(card.id, answer)
-                        }
-                        .padding(.top, 4)
-                    }
+        let hands = session.hands
+        if let line = hands.line(in: session.resolved(place) ?? "main") {
+            RailRow(dot: .live, breathing: true, starts: !followsTrail, continues: false) {
+                LiveBrowseLine(line: line, hands: hands) { open(line, hands) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .sheet(isPresented: $peeking) {
+                PeekSheet(hands: hands) {
+                    peeking = false
+                    Task { await hands.takeOver() }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .sheet(isPresented: $peeking) {
-                    PeekSheet(hands: hands) {
-                        peeking = false
-                        Task { await hands.takeOver() }
-                    }
-                    .presentationDetents([.large])
-                    .presentationBackground(Color.ariBackground)
-                }
+                .presentationDetents([.large])
+                .presentationBackground(Color.ariBackground)
             }
         }
     }
@@ -56,45 +35,12 @@ struct HandsTail: View {
         switch line.kind {
         case .browsing: peeking = true
         case .needsYou, .yours: Task { await hands.takeOver() }
-        case .waiting: break
-        }
-    }
-
-    /// The commit card the browser waits on, here, when no reply here holds it.
-    private func waitingCard(_ hands: Hands) -> DeskCard? {
-        guard hands.browser.state.shown == .waiting, hands.browser.thread == place,
-            let id = hands.browser.card,
-            let card = session.desk?.waiting.first(where: { $0.id == id }),
-            card.commit?.thread == place
-        else { return nil }
-        let held = session.conversation(in: place).entries.contains {
-            $0.role == .agent && $0.text.contains(id.rawValue)
-        }
-        return held ? nil : card
-    }
-}
-
-/// Under a hand-off in the trail: how the page came back, and when.
-struct HandoffAnswer: View {
-    let handoff: Handoff
-
-    var body: some View {
-        if let answered = handoff.answered {
-            HStack(spacing: 5) {
-                Image(systemName: "hand.point.up.left")
-                Text(
-                    [answered, handoff.at?.formatted(DeskTime.time)].compactMap(\.self)
-                        .joined(separator: " · "))
-            }
-            .font(.caption)
-            .foregroundStyle(.ariTertiary)
-            .accessibilityElement(children: .combine)
         }
     }
 }
 
-/// Kumo's live line while it browses: where it is and what it's doing, the step it's on, what a tap
-/// does, and a small live picture of the page.
+/// Kumo's live line while it browses: where it is and what it's doing, what a tap does, and a
+/// small live picture of the page.
 struct LiveBrowseLine: View {
     let line: LiveLine
     let hands: Hands
@@ -110,19 +56,15 @@ struct LiveBrowseLine: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.opacity)
                         .animation(.easeInOut(duration: 0.25), value: line.text)
-                    if let hint = line.hint {
-                        HStack(spacing: 4) {
-                            Image(systemName: line.kind == .browsing ? "eye" : "hand.point.up.left")
-                            Text(hint)
-                        }
-                        .font(.caption)
-                        .foregroundStyle(line.kind == .browsing ? Color.ariTertiary : .ariBone)
+                    HStack(spacing: 4) {
+                        Image(systemName: line.kind == .browsing ? "eye" : "hand.point.up.left")
+                        Text(line.hint)
                     }
+                    .font(.caption)
+                    .foregroundStyle(line.kind == .browsing ? Color.ariTertiary : .ariBone)
                 }
                 Spacer(minLength: 4)
-                if line.showsPicture {
-                    LivePicture(hands: hands, width: 40)
-                }
+                LivePicture(hands: hands, width: 40)
             }
             .contentShape(Rectangle())
         }
@@ -138,7 +80,9 @@ struct LivePicture: View {
     let width: CGFloat
 
     var body: some View {
-        let height = width * 2.17
+        let page =
+            hands.stream?.view.map { CGSize(width: $0.width, height: $0.height) }
+            ?? PageGeometry.phone
         Group {
             if let image = hands.stream.flatMap({ LiveFrame.of($0).image }) {
                 Image(uiImage: image).resizable().scaledToFill()
@@ -147,7 +91,7 @@ struct LivePicture: View {
             }
         }
         .livePictures(of: hands.stream)
-        .frame(width: width, height: height, alignment: .top)
+        .frame(width: width, height: width * page.height / page.width, alignment: .top)
         .clipShape(.rect(cornerRadius: 6, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(
@@ -177,7 +121,7 @@ struct PeekSheet: View {
                     }
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.ariSecondary)
-                    Text(hands.browser.site.map { "On \($0)" } ?? "On the web")
+                    Text(LiveLine.site(hands.browser.site).map { "On \($0)" } ?? "On the web")
                         .font(.ariHeading)
                         .foregroundStyle(.ariText)
                 }
@@ -197,8 +141,10 @@ struct PeekSheet: View {
             .padding(.top, 22)
 
             GeometryReader { proxy in
-                let page = hands.stream?.view
-                let aspect = page.map { CGFloat($0.height) / CGFloat($0.width) } ?? 2.17
+                let page =
+                    hands.stream?.view.map { CGSize(width: $0.width, height: $0.height) }
+                    ?? PageGeometry.phone
+                let aspect = page.height / page.width
                 let width = min(proxy.size.width * 0.78, proxy.size.height / aspect)
                 Group {
                     if let image = hands.stream.flatMap({ LiveFrame.of($0).image }) {
@@ -222,19 +168,12 @@ struct PeekSheet: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .padding(.vertical, 16)
-            .accessibilityLabel("The page Kumo is on, live")
+            .accessibilityLabel("The page \(LeadName.current) is on, live")
 
             VStack(spacing: 14) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(doing)
-                        .font(.system(.callout, design: .serif))
-                        .foregroundStyle(.ariText)
-                    if let step = hands.browser.step {
-                        Text("· step \(step)")
-                            .font(.footnote)
-                            .foregroundStyle(.ariTertiary)
-                    }
-                }
+                Text(doing)
+                    .font(.system(.callout, design: .serif))
+                    .foregroundStyle(.ariText)
                 Button(action: takeOver) {
                     HStack(spacing: 8) {
                         Image(systemName: "hand.point.up.left")
@@ -258,8 +197,9 @@ struct PeekSheet: View {
         .onDisappear { hands.unwatch() }
     }
 
+    /// What Kumo's doing, in its words: the server's step.
     private var doing: String {
-        guard let doing = hands.browser.doing else { return LiveLine(hands.browser)?.text ?? "" }
+        guard let doing = hands.browser.step else { return LiveLine(hands.browser)?.text ?? "" }
         return doing.prefix(1).uppercased() + doing.dropFirst()
     }
 }

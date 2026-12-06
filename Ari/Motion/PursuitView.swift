@@ -160,7 +160,7 @@ private struct StageBar: View {
             ])
 
         static let detail = MotionDetail(
-            motion: Motion(
+            motion: .preview(
                 id: "job-search", kind: .pursuit, title: "Job search",
                 summary: "Halcyon awaiting answer · Northwind second round",
                 startedAt: .day(-60, at: 9)

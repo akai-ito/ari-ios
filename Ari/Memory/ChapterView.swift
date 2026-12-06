@@ -55,11 +55,12 @@ struct ChapterView: View {
                             }
                         }
                     }
-                    Text(
-                        "\(ChapterReading.provenance(facts, lead: LeadName.current)) To change it, just say so."
-                    )
-                    .font(.caption)
-                    .foregroundStyle(.ariTertiary)
+                    // Where it came from shows once the server counts what it drew on.
+                    if let provenance = ChapterReading.provenance(facts, lead: LeadName.current) {
+                        Text("\(provenance) To change it, just say so.")
+                            .font(.caption)
+                            .foregroundStyle(.ariTertiary)
+                    }
                 }
                 .padding(.horizontal, 22)
                 .padding(.top, -24)

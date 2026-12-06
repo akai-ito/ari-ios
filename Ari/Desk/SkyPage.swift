@@ -30,7 +30,7 @@ struct SkyPage: View {
     @State private var allWork = false
 
     enum Detail: Identifiable {
-        case line(DreamLine, Dream)
+        case line(Wire.DreamLine, Dream)
         case done(DoneEntry)
 
         var id: String {
@@ -110,7 +110,7 @@ struct SkyPage: View {
         }
         .task(id: dream?.id) {
             guard let dream else { return }
-            material = await WeaveSource.material(for: dream.day, session: session)
+            material = await WeaveSource.material(for: dream.day.rawValue, session: session)
             // Seen once you've had a moment with it.
             try? await Task.sleep(for: .seconds(1.5))
             if dream.isNew { await dreams?.see(dream.id) }
@@ -136,7 +136,7 @@ struct SkyPage: View {
     }
 
     private func isToday(_ dream: Dream) -> Bool {
-        Calendar.current.isDate(dream.endedAt.date, inSameDayAs: DeskClock.now())
+        Calendar.current.isDate(dream.endedAt ?? dream.startedAt, inSameDayAs: DeskClock.now())
     }
 
     private func scene(for dream: Dream) -> WeaveScene {
@@ -171,14 +171,14 @@ struct SkyPage: View {
     /// "Dreamt at 04:00 · while you slept", or "· you asked" for Dream now.
     private func dreamt(_ dream: Dream?) -> String {
         guard let dream else { return "" }
-        let time = dream.startedAt.date.formatted(DeskTime.time)
+        let time = dream.startedAt.formatted(DeskTime.time)
         return "Dreamt at \(time) · \(dream.trigger == .manual ? "you asked" : "while you slept")"
     }
 
     private func manualLabel(_ dream: Dream) -> some View {
         HStack(spacing: 8) {
             SkyGlyph(sky: .moon, side: 20)
-            Text("Dreamt at \(dream.startedAt.date.formatted(DeskTime.time))")
+            Text("Dreamt at \(dream.startedAt.formatted(DeskTime.time))")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.ariSecondary)
             Text("· you asked").font(.footnote).foregroundStyle(.ariTertiary)
@@ -241,7 +241,7 @@ struct SkyPage: View {
         }
     }
 
-    static func title(_ group: DreamGroup) -> String {
+    static func title(_ group: Wire.LineGroup) -> String {
         switch group {
         case .planned: "Planned"
         case .tidied: "Tidied"
@@ -309,7 +309,8 @@ struct SkyPage: View {
     /// server that can't dream shows none of it.
     @ViewBuilder
     private var dreamNow: some View {
-        if let dreams, let state = dreams.state {
+        if let dreams {
+            let state = dreams.state
             VStack(alignment: .leading, spacing: 10) {
                 if dreams.dreaming != nil {
                     HStack(spacing: 14) {
@@ -345,8 +346,8 @@ struct SkyPage: View {
     /// today with when the next one is.
     private func foot(_ state: DreamState) -> String {
         if let dream, dream.trigger == .manual, isToday(dream) {
-            let at = dream.startedAt.date.formatted(DeskTime.time)
-            let next = state.nextAt.date
+            let at = dream.startedAt.formatted(DeskTime.time)
+            let next = state.nextAt(after: DeskClock.now())
             let tonight = Calendar.current.isDate(
                 next,
                 inSameDayAs: Calendar.current.date(byAdding: .day, value: 1, to: DeskClock.now())
@@ -362,7 +363,7 @@ struct SkyPage: View {
 
 /// A line from the dream: what Kumo did, plainly; a tap opens why, and Undo.
 struct DreamLineRow: View {
-    let line: DreamLine
+    let line: Wire.DreamLine
     let open: () -> Void
 
     var body: some View {
@@ -430,9 +431,9 @@ struct PlanLine: View {
     }
 
     private var time: String {
-        let time = plan.at.date.formatted(DeskTime.time)
+        let time = plan.at.formatted(DeskTime.time)
         guard showsDay else { return time }
-        return "\(plan.at.date.formatted(.dateTime.weekday(.abbreviated))) \(time)"
+        return "\(plan.at.formatted(.dateTime.weekday(.abbreviated))) \(time)"
     }
 }
 
@@ -453,7 +454,7 @@ struct DoneLine: View {
                     .foregroundStyle(.ariText)
                     .lineLimit(2)
                 Spacer(minLength: 8)
-                Text(entry.at.date, format: DeskTime.time)
+                Text(entry.at, format: DeskTime.time)
                     .monospacedDigit()
                     .font(.footnote)
                     .foregroundStyle(.ariTertiary)

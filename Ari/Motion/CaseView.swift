@@ -134,7 +134,7 @@ private struct CaseTimeline: View {
                 text: "Chase the letting agency if there's still no reply", at: .day(2, at: 9)))
 
         static let detail = MotionDetail(
-            motion: Motion(
+            motion: .preview(
                 id: "boiler", kind: .caseFile, title: "Boiler repair",
                 summary: "Waiting on the landlord", startedAt: .day(-9, at: 19)),
             content: .caseFile(boiler))

@@ -43,7 +43,7 @@ struct DreamingSettings: View {
     }
 
     /// The time the box keeps.
-    private var kept: DreamTimeOfDay? { dreams?.state.flatMap { DreamTimeOfDay($0.time) } }
+    private var kept: DreamTimeOfDay? { dreams.flatMap { DreamTimeOfDay($0.state.time) } }
 
     private var lastDream: String {
         guard let state = dreams?.state else { return "" }
@@ -54,12 +54,8 @@ struct DreamingSettings: View {
     private func footer(name: String) -> String {
         if let notSaved { return "Couldn't change the time: \(notSaved)" }
         switch dreams?.load {
-        case .failed(let error) where error.status == 404:
-            // The box runs an Ito from before the dream.
-            return
-                "Your box doesn't dream yet. Update Ito on it, and \(name) dreams over each day at night."
-        case .failed(let error) where dreams?.state == nil:
-            return "Couldn't read when \(name) dreams: \(error.plainWords)"
+        case .failed(let why):
+            return "Couldn't read when \(name) dreams: \(why)"
         default:
             return
                 "Each night \(name) reads your day, tidies its memory, sets tomorrow up and writes your journal. What it did waits under the moon on your Desk, with Dream now."
@@ -68,11 +64,11 @@ struct DreamingSettings: View {
 
     private func save(_ time: DreamTimeOfDay) async {
         guard let dreams else { return }
-        do throws(RequestError) {
+        do throws(ItoProblem) {
             try await dreams.setTime(time.description)
             notSaved = nil
         } catch {
-            notSaved = error.plainWords
+            notSaved = error.title
         }
         // The picker shows what the box keeps.
         if chosen == time { chosen = nil }

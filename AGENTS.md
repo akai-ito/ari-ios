@@ -8,10 +8,10 @@ first; this page doesn't repeat them. Where a rule has a check, the check is nam
 
 - Run `xcodegen generate` after pulling or changing `project.yml`: `Ari.xcodeproj` isn't in git.
 - `swift test --package-path AriKit` for the store, the session and the readings.
-- Build both apps: the **Ari** scheme for the iPhone Simulator and **AriMac** for the Mac. The Mac
-  compiles the phone's views from `Ari/` in place, so guard iPhone-only code with `#if os(iOS)` or
-  add a stand-in to `Mac/Platform/PhoneShims.swift`.
-- `swift format lint --strict --recursive Ari Mac AriKit/Sources AriKit/Tests` (CI's Swift format).
+- Build the **Ari** scheme for the iPhone Simulator. (Kumo for the Mac comes back onto the store
+  in its own pull request.)
+- After moving the protocol pin, run `tools/wire.py` and commit `Wire/Generated.swift`.
+- `swift format lint --strict --recursive Ari AriShare AriKit/Sources AriKit/Tests` (CI's Swift format).
 - `.github/scripts/check-swift-rules` (CI's Swift rules): the performance rules below that a search
   can catch.
 - Never touch `protocol/`: it's ito-core's, copied at `protocol.pin`.
@@ -43,7 +43,7 @@ screen at about 0% CPU, and nothing heavier than drawing on the main thread.
   way: a route never decodes on its own.
 - Nothing is read from the device in a model's `init` or the app's launch path that the first frame
   doesn't draw. A model's kept copy comes in its `restore()`, read off the main thread and never
-  over a newer answer; `Session.init` reads the chat and the Desk, and the threads just after.
+  over a newer answer; `Sync` puts back the store's copy off the main thread before it reads.
 - No `JSONDecoder`, file reads, `Document(parsing:)`, `AttributedString(markdown:)` or regular
   expressions in a view's `body`; work it out once and hand the view the result. (Swift rules)
 - Pictures are decoded downsampled and off the main thread (`AttachmentMaker.image`, `Thumbnails`,
@@ -61,8 +61,9 @@ screen at about 0% CPU, and nothing heavier than drawing on the main thread.
 
 ### Redraw only what changed
 
-- Read from an `@Observable` model only what the view draws. `Session.conversation` changes with
-  every event the stream brings, so a view that doesn't draw the conversation must not read it.
+- Read from an `@Observable` model only what the view draws. Each of the store's kinds is its own
+  property and each thread its own `ThreadLog`, so a view that doesn't draw a thread must not read
+  its log.
 - State that changes every frame lives in its own small `@Observable` that only its view reads, as
   `RevealModel.Shown` does for the reading pace. Bookkeeping a view doesn't draw is
   `@ObservationIgnored`.
@@ -92,15 +93,16 @@ screen at about 0% CPU, and nothing heavier than drawing on the main thread.
   Other long lists are lazy, with ids that come from the model and stay the same across updates.
 - A model shows what it kept on the device (`restore()`) while it asks the server, and the copy
   never covers a newer answer. Two views asking for the same thing share one request
-  (`Session.fetches`). The event stream pushes changes: don't poll the server; a timer is only
+  (the store). The change stream pushes changes: don't poll the server; a timer is only
   for the clock, such as midnight.
-- As Ito opens, what's on screen asks first and the rest follow one at a time (`LaunchRefreshes`).
+- As Ito opens, what's on screen asks first and the rest follow one at a time (`Sync.readFirst`,
+  then `readTheRest`).
   Something new to fetch at launch is a part there, not another `.task` in `MainView`.
 - Work for the system is done for what changed: Spotlight indexes only pages new or changed since
   the last time, and takes out those gone.
-- Writes to the device are debounced and leave the main thread (`Session.keepCopySoon`).
+- Writes to the device are debounced and leave the main thread (`Sync.keepCopySoon`).
 - Prefer `.task` and `.task(id:)`, which end with the view, to `Task {}` in `onAppear`. A `Task`
-  that loops captures `self` weakly or is cancelled where its owner closes (`Session.close()`).
+  that loops captures `self` weakly or is cancelled where its owner closes (`Sync.close()`).
 
 ### Measuring
 

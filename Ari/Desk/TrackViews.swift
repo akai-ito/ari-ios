@@ -1,7 +1,7 @@
 import AriKit
 import SwiftUI
 
-extension TrackStage {
+extension Wire.Stage {
     /// Its name. One Ari doesn't know counts as Learning.
     var name: String {
         switch rung {
@@ -15,7 +15,7 @@ extension TrackStage {
 /// How far Kumo has come in an area, in nine dots: three for each stage, lit up to the one it has
 /// reached, the rest faint.
 struct DotBar: View {
-    let stage: TrackStage
+    let stage: Wire.Stage
     var dot: CGFloat = 6
 
     var body: some View {
@@ -70,7 +70,7 @@ struct TrackView: View {
                         Text(track.stage.name)
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.ariBone)
-                        Text("since \(track.since.date.formatted(DeskTime.weekdayDayMonth))")
+                        Text("since \(track.since.formatted(DeskTime.weekdayDayMonth))")
                             .font(.footnote)
                             .foregroundStyle(.ariTertiary)
                         Spacer(minLength: 8)
@@ -121,7 +121,7 @@ struct TrackView: View {
 
 /// One thing a track stands on: what happened, in a line, when, and the stage it led to.
 private struct EvidenceRow: View {
-    let evidence: TrackEvidence
+    let evidence: Wire.Evidence
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -153,8 +153,7 @@ private struct EvidenceRow: View {
     }
 
     private var detail: String {
-        let when = evidence.at.date.formatted(DeskTime.weekdayDayMonth)
-        guard let stage = evidence.stage else { return when }
-        return "\(when) · \(stage.name)"
+        let when = evidence.at.formatted(DeskTime.weekdayDayMonth)
+        return "\(when) · \(evidence.stage.name)"
     }
 }

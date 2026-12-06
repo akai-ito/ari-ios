@@ -7,7 +7,7 @@ import SwiftUI
 enum WeaveSource {
     /// The day a dream looks back on: its own, or for one under way, yesterday before noon.
     static func day(of dream: Dream?, now: Date) -> String {
-        if let dream { return dream.day }
+        if let dream { return dream.day.rawValue }
         let calendar = Calendar.current
         let date =
             calendar.component(.hour, from: now) < 12
@@ -32,9 +32,9 @@ enum WeaveSource {
                 .filter { thread in
                     let start = LocalTime(day)?.date ?? .distantPast
                     let end = Calendar.current.date(byAdding: .day, value: 1, to: start) ?? start
-                    return thread.lastAt.date >= start && thread.lastAt.date < end
+                    return thread.lastAt >= start && thread.lastAt < end
                 }
-                .compactMap(\.title)
+                .map(\.title)
         }
         var seen = Set<String>()
         let unique = (threads ?? []).filter { seen.insert($0).inserted }
@@ -46,7 +46,7 @@ enum WeaveSource {
 
     static func scene(
         for dream: Dream?, threads: [String], mail: Int, session: Session, now: Date,
-        steps: [DreamStep] = []
+        steps: [Wire.DreamStep] = []
     ) -> WeaveScene {
         WeaveScene.make(
             day: weekday(day(of: dream, now: now)), threads: threads, mailRead: mail, dream: dream,
@@ -159,7 +159,7 @@ struct WeaveScreen: View {
 
     /// "04:03 · weaving Monday".
     private var subtitle: String {
-        let since = dreams?.dreaming?.since.date ?? record?.startedAt.date ?? .now
+        let since = dreams?.dreaming?.startedAt ?? record?.startedAt ?? .now
         return "\(since.formatted(DeskTime.time)) · weaving \(scene.day)"
     }
 

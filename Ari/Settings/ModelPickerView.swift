@@ -15,7 +15,7 @@ struct ModelPickerView: View {
             switch models.load {
             case .failed(let error):
                 Section {
-                    Text("Couldn't reach your server: \(error.plainWords)")
+                    Text("Couldn't reach your server: \(error)")
                         .foregroundStyle(.ariSecondary)
                     Button("Try again") { Task { await models.refresh() } }
                 }
@@ -123,11 +123,11 @@ struct ModelPickerView: View {
     private func choose(_ choice: ModelChoice) {
         problem = nil
         Task {
-            do throws(RequestError) {
+            do throws(ItoProblem) {
                 try await models.choose(choice)
                 chosen()
             } catch {
-                problem = "Couldn't change it: \(error.plainWords)"
+                problem = "Couldn't change it: \(error.title)"
             }
         }
     }

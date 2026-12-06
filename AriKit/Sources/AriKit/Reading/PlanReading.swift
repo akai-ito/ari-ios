@@ -29,13 +29,13 @@ public enum PlanReading {
         -> PlanGroups
     {
         var groups = PlanGroups()
-        let sorted = plans.sorted { $0.at.date < $1.at.date }
+        let sorted = plans.sorted { $0.at < $1.at }
         let startOfToday = calendar.startOfDay(for: now)
         let tomorrow = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? now
         let afterTomorrow = calendar.date(byAdding: .day, value: 2, to: startOfToday) ?? now
         let endOfWeek = calendar.dateInterval(of: .weekOfYear, for: now)?.end ?? afterTomorrow
         for plan in sorted {
-            let at = plan.at.date
+            let at = plan.at
             if plan.repeat != nil {
                 groups.repeating.append(plan)
                 if at < tomorrow { groups.today.append(plan) }
@@ -56,7 +56,7 @@ public enum PlanReading {
 
     /// The plan Kumo wakes up for next, for the Desk's Plans cue: the soonest still to come.
     public static func next(_ plans: [WakeUp], now: Date) -> WakeUp? {
-        plans.filter { $0.at.date > now }.min { $0.at.date < $1.at.date }
+        plans.filter { $0.at > now }.min { $0.at < $1.at }
     }
 
     /// The next `count` times a plan comes due: its own next time, then, for a repeat, each day it
@@ -65,13 +65,13 @@ public enum PlanReading {
     public static func nextTimes(of plan: WakeUp, count: Int = 4, calendar: Calendar = .current)
         -> [Date]
     {
-        var times = [plan.at.date]
+        var times = [plan.at]
         guard let repeating = plan.repeat, !repeating.days.isEmpty else { return times }
         let count = min(count, max(1, repeating.left ?? count))
         let last = repeating.lastDay(in: calendar).flatMap {
             calendar.date(byAdding: .day, value: 1, to: $0)
         }
-        var day = calendar.startOfDay(for: plan.at.date)
+        var day = calendar.startOfDay(for: plan.at)
         // A fortnight is always enough to find the next of any day.
         var looked = 0
         while times.count < count, looked < 14 * count {
@@ -103,7 +103,7 @@ public enum PlanReading {
     static func weekday(of date: Date, calendar: Calendar) -> Weekday {
         // The calendar counts Sunday as 1; the protocol's days start on Monday.
         let index = (calendar.component(.weekday, from: date) + 5) % 7
-        return Weekday.known[index]
+        return Weekday.allCases[index]
     }
 
     /// `09:00` on a day, on this phone's calendar.
@@ -112,4 +112,21 @@ public enum PlanReading {
         guard parts.count == 2 else { return nil }
         return calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: day)
     }
+}
+
+extension Wire.Repeat {
+    /// The last day it comes round, at its start on `calendar`, when it has one.
+    public func lastDay(in calendar: Calendar = .current) -> Date? {
+        until?.start(in: calendar.timeZone)
+    }
+
+    /// Whether it comes back every day of the week.
+    public var isDaily: Bool { Set(days) == Set(Wire.Weekday.allCases) }
+}
+
+extension Wire.Weekday {
+    /// Monday to Sunday, as the protocol orders them.
+    public static let known = allCases
+    public static let weekdays: [Wire.Weekday] = [.mon, .tue, .wed, .thu, .fri]
+    public static let weekend: [Wire.Weekday] = [.sat, .sun]
 }

@@ -10,21 +10,21 @@ struct ConversationView: View {
     var name = LeadName.current
     let connectAgain: () -> Void
     /// A reply to open the conversation at, from a tapped notification.
-    var opening: Binding<MessageID?> = .constant(nil)
+    var opening: Binding<String?> = .constant(nil)
     /// Where in the chat to go, from a thing in motion's "What changed".
     var openingPosition: Binding<Int?> = .constant(nil)
     /// Whether Ari may offer notifications, once a turn takes a while.
     var offersNotifications = false
     var answerOffer: (Bool) -> Void = { _ in }
     /// The side thread this shows, or `nil` for the main chat.
-    var place: ThreadID?
+    var place: String?
     /// A thread to open over the chat, from a tapped notification.
-    var openingThread: Binding<ThreadID?> = .constant(nil)
+    var openingThread: Binding<String?> = .constant(nil)
     /// Back to the main chat, from a thread.
     var close: () -> Void = {}
     /// Where a thread opens instead of over the chat, such as beside it in the Mac's window, which
     /// lists the threads itself. `nil` opens them over the chat, as the phone does.
-    var showThread: ((ThreadID) -> Void)?
+    var showThread: ((String) -> Void)?
 
     /// What's on screen: the main chat, or this thread.
     var conversation: Conversation { session.conversation(in: place) }
@@ -80,20 +80,11 @@ struct ConversationView: View {
     /// Each send and each Stop, for a light tap you can feel.
     @State var sent = 0
     @State var stops = 0
-    #if os(iOS)
-        /// Calls with Ari.
-        @Environment(Talk.self) var talk: Talk?
-    #endif
-    /// Whether the server can talk.
-    @Environment(Voices.self) var voices: Voices?
-    /// Recordings going up, for a thread's header and their cards.
-    @Environment(BigUploads.self) var bigUploads: BigUploads?
-    /// Kumo's hands on the web: a task's live line in its thread, and in its thread line here.
-    @Environment(Hands.self) var hands: Hands?
 
     var body: some View {
         screen
-            .filesInChat(session: session, place: place)
+            .filesInChat(place: place)
+            .environment(\.attachmentBytes, AttachmentBytes(sync: session.sync))
             // A Desk card or a name card here answers, or asks, in this conversation: in a thread,
             // what Kumo says back comes there. Both stay equal across redraws, so what reads
             // them doesn't redraw with every event.
@@ -314,12 +305,6 @@ struct ConversationView: View {
                 session: session, name: name, connectAgain: connectAgain, place: opened.id,
                 close: { openedThread = nil }
             )
-            #if os(iOS)
-                .environment(talk)
-            #endif
-            .environment(voices)
-            .environment(bigUploads)
-            .environment(hands)
         }
         .sheet(item: $moving) { request in
             moveSheet(request)
@@ -347,25 +332,14 @@ struct ConversationView: View {
                 } else {
                     // While Ari waits for your answer, the composer takes it.
                     VStack(spacing: 0) {
-                        #if os(iOS)
-                            if let talk, let notice = talk.notice, talk.call == nil {
-                                TalkNotice(text: notice) { talk.notice = nil }
-                            }
-                            if let talk, let call = talk.call, !talk.showsCall {
-                                OnCallBar(call: call) { talk.showsCall = true }
-                            }
-                        #endif
                         PinnedArea(holding: working)
                         ComposerArea(
                             session: session, attached: $attached, attachProblem: $attachProblem,
                             working: working, stopping: conversation.pendingStop != nil,
                             asking: revealing ? nil : conversation.waitingAsk,
                             send: send, stop: stop, attach: attach, detach: detach,
-                            talk: place == nil ? talkAction : nil, talkReady: talkReady,
                             prompt: place == nil ? nil : "Reply in thread",
-                            draftKey: place.map {
-                                "draft \(session.resolved($0)?.rawValue ?? $0.rawValue)"
-                            }
+                            draftKey: place.map { "draft \(session.resolved($0) ?? $0)" }
                                 ?? "draft",
                             quoting: replyingTo?.line,
                             stopQuoting: { replyingTo = nil }
@@ -417,7 +391,7 @@ struct ConversationView: View {
         .onChange(of: opening.wrappedValue) { _, message in
             guard let message else { return }
             opening.wrappedValue = nil
-            open(at: message.rawValue, in: rows)
+            open(at: message, in: rows)
         }
         // A thread opens itself from the server, and says you've seen what's new while it's open.
         .task(id: place) {
@@ -450,46 +424,18 @@ struct ConversationView: View {
 
     // MARK: - What you do
 
-    /// Talk, where Ari can take a call: on the iPhone.
-    var talkAction: (() -> Void)? {
-        #if os(iOS)
-            guard let talk else { return nil }
-            return { talk.start() }
-        #else
-            nil
-        #endif
-    }
-
-    /// Whether the server can talk now, so Talk shows as ready.
-    var talkReady: Bool {
-        voices?.canTalk ?? false
-    }
-
-    /// Back to the call a block opened, when it's this phone's and still on.
-    func returnToCall(_ call: Call) -> (() -> Void)? {
-        #if os(iOS)
-            guard let talk, call.isOn, talk.call?.id == call.id else { return nil }
-            return { talk.showsCall = true }
-        #else
-            nil
-        #endif
-    }
-
     /// Whatever you send while Ari waits answers it. Returns whether it went, so the composer can
     /// clear.
     func send(_ text: String) -> Bool {
         guard !Self.anyRefused(attached, in: session),
-            let id = session.send(
+            session.send(
                 text, attachments: attached.map(\.id), in: place, replyingTo: replyingTo?.id)
+                != nil
         else { return false }
         attached = []
         replyingTo = nil
         sent += 1
         scrollToEnd()
-        // A recording starts a thread of its own: it opens, saying how the upload is getting on.
-        if place == nil, let thread = session.draft(holding: id) {
-            openedThread = OpenedThread(id: thread)
-        }
         return true
     }
 
@@ -517,7 +463,7 @@ struct ConversationView: View {
         session.attach(attachment)
     }
 
-    func detach(_ attachment: AttachmentID) {
+    func detach(_ attachment: String) {
         attached.removeAll { $0.id == attachment }
         session.detach(attachment)
     }
@@ -530,8 +476,8 @@ struct ConversationView: View {
     }
 
     /// You tapped one of an ask's options: its label is your answer.
-    func answer(_ ask: Ask, _ option: Ask.Option) {
-        guard session.send(option.label, in: place) != nil else { return }
+    func answer(_ ask: Wire.Ask, _ option: String) {
+        guard session.send(option, in: place) != nil else { return }
         scrollToEnd()
     }
 
@@ -543,7 +489,7 @@ struct ConversationView: View {
         if conversation.turn == nil, !reveal.isRevealing,
             let ask = conversation.waitingAsk
         {
-            session.cancel(ask.id)
+            session.cancel(ask)
             return
         }
         reveal.stop(in: conversation)
@@ -590,7 +536,7 @@ struct ConversationView: View {
             // Which server it's trying, quietly, so a wrong one is plain to see.
             return session.isOffline
                 ? .offline(OfflineNote.words(updatedAt: session.updatedAt))
-                : .quiet("Reconnecting to \(session.address.shown)")
+                : .quiet("Reconnecting to \(session.address)")
         }
         let conversation = self.conversation
         if let turn = conversation.turn {

@@ -37,18 +37,18 @@ struct InviteCardView: View {
 
     /// Where it's held, which matters more than which space it's in.
     private func corner(_ invite: InviteCard) -> String? {
-        invite.event.calendar.kumo || invite.event.status == .hold
+        invite.event.calendar.kumo || invite.event.block == .hold
             ? "held in \(LeadName.current)'s calendar" : context
     }
 
     /// "Tue 17 Nov · 16:00–17:00 · Zoom", or "Sat 14 Nov · all day".
     static func when(_ event: CalendarItem, location: Bool = false) -> String {
-        let day = event.start.date.formatted(DeskTime.weekdayDayMonth)
+        let day = event.start.formatted(DeskTime.weekdayDayMonth)
         let time =
             event.allDay
             ? (DayReading.days(of: event) > 1
                 ? "\(DayReading.days(of: event)) days" : "all day")
-            : "\(event.start.date.formatted(DeskTime.time))–\(event.end.date.formatted(DeskTime.time))"
+            : "\(event.start.formatted(DeskTime.time))–\(event.end.formatted(DeskTime.time))"
         let place = location ? event.location : nil
         return [day, time, place].compactMap(\.self).joined(separator: " · ")
     }
@@ -56,7 +56,7 @@ struct InviteCardView: View {
     /// What it clashes with: "Clashes with Parkrun at 09:00."
     static func clashLine(_ invite: InviteCard) -> String? {
         guard let clash = invite.clash else { return nil }
-        let at = clash.allDay ? "" : " at \(clash.start.date.formatted(DeskTime.time))"
+        let at = clash.allDay ? "" : " at \(clash.start.formatted(DeskTime.time))"
         return "Clashes with \(clash.title)\(at)."
     }
 }
@@ -189,7 +189,7 @@ struct CardOptions: View {
                 }
                 QuestionCardView(card: DeskSamples.revolutQuestion) { _ in
                     try await Task.sleep(for: .seconds(1))
-                    throw RequestError.network(.notConnectedToInternet)
+                    throw ItoProblem.network(.notConnectedToInternet)
                 }
                 OfferCardView(card: DeskSamples.outlookOffer) { _ in
                     try await Task.sleep(for: .seconds(1))

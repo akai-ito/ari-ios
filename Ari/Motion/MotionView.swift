@@ -4,9 +4,10 @@ import SwiftUI
 /// A thing in motion, open: its widget, full screen, with what changed behind a button at the top.
 /// Swipe down, or the chevron, to put it back.
 struct MotionView: View {
-    let id: MotionID
+    let id: String
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Store.self) private var store
+    @Environment(Sync.self) private var sync
     @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
     @State private var showsChanges = false
@@ -16,18 +17,19 @@ struct MotionView: View {
     @State private var seenBefore = 0
 
     var body: some View {
+        let pages = sync.motionPages
         // A stack, so a trip's place can open as its own page.
         NavigationStack {
             ZStack(alignment: .top) {
                 Color.ariBackground.ignoresSafeArea()
-                if let detail = motions?.details[id] {
+                if let detail = pages.details[id] {
                     MotionContentView(detail: detail)
                 } else if let problem {
                     Notice(text: problem) {
                         self.problem = nil
                         Task { await load() }
                     }
-                } else if motions?[id] == nil, motions?.load == .loaded {
+                } else if pages.gone.contains(id) {
                     Notice(text: "This is no longer in motion.")
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -35,7 +37,7 @@ struct MotionView: View {
                 HStack {
                     GlassButton(symbol: "chevron.down", label: "Close") { dismiss() }
                     Spacer()
-                    if let changes = motions?.details[id]?.changes, !changes.isEmpty {
+                    if let changes = pages.details[id]?.changes, !changes.isEmpty {
                         GlassButton(symbol: "clock.arrow.circlepath", label: "What changed") {
                             showsChanges = true
                         }
@@ -56,7 +58,7 @@ struct MotionView: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .sheet(isPresented: $showsChanges) {
-            if let changes = motions?.details[id]?.changes {
+            if let changes = pages.details[id]?.changes {
                 NavigationStack {
                     ScrollView {
                         ChangesList(changes: changes, seen: seenBefore).padding(20)
@@ -69,7 +71,7 @@ struct MotionView: View {
             }
         }
         .onChange(of: showsChanges) { _, shows in
-            guard shows, let newest = motions?.details[id]?.changes.map(\.version).max() else {
+            guard shows, let newest = pages.details[id]?.changes.map(\.version).max() else {
                 return
             }
             seenBefore = seen
@@ -85,21 +87,23 @@ struct MotionView: View {
                 inner(position)
             }
         }
+        // Its photos load wherever it's opened from, not only over the chat.
+        .environment(\.attachmentBytes, AttachmentBytes(sync: sync))
         .task {
             seen = SeenChanges.newest(of: id)
             #if DEBUG
                 if DebugScript.opensChanges { showsChanges = true }
             #endif
-            await load()
         }
+        // Read again whenever the thing changes, such as a tick on another device.
+        .task(id: store.motions[id]?.changedAt) { await load() }
     }
 
     private func load() async {
-        guard let motions else { return }
-        do throws(RequestError) {
-            try await motions.detail(id)
+        do throws(ItoProblem) {
+            try await sync.motionPages.open(id)
         } catch {
-            if motions.details[id] == nil { problem = "Couldn't open it: \(error.plainWords)" }
+            if sync.motionPages.details[id] == nil { problem = "Couldn't open it: \(error.title)" }
         }
     }
 }
@@ -133,13 +137,13 @@ struct MotionContentView: View {
 
 /// Another thing in motion, opened from this one's page, such as what followed it.
 struct LinkedMotionView: View {
-    let id: MotionID
+    let id: String
 
-    @Environment(Motions.self) private var motions: Motions?
+    @Environment(Sync.self) private var sync
 
     var body: some View {
         Group {
-            if let detail = motions?.details[id] {
+            if let detail = sync.motionPages.details[id] {
                 MotionContentView(detail: detail)
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -148,19 +152,19 @@ struct LinkedMotionView: View {
         .background(.ariBackground)
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .task { _ = try? await motions?.detail(id) }
+        .task { try? await sync.motionPages.open(id) }
     }
 }
 
 /// The newest change you've seen of each thing, kept on this phone.
 enum SeenChanges {
-    private static func key(_ id: MotionID) -> String { "seen change \(id.rawValue)" }
+    private static func key(_ id: String) -> String { "seen change \(id)" }
 
-    static func newest(of id: MotionID) -> Int {
+    static func newest(of id: String) -> Int {
         UserDefaults.standard.integer(forKey: key(id))
     }
 
-    static func see(_ version: Int, of id: MotionID) {
+    static func see(_ version: Int, of id: String) {
         UserDefaults.standard.set(version, forKey: key(id))
     }
 }
@@ -249,7 +253,7 @@ struct ChangesList: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(ordered.enumerated()), id: \.element.id) { index, change in
                 Button {
-                    openInChat?(change.position)
+                    if let position = change.position { openInChat?(position) }
                 } label: {
                     HStack(alignment: .top, spacing: 12) {
                         VStack(spacing: 0) {
@@ -268,8 +272,8 @@ struct ChangesList: View {
                                 .foregroundStyle(.ariText)
                                 .multilineTextAlignment(.leading)
                             HStack(spacing: 5) {
-                                Text(change.at.date, format: .relative(presentation: .named))
-                                if openInChat != nil {
+                                Text(change.at, format: .relative(presentation: .named))
+                                if openInChat != nil, change.position != nil {
                                     Text("·")
                                     Text("In the chat")
                                 }
@@ -283,8 +287,10 @@ struct ChangesList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(openInChat == nil)
-                .accessibilityHint(openInChat == nil ? "" : "Shows where in the chat")
+                // A change made outside the main chat has nowhere in it to go back to.
+                .disabled(openInChat == nil || change.position == nil)
+                .accessibilityHint(
+                    openInChat == nil || change.position == nil ? "" : "Shows where in the chat")
             }
             Text("\(LeadName.current) keeps this. To change it, just say so.")
                 .font(.footnote)

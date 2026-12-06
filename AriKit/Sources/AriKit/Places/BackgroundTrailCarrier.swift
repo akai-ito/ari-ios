@@ -35,13 +35,14 @@ public final class BackgroundTrailCarrier: NSObject, TrailCarrier {
         if eventsDelivered { finishedEvents() }
     }
 
-    public func carry(_ batches: [SealedBatch], with client: ItoClient, to uploads: TrailUploads) {
+    public func carry(_ batches: [SealedBatch], with client: Ito, to uploads: TrailUploads) {
         self.uploads = uploads
         guard let session else { return }
         for sealed in batches {
-            let request = client.trailRequest().urlRequest(to: client.address.url)
+            let request = client.request("POST", "/v1/location/batches", body: Data())
+                .urlRequest(to: client.address.url)
             let task = session.uploadTask(with: request, fromFile: sealed.file)
-            task.taskDescription = sealed.batch.id.rawValue
+            task.taskDescription = sealed.batch.id
             task.resume()
         }
     }
@@ -51,13 +52,13 @@ public final class BackgroundTrailCarrier: NSObject, TrailCarrier {
         let tasks = await session.allTasks
         return Set(
             tasks.filter { $0.state != .completed }.compactMap {
-                $0.taskDescription.map(TrailBatchID.init(rawValue:))
+                $0.taskDescription
             })
     }
 
-    fileprivate func completed(_ id: String?, answer: Result<Void, RequestError>) {
+    fileprivate func completed(_ id: String?, answer: Result<Void, ItoProblem>) {
         guard let id else { return }
-        uploads?.heard(TrailBatchID(id), answer)
+        uploads?.heard(id, answer)
     }
 
     fileprivate func finishedEvents() {
@@ -85,15 +86,15 @@ private final class TrailRelay: NSObject, URLSessionDataDelegate, Sendable {
     ) {
         let body = bodies.withLock { $0.removeValue(forKey: task.taskIdentifier) } ?? Data()
         let id = task.taskDescription
-        let answer: Result<Void, RequestError>
+        let answer: Result<Void, ItoProblem>
         if let http = task.response as? HTTPURLResponse {
             var headers: [String: String] = [:]
             for case (let name as String, let value as String) in http.allHeaderFields {
                 headers[name] = value
             }
-            answer = ItoClient.trailAnswer(status: http.statusCode, headers: headers, body: body)
+            answer = Ito.trailAnswer(status: http.statusCode, headers: headers, body: body)
         } else {
-            answer = .failure(RequestError(error ?? URLError(.badServerResponse)))
+            answer = .failure(ItoProblem(error ?? URLError(.badServerResponse)))
         }
         Task { @MainActor [weak carrier] in carrier?.completed(id, answer: answer) }
     }
