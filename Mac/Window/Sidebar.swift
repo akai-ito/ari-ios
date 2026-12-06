@@ -135,8 +135,10 @@ private struct KumoRow: View {
     var body: some View {
         let latest = session.conversation(in: nil).entries.last { $0.isShown }
         HStack(spacing: 10) {
-            KumoFace(mood: FaceMood(session.desk?.line.map { KumoMood(rawValue: $0.mood) }), size: 28)
-                .frame(width: 30, height: 30)
+            KumoFace(
+                mood: FaceMood(session.desk?.line.map { KumoMood(rawValue: $0.mood) }), size: 28
+            )
+            .frame(width: 30, height: 30)
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
                     Text(LeadName.current).font(.body.weight(.semibold)).foregroundStyle(.ariText)

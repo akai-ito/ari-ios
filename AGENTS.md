@@ -8,10 +8,12 @@ first; this page doesn't repeat them. Where a rule has a check, the check is nam
 
 - Run `xcodegen generate` after pulling or changing `project.yml`: `Ari.xcodeproj` isn't in git.
 - `swift test --package-path AriKit` for the store, the session and the readings.
-- Build the **Ari** scheme for the iPhone Simulator. (Kumo for the Mac comes back onto the store
-  in its own pull request.)
+- Build both apps: the **Ari** scheme for the iPhone Simulator and **AriMac** for the Mac. The Mac
+  compiles the phone's views from `Ari/` in place, so guard iPhone-only code with `#if os(iOS)` or
+  add a stand-in to `Mac/Platform/PhoneShims.swift`.
 - After moving the protocol pin, run `tools/wire.py` and commit `Wire/Generated.swift`.
-- `swift format lint --strict --recursive Ari AriShare AriKit/Sources AriKit/Tests` (CI's Swift format).
+- `swift format lint --strict --recursive Ari AriShare Mac AriKit/Sources AriKit/Tests` (CI's Swift
+  format).
 - `.github/scripts/check-swift-rules` (CI's Swift rules): the performance rules below that a search
   can catch.
 - Never touch `protocol/`: it's ito-core's, copied at `protocol.pin`.

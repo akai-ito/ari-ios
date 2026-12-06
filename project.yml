@@ -162,7 +162,6 @@ targets:
           - Places
           - Whereabouts
           - People
-          - Hands/BrowserTakeover.swift
           - Hands/TakeoverWindow.swift
           - Hands/TakeoverScreen.swift
           - Hands/PageSurface.swift

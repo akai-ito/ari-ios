@@ -66,7 +66,8 @@ struct DeskMenu: View {
                                 size: 64, dreaming: dreams?.dreaming != nil, zs: sky == .none)
                         } else {
                             KumoFace(
-                                mood: FaceMood(desk?.line.map { KumoMood(rawValue: $0.mood) }), size: 64,
+                                mood: FaceMood(desk?.line.map { KumoMood(rawValue: $0.mood) }),
+                                size: 64,
                                 glance: waiting.isEmpty ? nil : CGPoint(x: 3.6, y: 0.2))
                         }
                     }
@@ -126,9 +127,11 @@ struct DeskMenu: View {
             {
                 HStack(spacing: 6) {
                     label("Last night")
-                    Text("· dreamt at \((dream.endedAt ?? dream.startedAt).formatted(DeskTime.time))")
-                        .font(.caption2)
-                        .foregroundStyle(.ariTertiary)
+                    Text(
+                        "· dreamt at \((dream.endedAt ?? dream.startedAt).formatted(DeskTime.time))"
+                    )
+                    .font(.caption2)
+                    .foregroundStyle(.ariTertiary)
                 }
                 .padding(.top, 16)
                 ForEach(Array(dream.lines.prefix(3).enumerated()), id: \.offset) { _, line in

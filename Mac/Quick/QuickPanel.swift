@@ -262,7 +262,7 @@ private struct QuickAnswer: View {
                 HStack(spacing: 8) {
                     ForEach(Array(ask.options.enumerated()), id: \.offset) { index, option in
                         Button {
-                            session.send(option.label)
+                            session.send(option.label, in: nil)
                         } label: {
                             Text(option.label)
                                 .font(.callout.weight(index == 0 ? .semibold : .regular))
