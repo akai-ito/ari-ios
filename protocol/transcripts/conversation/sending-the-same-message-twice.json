@@ -35,7 +35,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 1,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -70,7 +73,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 1,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -108,7 +114,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 1,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -154,7 +163,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 2,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -188,7 +200,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 2,
           "outcome": "completed",
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -242,7 +257,10 @@
               "at": "2026-12-04T09:00:00.000Z",
               "position": 1,
               "outcome": null,
-              "attachments": []
+              "attachments": [],
+              "quotes": null,
+              "done": null,
+              "share": null
             },
             {
               "id": "m_1",
@@ -254,7 +272,10 @@
               "at": "2026-12-04T09:00:00.000Z",
               "position": 2,
               "outcome": "completed",
-              "attachments": []
+              "attachments": [],
+              "quotes": null,
+              "done": null,
+              "share": null
             }
           ],
           "turns": [

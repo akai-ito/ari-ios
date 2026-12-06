@@ -48,7 +48,9 @@
             "media_type": "image/png",
             "kind": "image",
             "size": 72,
-            "at": "2026-12-04T09:00:00.000Z"
+            "at": "2026-12-04T09:00:00.000Z",
+            "width": 4,
+            "height": 3
           }
         }
       }
@@ -94,9 +96,14 @@
               "media_type": "image/png",
               "kind": "image",
               "size": 72,
-              "at": "2026-12-04T09:00:00.000Z"
+              "at": "2026-12-04T09:00:00.000Z",
+              "width": 4,
+              "height": 3
             }
-          ]
+          ],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -114,7 +121,9 @@
           "media_type": "image/png",
           "kind": "image",
           "size": 72,
-          "at": "2026-12-04T09:00:00.000Z"
+          "at": "2026-12-04T09:00:00.000Z",
+          "width": 4,
+          "height": 3
         }
       }
     },
@@ -143,9 +152,14 @@
               "media_type": "image/png",
               "kind": "image",
               "size": 72,
-              "at": "2026-12-04T09:00:00.000Z"
+              "at": "2026-12-04T09:00:00.000Z",
+              "width": 4,
+              "height": 3
             }
-          ]
+          ],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -191,7 +205,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 2,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -225,7 +242,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 2,
           "outcome": "completed",
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },

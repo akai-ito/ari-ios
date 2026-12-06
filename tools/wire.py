@@ -85,7 +85,8 @@ class Generator:
                 return inner, nullable
             return "JSONValue", nullable
         if "const" in schema:
-            return "String", False
+            # Why: a constant is its type's only value; a `true` that's all a field takes is a Bool.
+            return ("Bool" if isinstance(schema["const"], bool) else "String"), False
         kind = schema.get("type")
         if kind == "string":
             return {"date": "Day", "date-time": "Date"}.get(schema.get("format", ""), "String"), False

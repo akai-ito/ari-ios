@@ -191,7 +191,13 @@ extension Wire {
         public var thread: String
         public var turn: String
         public var question: String
-        public var options: [String]
+        public var options: [Wire.AskOption]
+        /// A draft in Markdown, such as an email, shown above.
+        public var preview: String?
+        /// What would be made public if you agree.
+        public var attachments: [Wire.Attachment]
+        /// Whether typing your own answer is offered too.
+        public var allowsText: Bool
         public var state: Wire.AskState
         public var answer: String?
         public var at: Date
@@ -202,13 +208,17 @@ extension Wire {
             case turn = "turn"
             case question = "question"
             case options = "options"
+            case preview = "preview"
+            case attachments = "attachments"
+            case allowsText = "allows_text"
             case state = "state"
             case answer = "answer"
             case at = "at"
         }
 
         public init(
-            id: String, thread: String, turn: String, question: String, options: [String],
+            id: String, thread: String, turn: String, question: String, options: [Wire.AskOption],
+            preview: String? = nil, attachments: [Wire.Attachment] = [], allowsText: Bool = true,
             state: Wire.AskState, answer: String? = nil, at: Date
         ) {
             self.id = id
@@ -216,6 +226,9 @@ extension Wire {
             self.turn = turn
             self.question = question
             self.options = options
+            self.preview = preview
+            self.attachments = attachments
+            self.allowsText = allowsText
             self.state = state
             self.answer = answer
             self.at = at
@@ -227,7 +240,11 @@ extension Wire {
             self.thread = try c.decode(String.self, forKey: .thread)
             self.turn = try c.decode(String.self, forKey: .turn)
             self.question = try c.decode(String.self, forKey: .question)
-            self.options = try c.decode([String].self, forKey: .options)
+            self.options = try c.decode([Wire.AskOption].self, forKey: .options)
+            self.preview = try c.decodeIfPresent(String.self, forKey: .preview)
+            self.attachments =
+                try c.decodeIfPresent([Wire.Attachment].self, forKey: .attachments) ?? []
+            self.allowsText = try c.decodeIfPresent(Bool.self, forKey: .allowsText) ?? true
             self.state = try c.decode(Wire.AskState.self, forKey: .state)
             self.answer = try c.decodeIfPresent(String.self, forKey: .answer)
             self.at = try c.decode(Date.self, forKey: .at)
@@ -274,6 +291,34 @@ extension Wire {
         }
     }
 
+    /// A suggested answer: its label is what's sent as your message when you tap it.
+    public struct AskOption: Codable, Hashable, Sendable {
+        public var label: String
+        /// A small line under it.
+        public var description: String?
+        /// The option that goes ahead, drawn filled like Send.
+        public var acts: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case label = "label"
+            case description = "description"
+            case acts = "acts"
+        }
+
+        public init(label: String, description: String? = nil, acts: Bool = false) {
+            self.label = label
+            self.description = description
+            self.acts = acts
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.label = try c.decode(String.self, forKey: .label)
+            self.description = try c.decodeIfPresent(String.self, forKey: .description)
+            self.acts = try c.decodeIfPresent(Bool.self, forKey: .acts) ?? false
+        }
+    }
+
     public struct AskState: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
         public let rawValue: String
         public init(rawValue: String) { self.rawValue = rawValue }
@@ -291,6 +336,10 @@ extension Wire {
         public var kind: Wire.AttachmentKind
         public var size: Int
         public var at: Date
+        /// A photo's width in pixels, when known.
+        public var width: Int?
+        /// A photo's height in pixels.
+        public var height: Int?
 
         enum CodingKeys: String, CodingKey {
             case id = "id"
@@ -299,11 +348,13 @@ extension Wire {
             case kind = "kind"
             case size = "size"
             case at = "at"
+            case width = "width"
+            case height = "height"
         }
 
         public init(
             id: String, name: String, mediaType: String, kind: Wire.AttachmentKind, size: Int,
-            at: Date
+            at: Date, width: Int? = nil, height: Int? = nil
         ) {
             self.id = id
             self.name = name
@@ -311,6 +362,8 @@ extension Wire {
             self.kind = kind
             self.size = size
             self.at = at
+            self.width = width
+            self.height = height
         }
 
         public init(from decoder: any Decoder) throws {
@@ -321,6 +374,8 @@ extension Wire {
             self.kind = try c.decode(Wire.AttachmentKind.self, forKey: .kind)
             self.size = try c.decode(Int.self, forKey: .size)
             self.at = try c.decode(Date.self, forKey: .at)
+            self.width = try c.decodeIfPresent(Int.self, forKey: .width)
+            self.height = try c.decodeIfPresent(Int.self, forKey: .height)
         }
     }
 
@@ -2274,6 +2329,12 @@ extension Wire {
         public var wakeUp: String?
         public var event: String?
         public var message: String?
+        /// The Done entry its change made, to undo or call wrong.
+        public var done: String?
+        /// Whether that change can still be taken back.
+        public var undo: Bool
+        /// Whether it was taken back.
+        public var undone: Bool
 
         enum CodingKeys: String, CodingKey {
             case group = "group"
@@ -2282,11 +2343,15 @@ extension Wire {
             case wakeUp = "wake_up"
             case event = "event"
             case message = "message"
+            case done = "done"
+            case undo = "undo"
+            case undone = "undone"
         }
 
         public init(
             group: Wire.LineGroup, text: String, page: String? = nil, wakeUp: String? = nil,
-            event: String? = nil, message: String? = nil
+            event: String? = nil, message: String? = nil, done: String? = nil, undo: Bool = false,
+            undone: Bool = false
         ) {
             self.group = group
             self.text = text
@@ -2294,6 +2359,9 @@ extension Wire {
             self.wakeUp = wakeUp
             self.event = event
             self.message = message
+            self.done = done
+            self.undo = undo
+            self.undone = undone
         }
 
         public init(from decoder: any Decoder) throws {
@@ -2304,6 +2372,9 @@ extension Wire {
             self.wakeUp = try c.decodeIfPresent(String.self, forKey: .wakeUp)
             self.event = try c.decodeIfPresent(String.self, forKey: .event)
             self.message = try c.decodeIfPresent(String.self, forKey: .message)
+            self.done = try c.decodeIfPresent(String.self, forKey: .done)
+            self.undo = try c.decodeIfPresent(Bool.self, forKey: .undo) ?? false
+            self.undone = try c.decodeIfPresent(Bool.self, forKey: .undone) ?? false
         }
     }
 
@@ -2639,6 +2710,35 @@ extension Wire {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.activity = try c.decode(Wire.Activity.self, forKey: .activity)
             self.why = try c.decodeIfPresent(String.self, forKey: .why)
+        }
+    }
+
+    /// Your answer to one of Kumo's guesses at your day: right, the activity, or your words.
+    public struct GuessAnswer: Codable, Hashable, Sendable {
+        /// The guess was right.
+        public var right: Bool?
+        /// What it really was, from Not right?
+        public var activity: Wire.Activity?
+        /// Something else, in a few words, which becomes its title.
+        public var text: String?
+
+        enum CodingKeys: String, CodingKey {
+            case right = "right"
+            case activity = "activity"
+            case text = "text"
+        }
+
+        public init(right: Bool? = nil, activity: Wire.Activity? = nil, text: String? = nil) {
+            self.right = right
+            self.activity = activity
+            self.text = text
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.right = try c.decodeIfPresent(Bool.self, forKey: .right)
+            self.activity = try c.decodeIfPresent(Wire.Activity.self, forKey: .activity)
+            self.text = try c.decodeIfPresent(String.self, forKey: .text)
         }
     }
 
@@ -3567,6 +3667,12 @@ extension Wire {
         public var position: Int
         public var outcome: Wire.Outcome?
         public var attachments: [Wire.Attachment]
+        /// Yours only: in a thread, the message you replied to.
+        public var quotes: Wire.Quote?
+        /// Yours only: the Done entry this message replies to.
+        public var done: String?
+        /// Yours only: on a share, what you shared besides your note (`text`).
+        public var share: Wire.Shared?
 
         enum CodingKeys: String, CodingKey {
             case id = "id"
@@ -3579,12 +3685,16 @@ extension Wire {
             case position = "position"
             case outcome = "outcome"
             case attachments = "attachments"
+            case quotes = "quotes"
+            case done = "done"
+            case share = "share"
         }
 
         public init(
             id: String, thread: String, turn: String? = nil, role: Wire.Role,
             kind: Wire.MessageKind? = nil, text: String, at: Date, position: Int,
-            outcome: Wire.Outcome? = nil, attachments: [Wire.Attachment] = []
+            outcome: Wire.Outcome? = nil, attachments: [Wire.Attachment] = [],
+            quotes: Wire.Quote? = nil, done: String? = nil, share: Wire.Shared? = nil
         ) {
             self.id = id
             self.thread = thread
@@ -3596,6 +3706,9 @@ extension Wire {
             self.position = position
             self.outcome = outcome
             self.attachments = attachments
+            self.quotes = quotes
+            self.done = done
+            self.share = share
         }
 
         public init(from decoder: any Decoder) throws {
@@ -3611,6 +3724,9 @@ extension Wire {
             self.outcome = try c.decodeIfPresent(Wire.Outcome.self, forKey: .outcome)
             self.attachments =
                 try c.decodeIfPresent([Wire.Attachment].self, forKey: .attachments) ?? []
+            self.quotes = try c.decodeIfPresent(Wire.Quote.self, forKey: .quotes)
+            self.done = try c.decodeIfPresent(String.self, forKey: .done)
+            self.share = try c.decodeIfPresent(Wire.Shared.self, forKey: .share)
         }
     }
 
@@ -4119,6 +4235,24 @@ extension Wire {
         }
     }
 
+    public struct MoveMessage: Codable, Hashable, Sendable {
+        /// The thread to move it into. Left out, it moves back to the main chat.
+        public var thread: String?
+
+        enum CodingKeys: String, CodingKey {
+            case thread = "thread"
+        }
+
+        public init(thread: String? = nil) {
+            self.thread = thread
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.thread = try c.decodeIfPresent(String.self, forKey: .thread)
+        }
+    }
+
     /// Text, attachments, or both: a message says something.
     public struct NewMessage: Codable, Hashable, Sendable {
         /// Made by the app, so sending the same message again changes nothing.
@@ -4127,21 +4261,34 @@ extension Wire {
         public var text: String
         /// Attachments sent first, by id.
         public var attachments: [String]?
+        /// The message you're replying to. In the main chat, the message goes into the thread under it, started now if there's none yet; in a thread, it's quoted there.
+        public var replyTo: String?
+        /// Start a new thread of your own with this message. `reply_to` comes first, then this, then `thread`.
+        public var newThread: Bool
+        /// The Done entry this message replies to, such as a correction.
+        public var done: String?
 
         enum CodingKeys: String, CodingKey {
             case id = "id"
             case thread = "thread"
             case text = "text"
             case attachments = "attachments"
+            case replyTo = "reply_to"
+            case newThread = "new_thread"
+            case done = "done"
         }
 
         public init(
-            id: String, thread: String = "main", text: String = "", attachments: [String]? = nil
+            id: String, thread: String = "main", text: String = "", attachments: [String]? = nil,
+            replyTo: String? = nil, newThread: Bool = false, done: String? = nil
         ) {
             self.id = id
             self.thread = thread
             self.text = text
             self.attachments = attachments
+            self.replyTo = replyTo
+            self.newThread = newThread
+            self.done = done
         }
 
         public init(from decoder: any Decoder) throws {
@@ -4150,28 +4297,39 @@ extension Wire {
             self.thread = try c.decodeIfPresent(String.self, forKey: .thread) ?? "main"
             self.text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
             self.attachments = try c.decodeIfPresent([String].self, forKey: .attachments)
+            self.replyTo = try c.decodeIfPresent(String.self, forKey: .replyTo)
+            self.newThread = try c.decodeIfPresent(Bool.self, forKey: .newThread) ?? false
+            self.done = try c.decodeIfPresent(String.self, forKey: .done)
         }
     }
 
     /// Something shared from the phone's share sheet: a link, words, photos, or all of them.
+    ///
+    /// `text` is text shared from another app; `note` is what you added, which becomes the
+    /// message's text.
     public struct NewShare: Codable, Hashable, Sendable {
         public var id: String
         public var text: String
         public var url: String?
+        public var note: String
         public var attachments: [String]?
 
         enum CodingKeys: String, CodingKey {
             case id = "id"
             case text = "text"
             case url = "url"
+            case note = "note"
             case attachments = "attachments"
         }
 
-        public init(id: String, text: String = "", url: String? = nil, attachments: [String]? = nil)
-        {
+        public init(
+            id: String, text: String = "", url: String? = nil, note: String = "",
+            attachments: [String]? = nil
+        ) {
             self.id = id
             self.text = text
             self.url = url
+            self.note = note
             self.attachments = attachments
         }
 
@@ -4180,6 +4338,7 @@ extension Wire {
             self.id = try c.decode(String.self, forKey: .id)
             self.text = try c.decodeIfPresent(String.self, forKey: .text) ?? ""
             self.url = try c.decodeIfPresent(String.self, forKey: .url)
+            self.note = try c.decodeIfPresent(String.self, forKey: .note) ?? ""
             self.attachments = try c.decodeIfPresent([String].self, forKey: .attachments)
         }
     }
@@ -5519,6 +5678,29 @@ extension Wire {
         public static let allCases: [QuestionState] = [.`open`, .answered, .settled, .dropped]
     }
 
+    /// The message you replied to inside a thread, and a line of it to show above yours.
+    public struct Quote: Codable, Hashable, Sendable {
+        public var message: String
+        /// A line of it, at most 200 characters.
+        public var text: String
+
+        enum CodingKeys: String, CodingKey {
+            case message = "message"
+            case text = "text"
+        }
+
+        public init(message: String, text: String) {
+            self.message = message
+            self.text = text
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.message = try c.decode(String.self, forKey: .message)
+            self.text = try c.decode(String.self, forKey: .text)
+        }
+    }
+
     public struct Ready: Codable, Hashable, Sendable {
         public var status: String
 
@@ -6012,6 +6194,63 @@ extension Wire {
         }
     }
 
+    /// What you shared from the share sheet besides your note and its photos and files.
+    public struct Shared: Codable, Hashable, Sendable {
+        public var link: Wire.SharedLink?
+        /// Text you shared from another app, as it came.
+        public var text: String?
+
+        enum CodingKeys: String, CodingKey {
+            case link = "link"
+            case text = "text"
+        }
+
+        public init(link: Wire.SharedLink? = nil, text: String? = nil) {
+            self.link = link
+            self.text = text
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.link = try c.decodeIfPresent(Wire.SharedLink.self, forKey: .link)
+            self.text = try c.decodeIfPresent(String.self, forKey: .text)
+        }
+    }
+
+    /// A link you shared, with what the server read from the page, to show as a card.
+    public struct SharedLink: Codable, Hashable, Sendable {
+        public var url: String
+        public var title: String?
+        /// The page's summary of itself, for link previews.
+        public var description: String?
+        /// The site's name, or else its host.
+        public var site: String?
+
+        enum CodingKeys: String, CodingKey {
+            case url = "url"
+            case title = "title"
+            case description = "description"
+            case site = "site"
+        }
+
+        public init(
+            url: String, title: String? = nil, description: String? = nil, site: String? = nil
+        ) {
+            self.url = url
+            self.title = title
+            self.description = description
+            self.site = site
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.url = try c.decode(String.self, forKey: .url)
+            self.title = try c.decodeIfPresent(String.self, forKey: .title)
+            self.description = try c.decodeIfPresent(String.self, forKey: .description)
+            self.site = try c.decodeIfPresent(String.self, forKey: .site)
+        }
+    }
+
     /// Where a page sits: one of the three pages in Kumo's mind, or a shelf of pages.
     public struct Shelf: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
         public let rawValue: String
@@ -6461,24 +6700,73 @@ extension Wire {
     }
 
     /// A conversation: the main chat (id `main`), or a side thread about one subject.
+    ///
+    /// A thread you start by replying or with `new_thread` carries your first words as its title
+    /// until Kumo names it, just after its first answer. Any message you send in a done thread opens
+    /// it again. The main chat's own `replies` and `last_at` aren't sent as changes.
     public struct Thread: Codable, Hashable, Sendable {
         public var id: String
         public var title: String
         public var state: Wire.ThreadState
         public var startedAt: Date
+        /// Who started it.
+        public var by: Wire.Role
+        /// Where its line sits in the main chat: after the main chat's message at this position. It moves on when Kumo comes back to it with something new.
+        public var position: Int
+        /// Its messages, yours and Kumo's, notes aside.
+        public var replies: Int
+        /// When its newest message began.
+        public var lastAt: Date
+        /// Who marked it done, while it is.
+        public var done: Wire.ThreadDone?
+        /// Its first photo's attachment id.
+        public var picture: String?
+        /// It holds a page Kumo made.
+        public var page: Bool
+        /// The main chat's message it hangs from, when you started it by reply.
+        public var anchor: String?
+        /// Kumo's one line on where it stands or how it ended.
+        public var result: String?
+        /// Kumo's latest unseen word here; cleared when you see it or reply.
+        public var news: Wire.ThreadNews?
 
         enum CodingKeys: String, CodingKey {
             case id = "id"
             case title = "title"
             case state = "state"
             case startedAt = "started_at"
+            case by = "by"
+            case position = "position"
+            case replies = "replies"
+            case lastAt = "last_at"
+            case done = "done"
+            case picture = "picture"
+            case page = "page"
+            case anchor = "anchor"
+            case result = "result"
+            case news = "news"
         }
 
-        public init(id: String, title: String, state: Wire.ThreadState, startedAt: Date) {
+        public init(
+            id: String, title: String, state: Wire.ThreadState, startedAt: Date, by: Wire.Role,
+            position: Int, replies: Int, lastAt: Date, done: Wire.ThreadDone? = nil,
+            picture: String? = nil, page: Bool, anchor: String? = nil, result: String? = nil,
+            news: Wire.ThreadNews? = nil
+        ) {
             self.id = id
             self.title = title
             self.state = state
             self.startedAt = startedAt
+            self.by = by
+            self.position = position
+            self.replies = replies
+            self.lastAt = lastAt
+            self.done = done
+            self.picture = picture
+            self.page = page
+            self.anchor = anchor
+            self.result = result
+            self.news = news
         }
 
         public init(from decoder: any Decoder) throws {
@@ -6487,6 +6775,16 @@ extension Wire {
             self.title = try c.decode(String.self, forKey: .title)
             self.state = try c.decode(Wire.ThreadState.self, forKey: .state)
             self.startedAt = try c.decode(Date.self, forKey: .startedAt)
+            self.by = try c.decode(Wire.Role.self, forKey: .by)
+            self.position = try c.decode(Int.self, forKey: .position)
+            self.replies = try c.decode(Int.self, forKey: .replies)
+            self.lastAt = try c.decode(Date.self, forKey: .lastAt)
+            self.done = try c.decodeIfPresent(Wire.ThreadDone.self, forKey: .done)
+            self.picture = try c.decodeIfPresent(String.self, forKey: .picture)
+            self.page = try c.decode(Bool.self, forKey: .page)
+            self.anchor = try c.decodeIfPresent(String.self, forKey: .anchor)
+            self.result = try c.decodeIfPresent(String.self, forKey: .result)
+            self.news = try c.decodeIfPresent(Wire.ThreadNews.self, forKey: .news)
         }
     }
 
@@ -6530,20 +6828,75 @@ extension Wire {
         }
     }
 
-    public struct ThreadEdit: Codable, Hashable, Sendable {
-        public var state: Wire.ThreadState
+    /// Who marked a thread done, and when.
+    public struct ThreadDone: Codable, Hashable, Sendable {
+        public var at: Date
+        public var by: Wire.Role
 
         enum CodingKeys: String, CodingKey {
-            case state = "state"
+            case at = "at"
+            case by = "by"
         }
 
-        public init(state: Wire.ThreadState) {
-            self.state = state
+        public init(at: Date, by: Wire.Role) {
+            self.at = at
+            self.by = by
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
-            self.state = try c.decode(Wire.ThreadState.self, forKey: .state)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.by = try c.decode(Wire.Role.self, forKey: .by)
+        }
+    }
+
+    /// A new name, a new state, or both.
+    public struct ThreadEdit: Codable, Hashable, Sendable {
+        public var state: Wire.ThreadState?
+        /// Its new name, one to five words.
+        public var title: String?
+
+        enum CodingKeys: String, CodingKey {
+            case state = "state"
+            case title = "title"
+        }
+
+        public init(state: Wire.ThreadState? = nil, title: String? = nil) {
+            self.state = state
+            self.title = title
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.state = try c.decodeIfPresent(Wire.ThreadState.self, forKey: .state)
+            self.title = try c.decodeIfPresent(String.self, forKey: .title)
+        }
+    }
+
+    /// Something Kumo said in a thread that you haven't seen yet.
+    public struct ThreadNews: Codable, Hashable, Sendable {
+        public var message: String
+        /// Its first line, Markdown stripped, at most 200.
+        public var text: String
+        public var at: Date
+
+        enum CodingKeys: String, CodingKey {
+            case message = "message"
+            case text = "text"
+            case at = "at"
+        }
+
+        public init(message: String, text: String, at: Date) {
+            self.message = message
+            self.text = text
+            self.at = at
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.message = try c.decode(String.self, forKey: .message)
+            self.text = try c.decode(String.self, forKey: .text)
+            self.at = try c.decode(Date.self, forKey: .at)
         }
     }
 
@@ -6555,23 +6908,29 @@ extension Wire {
         public static let allCases: [ThreadState] = [.`open`, .done]
     }
 
+    /// Every open thread, then done ones newest first, a page at a time.
     public struct ThreadsRead: Codable, Hashable, Sendable {
         public var threads: [Wire.Thread]
+        /// Whether older done threads exist.
+        public var more: Bool
         public var cursor: Int
 
         enum CodingKeys: String, CodingKey {
             case threads = "threads"
+            case more = "more"
             case cursor = "cursor"
         }
 
-        public init(threads: [Wire.Thread], cursor: Int) {
+        public init(threads: [Wire.Thread], more: Bool = false, cursor: Int) {
             self.threads = threads
+            self.more = more
             self.cursor = cursor
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.threads = try c.decode([Wire.Thread].self, forKey: .threads)
+            self.more = try c.decodeIfPresent(Bool.self, forKey: .more) ?? false
             self.cursor = try c.decode(Int.self, forKey: .cursor)
         }
     }
@@ -7507,6 +7866,8 @@ extension Wire {
         "GET /v1/threads": Wire.ThreadsRead.self,
         "POST /v1/threads": Wire.Thread.self,
         "PATCH /v1/threads/{thread}": Wire.Thread.self,
+        "POST /v1/threads/{thread}/seen": Wire.Thread.self,
+        "POST /v1/messages/{message}/move": Wire.Message.self,
         "GET /v1/threads/{thread}/messages": Wire.MessagesRead.self,
         "POST /v1/turns/{turn}/stop": Wire.Turn.self,
         "POST /v1/turns/{turn}/retry": Wire.Turn.self,
@@ -7561,6 +7922,7 @@ extension Wire {
         "POST /v1/capabilities/{capability}/connect": Wire.SignIn.self,
         "GET /v1/calendar/events": Wire.EventsRead.self,
         "PATCH /v1/calendar/events/{uid}": Wire.CalendarItem.self,
+        "POST /v1/calendar/events/{uid}/guess": Wire.CalendarItem.self,
         "POST /v1/location/batches": Wire.BatchResult.self,
         "POST /v1/location/photos": Wire.Held.self,
         "GET /v1/location": Wire.Held.self,
@@ -7675,12 +8037,18 @@ extension Ito {
                 type: "application/json"))
     }
 
-    /// Every thread: the main chat and the side threads.
-    public func listThreads() async throws(ItoProblem) -> Wire.ThreadsRead {
+    /// Every open thread (the main chat first), then done ones newest first, a page at a time.
+    public func listThreads(query: String? = nil, before: String? = nil, limit: Int? = nil)
+        async throws(ItoProblem) -> Wire.ThreadsRead
+    {
         return try await Wire.decode(
             Wire.ThreadsRead.self,
             from: try await send(
-                "GET", "/v1/threads", query: [], body: nil, type: "application/json"))
+                "GET", "/v1/threads",
+                query: [
+                    ("query", query.map { $0 }), ("before", before.map { $0 }),
+                    ("limit", limit.map { String($0) }),
+                ], body: nil, type: "application/json"))
     }
 
     /// Start a side thread of your own.
@@ -7692,7 +8060,7 @@ extension Ito {
                 type: "application/json"))
     }
 
-    /// Mark a side thread done, or open it again.
+    /// Rename a side thread, or mark it done or open again.
     public func editThread(_ body: Wire.ThreadEdit, thread: String) async throws(ItoProblem)
         -> Wire.Thread
     {
@@ -7700,6 +8068,29 @@ extension Ito {
             Wire.Thread.self,
             from: try await send(
                 "PATCH", "/v1/threads/\(Wire.segment(thread))", query: [],
+                body: try Wire.encode(body), type: "application/json"))
+    }
+
+    /// Say you've seen a thread's news: it's cleared on every app. Replying in it does the same.
+    public func seeThread(thread: String) async throws(ItoProblem) -> Wire.Thread {
+        return try await Wire.decode(
+            Wire.Thread.self,
+            from: try await send(
+                "POST", "/v1/threads/\(Wire.segment(thread))/seen", query: [], body: nil,
+                type: "application/json"))
+    }
+
+    /// Move a message, yours or Kumo's, into a thread, or back to the main chat.
+    ///
+    /// It takes the next place in that thread; Kumo hears of it with its next turn there. A message
+    /// a thread hangs from stays in the main chat.
+    public func moveMessage(_ body: Wire.MoveMessage, message: String) async throws(ItoProblem)
+        -> Wire.Message
+    {
+        return try await Wire.decode(
+            Wire.Message.self,
+            from: try await send(
+                "POST", "/v1/messages/\(Wire.segment(message))/move", query: [],
                 body: try Wire.encode(body), type: "application/json"))
     }
 
@@ -8251,6 +8642,19 @@ extension Ito {
         _ = try await send(
             "DELETE", "/v1/calendar/events/\(Wire.segment(uid))", query: [], body: nil,
             type: "application/json")
+    }
+
+    /// Answer one of Kumo's guesses at your day: right, what it really was, or your words.
+    ///
+    /// It becomes yours rather than a guess, and Kumo's next guesses learn from it.
+    public func answerGuess(_ body: Wire.GuessAnswer, uid: String) async throws(ItoProblem)
+        -> Wire.CalendarItem
+    {
+        return try await Wire.decode(
+            Wire.CalendarItem.self,
+            from: try await send(
+                "POST", "/v1/calendar/events/\(Wire.segment(uid))/guess", query: [],
+                body: try Wire.encode(body), type: "application/json"))
     }
 
     /// Send points and visits from the phone; the same batch again changes nothing.

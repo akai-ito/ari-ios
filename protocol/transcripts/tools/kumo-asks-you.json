@@ -51,7 +51,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 1,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -73,7 +76,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 1,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -119,7 +125,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 2,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -153,7 +162,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 2,
           "outcome": "completed",
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -171,9 +183,20 @@
           "turn": "t_1",
           "question": "Which day suits you?",
           "options": [
-            "Tuesday",
-            "Wednesday"
+            {
+              "label": "Tuesday",
+              "description": null,
+              "acts": false
+            },
+            {
+              "label": "Wednesday",
+              "description": null,
+              "acts": false
+            }
           ],
+          "preview": null,
+          "attachments": [],
+          "allows_text": true,
           "state": "open",
           "answer": null,
           "at": "2026-12-04T09:00:00.000Z"
@@ -211,7 +234,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 3,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -257,7 +283,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 3,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -279,7 +308,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 3,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -322,9 +354,20 @@
           "turn": "t_1",
           "question": "Which day suits you?",
           "options": [
-            "Tuesday",
-            "Wednesday"
+            {
+              "label": "Tuesday",
+              "description": null,
+              "acts": false
+            },
+            {
+              "label": "Wednesday",
+              "description": null,
+              "acts": false
+            }
           ],
+          "preview": null,
+          "attachments": [],
+          "allows_text": true,
           "state": "answered",
           "answer": "Tuesday",
           "at": "2026-12-04T09:00:00.000Z"
@@ -349,7 +392,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 4,
           "outcome": null,
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
@@ -383,7 +429,10 @@
           "at": "2026-12-04T09:00:00.000Z",
           "position": 4,
           "outcome": "completed",
-          "attachments": []
+          "attachments": [],
+          "quotes": null,
+          "done": null,
+          "share": null
         }
       }
     },
