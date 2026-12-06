@@ -83,6 +83,8 @@ enum SettingsRoute: Hashable {
 /// Places in Settings' own list to scroll to.
 enum SettingsAnchor: Hashable {
     case memory
+    /// Notifications, with each kind's level, and what Kumo does on its own.
+    case notifications
     /// Dreaming, with Full access below it.
     case dreaming
 }

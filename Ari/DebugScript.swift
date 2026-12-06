@@ -70,10 +70,12 @@ import SwiftUI
             }
         }
 
-        /// Where `ARI_SETTINGS` scrolls Settings' own list to: `memory` or `dreaming`.
+        /// Where `ARI_SETTINGS` scrolls Settings' own list to: `memory`, `dreaming` or
+        /// `notifications`.
         static var settingsAnchor: SettingsAnchor? {
             switch environment["ARI_SETTINGS"] {
             case "memory": .memory
+            case "notifications": .notifications
             case "dreaming": .dreaming
             default: nil
             }

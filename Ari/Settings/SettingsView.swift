@@ -42,6 +42,7 @@ struct SettingsView: View {
                     )
                     .id(SettingsAnchor.memory)
                     notifications
+                        .id(SettingsAnchor.notifications)
                     OnItsOwnSection(session: session)
                     Section("App icon") {
                         AppIconChooser()
@@ -217,16 +218,20 @@ struct SettingsView: View {
                             model.turnOffNotifications()
                         }
                     }))
-            if model.notificationsOn, let levels = session.store.settings?.notifications {
-                level("Messages from \(LeadName.current)", levels.messages) {
-                    $0.notifications.messages = $1
+            // The server's own levels, for every device: shown off while this phone's switch is.
+            if let levels = session.store.settings?.notifications {
+                Group {
+                    level("Messages", levels.messages) { $0.notifications.messages = $1 }
+                    level("Mail \(LeadName.current) sent", levels.mailSent) {
+                        $0.notifications.mailSent = $1
+                    }
+                    level("\(LeadName.current)'s questions", levels.asks) {
+                        $0.notifications.asks = $1
+                    }
+                    level("Last night's dream", levels.dream) { $0.notifications.dream = $1 }
+                    level("Something's wrong", levels.issues) { $0.notifications.issues = $1 }
                 }
-                level("Mail \(LeadName.current) sent", levels.mailSent) {
-                    $0.notifications.mailSent = $1
-                }
-                level("\(LeadName.current)'s questions", levels.asks) { $0.notifications.asks = $1 }
-                level("Last night's dream", levels.dream) { $0.notifications.dream = $1 }
-                level("Something's wrong", levels.issues) { $0.notifications.issues = $1 }
+                .disabled(!model.notificationsOn)
             }
             Button("Notification sounds in iOS Settings…", action: openSystemSettings)
         } header: {
