@@ -97,7 +97,7 @@ struct MainView: View {
         .environment(
             \.openThread, EnvironmentAction(ObjectIdentifier(model)) { model.opening = $0 }
         )
-        .overlay(alignment: .top) { BrowserBanner() }
+        .takeoverWindow(session.hands)
         .onChange(of: store.pages.count, initial: true) { _, _ in Spotlight.update(store.pages) }
         // A page found in Spotlight opens in Life.
         .onContinueUserActivity(CSSearchableItemActionType) { activity in
@@ -107,7 +107,10 @@ struct MainView: View {
             model.openingPage = address
         }
         .sheet(isPresented: $showsSettings) {
+            // A sheet doesn't see the environment set on the view it's presented from.
             SettingsView(model: model, session: session)
+                .environment(session.dreams)
+                .environment(\.offline, Offline(session))
         }
         // A notification opens the chat, and the thread it's about over it.
         .onChange(of: model.opening) { _, thread in

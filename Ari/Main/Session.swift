@@ -62,6 +62,8 @@ final class Session {
     /// Understanding you, for Getting to know you.
     @ObservationIgnored private(set) lazy var understanding = UnderstandingYou(
         ito: sync.ito, store: store)
+    /// Kumo's hands: the browser's live line, the live view of its page, and a takeover.
+    @ObservationIgnored private(set) lazy var hands = Hands(backend: sync.ito, store: store)
 
     init(sync: Sync) {
         self.sync = sync
@@ -112,7 +114,7 @@ final class Session {
         guard let browser = store.browser, browser.thread == thread,
             browser.state != "idle", browser.state != "off"
         else { return nil }
-        return browser.step ?? browser.site.map { "On \($0)" } ?? "Browsing"
+        return browser.step ?? LiveLine.site(browser.site).map { "On \($0)" } ?? "Browsing"
     }
 
     var link: Sync.Link { sync.link }
