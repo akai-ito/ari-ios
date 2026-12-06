@@ -64,7 +64,7 @@ struct LifePlacesTests {
             ),
             "GET /v1/heat?start=2026-11-23&end=2026-11-29&precision=6": (
                 200,
-                #"{"start":"2026-11-23","end":"2026-11-29","precision":6,"cells":[{"cell":"gcvwr3","latitude":55.94,"longitude":-3.19,"hours":60,"glow":1}]}"#
+                #"{"start":"2026-11-23","end":"2026-11-29","precision":6,"full":60,"cells":[{"cell":"gcvwr3","latitude":55.94,"longitude":-3.19,"hours":60,"glow":1,"south":55.937,"west":-3.195,"north":55.943,"east":-3.184}]}"#
             ),
             "PATCH /v1/places/p_orrin": (
                 200, place("p_orrin", "Orrin's", kind: "restaurant", hours: 2.5)
@@ -78,9 +78,9 @@ struct LifePlacesTests {
         #expect(life.places[week]?.last?.title == "Kestrel Lane Kitchen")
         #expect(life.sent["p_orrin"]?.name == nil, "what the server sent, for the guesser")
         let cell = try #require(life.heats[week]?.cells.first)
-        // A geohash of six: 0.011° of longitude by 0.0055° of latitude, around its centre.
-        #expect(abs((cell.east - cell.west) - 360 / pow(2, 15)) < 1e-9)
-        #expect(abs((cell.north - cell.south) - 180 / pow(2, 15)) < 1e-9)
+        // The cell's edges are the server's, as it drew them.
+        #expect(cell.west == -3.195 && cell.east == -3.184)
+        #expect(cell.south == 55.937 && cell.north == 55.943)
         #expect(await life.rename("p_orrin", to: "Orrin's"))
         #expect(life.places[week]?.last?.title == "Orrin's")
         #expect(life.places[week]?.last?.kind == .restaurant)
