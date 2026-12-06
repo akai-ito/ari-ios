@@ -44,24 +44,24 @@ public struct MemoryPage: Sendable, Equatable, Identifiable {
         self.chapter = chapter
     }
 
-    /// A page as the server sends it. Its links are addresses; each is named by `named`, the
-    /// pages the store lists, or else from its address.
-    public init(_ wire: Wire.MemoryPage, named: (String) -> Wire.PageRef? = { _ in nil }) {
+    /// A page as the server sends it, links named and photos with it.
+    public init(_ wire: Wire.MemoryPage) {
         let chapter = wire.shelf == .chapters ? wire.began.flatMap { LocalTime($0.rawValue) } : nil
         self.init(
             address: PageAddress(wire.address), title: wire.title, shelf: wire.shelf.rawValue,
             aliases: wire.aliases,
-            links: wire.links.map { address in
-                MemoryLink(
-                    address: PageAddress(address),
-                    title: named(address)?.title ?? PageAddress(address).plainName)
+            links: wire.links.map {
+                MemoryLink(address: PageAddress($0.address), title: $0.title, aliases: $0.aliases)
             },
             gist: wire.gist, changedAt: wire.changedAt, markdown: wire.markdown,
-            photos: wire.photos,
+            photos: wire.photos.map(MemoryPhoto.init),
             chapter: chapter.map { began in
                 ChapterFacts(
                     began: began, ended: wire.ended.flatMap { LocalTime($0.rawValue) },
-                    noticed: wire.noticed, drawnFrom: wire.drawnFrom)
+                    noticed: wire.noticed.flatMap { LocalTime($0.rawValue) },
+                    drawnFrom: wire.drawnFrom.map {
+                        ChapterFacts.DrawnFrom(journalDays: $0.journalDays, photos: $0.photos)
+                    })
             })
     }
 }
@@ -79,6 +79,10 @@ public struct MemoryPhoto: Sendable, Hashable {
         self.name = name
         self.width = width
         self.height = height
+    }
+
+    init(_ wire: Wire.MemoryPhoto) {
+        self.init(source: wire.source, name: wire.name, width: wire.width, height: wire.height)
     }
 }
 
@@ -130,7 +134,8 @@ public struct Chapter: Sendable, Equatable, Identifiable {
         guard let began = wire.began.flatMap({ LocalTime($0.rawValue) }) else { return nil }
         self.init(
             address: PageAddress(wire.address), title: wire.title, gist: wire.gist, began: began,
-            ended: wire.ended.flatMap { LocalTime($0.rawValue) }, cover: wire.cover,
+            ended: wire.ended.flatMap { LocalTime($0.rawValue) },
+            cover: wire.cover.map(MemoryPhoto.init),
             changedAt: wire.changedAt)
     }
 }

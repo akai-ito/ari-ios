@@ -36,20 +36,6 @@ extension Wire.PersonSummary {
     public var comingUp: [PersonComingUp] { [] }
 }
 
-extension Wire.Chapter {
-    /// Why: waits for ito-core #254's regen (the photo a chapter opens with).
-    public var cover: MemoryPhoto? { nil }
-}
-
-extension Wire.MemoryPage {
-    /// Why: waits for ito-core #254's regen (the photos a page keeps with its story).
-    public var photos: [MemoryPhoto] { [] }
-    /// Why: waits for ito-core #254's regen (when Kumo noticed a chapter).
-    public var noticed: LocalTime? { nil }
-    /// Why: waits for ito-core #254's regen (what a chapter drew on).
-    public var drawnFrom: ChapterFacts.DrawnFrom? { nil }
-}
-
 extension Wire.Question {
     /// Why: waits for ito-core #254's regen (a place or contact question, drawn its own way).
     public var kind: QuestionKind? { nil }

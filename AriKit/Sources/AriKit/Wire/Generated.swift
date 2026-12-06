@@ -147,6 +147,56 @@ extension Wire {
         ]
     }
 
+    /// The model Kumo last ran on, and how its engine is signed in, as of its last session.
+    public struct AgentAbout: Codable, Hashable, Sendable {
+        /// Absent until Kumo has run once.
+        public var model: String?
+        public var account: Wire.AgentAccount?
+
+        enum CodingKeys: String, CodingKey {
+            case model = "model"
+            case account = "account"
+        }
+
+        public init(model: String? = nil, account: Wire.AgentAccount? = nil) {
+            self.model = model
+            self.account = account
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.model = try c.decodeIfPresent(String.self, forKey: .model)
+            self.account = try c.decodeIfPresent(Wire.AgentAccount.self, forKey: .account)
+        }
+    }
+
+    /// How the engine is signed in: a ChatGPT plan, an API key, or another provider.
+    public struct AgentAccount: Codable, Hashable, Sendable {
+        public var kind: String
+        public var plan: String?
+        /// Only the domain of the account's email address.
+        public var emailDomain: String?
+
+        enum CodingKeys: String, CodingKey {
+            case kind = "kind"
+            case plan = "plan"
+            case emailDomain = "email_domain"
+        }
+
+        public init(kind: String, plan: String? = nil, emailDomain: String? = nil) {
+            self.kind = kind
+            self.plan = plan
+            self.emailDomain = emailDomain
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.kind = try c.decode(String.self, forKey: .kind)
+            self.plan = try c.decodeIfPresent(String.self, forKey: .plan)
+            self.emailDomain = try c.decodeIfPresent(String.self, forKey: .emailDomain)
+        }
+    }
+
     /// The weather where you roughly are, read from Open-Meteo every half hour.
     public struct Ambient: Codable, Hashable, Sendable {
         /// Now, in degrees Celsius, rounded.
@@ -1134,8 +1184,15 @@ extension Wire {
     /// and it turns on once approved.
     public struct Capability: Codable, Hashable, Sendable {
         public var id: String
+        public var kind: Wire.CapabilityKind
         public var title: String
         public var summary: String
+        /// An SF Symbol name for its row.
+        public var symbol: String?
+        /// The hosts it reaches.
+        public var hosts: [String]
+        /// The folders it uses, in Ito's home on the server.
+        public var folders: [String]
         public var state: Wire.CapabilityState
         public var signsIn: Bool
         public var fields: [Wire.SetupField]
@@ -1144,8 +1201,12 @@ extension Wire {
 
         enum CodingKeys: String, CodingKey {
             case id = "id"
+            case kind = "kind"
             case title = "title"
             case summary = "summary"
+            case symbol = "symbol"
+            case hosts = "hosts"
+            case folders = "folders"
             case state = "state"
             case signsIn = "signs_in"
             case fields = "fields"
@@ -1154,12 +1215,17 @@ extension Wire {
         }
 
         public init(
-            id: String, title: String, summary: String, state: Wire.CapabilityState, signsIn: Bool,
-            fields: [Wire.SetupField], detail: String? = nil, since: Date? = nil
+            id: String, kind: Wire.CapabilityKind, title: String, summary: String,
+            symbol: String? = nil, hosts: [String], folders: [String], state: Wire.CapabilityState,
+            signsIn: Bool, fields: [Wire.SetupField], detail: String? = nil, since: Date? = nil
         ) {
             self.id = id
+            self.kind = kind
             self.title = title
             self.summary = summary
+            self.symbol = symbol
+            self.hosts = hosts
+            self.folders = folders
             self.state = state
             self.signsIn = signsIn
             self.fields = fields
@@ -1170,8 +1236,12 @@ extension Wire {
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.id = try c.decode(String.self, forKey: .id)
+            self.kind = try c.decode(Wire.CapabilityKind.self, forKey: .kind)
             self.title = try c.decode(String.self, forKey: .title)
             self.summary = try c.decode(String.self, forKey: .summary)
+            self.symbol = try c.decodeIfPresent(String.self, forKey: .symbol)
+            self.hosts = try c.decode([String].self, forKey: .hosts)
+            self.folders = try c.decode([String].self, forKey: .folders)
             self.state = try c.decode(Wire.CapabilityState.self, forKey: .state)
             self.signsIn = try c.decode(Bool.self, forKey: .signsIn)
             self.fields = try c.decode([Wire.SetupField].self, forKey: .fields)
@@ -1218,6 +1288,15 @@ extension Wire {
             self.key = try c.decode(String.self, forKey: .key)
             self.value = try c.decode(Wire.Capability.self, forKey: .value)
         }
+    }
+
+    /// A domain of your life, such as your mail and calendar, or one of Kumo's hands.
+    public struct CapabilityKind: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
+        public let rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+        public static let domain = CapabilityKind(rawValue: "domain")
+        public static let hand = CapabilityKind(rawValue: "hand")
+        public static let allCases: [CapabilityKind] = [.domain, .hand]
     }
 
     /// Off, working, or needing you (a password that stopped working, say).
@@ -1621,6 +1700,8 @@ extension Wire {
         public var gist: String?
         public var began: Day?
         public var ended: Day?
+        /// The first photo its page shows.
+        public var cover: Wire.MemoryPhoto?
         public var changedAt: Date?
 
         enum CodingKeys: String, CodingKey {
@@ -1629,18 +1710,20 @@ extension Wire {
             case gist = "gist"
             case began = "began"
             case ended = "ended"
+            case cover = "cover"
             case changedAt = "changed_at"
         }
 
         public init(
             address: String, title: String, gist: String? = nil, began: Day? = nil,
-            ended: Day? = nil, changedAt: Date? = nil
+            ended: Day? = nil, cover: Wire.MemoryPhoto? = nil, changedAt: Date? = nil
         ) {
             self.address = address
             self.title = title
             self.gist = gist
             self.began = began
             self.ended = ended
+            self.cover = cover
             self.changedAt = changedAt
         }
 
@@ -1651,6 +1734,7 @@ extension Wire {
             self.gist = try c.decodeIfPresent(String.self, forKey: .gist)
             self.began = try c.decodeIfPresent(Day.self, forKey: .began)
             self.ended = try c.decodeIfPresent(Day.self, forKey: .ended)
+            self.cover = try c.decodeIfPresent(Wire.MemoryPhoto.self, forKey: .cover)
             self.changedAt = try c.decodeIfPresent(Date.self, forKey: .changedAt)
         }
     }
@@ -2418,6 +2502,30 @@ extension Wire {
         }
     }
 
+    /// What a chapter drew on, as the server counts it.
+    public struct DrawnFrom: Codable, Hashable, Sendable {
+        /// The journal days it links to that exist.
+        public var journalDays: Int
+        /// Different photos on it and on those days.
+        public var photos: Int
+
+        enum CodingKeys: String, CodingKey {
+            case journalDays = "journal_days"
+            case photos = "photos"
+        }
+
+        public init(journalDays: Int, photos: Int) {
+            self.journalDays = journalDays
+            self.photos = photos
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.journalDays = try c.decode(Int.self, forKey: .journalDays)
+            self.photos = try c.decode(Int.self, forKey: .photos)
+        }
+    }
+
     /// Kumo's nightly look back: a headline, a few lines, and its steps while it dreamt.
     public struct Dream: Codable, Hashable, Sendable {
         public var id: String
@@ -2746,6 +2854,17 @@ extension Wire {
         public static let allCases: [EvidenceKind] = [.confirmed, .corrected, .moved, .answered]
     }
 
+    /// How a setup field is filled: typed, typed once and never shown, picked, or a folder.
+    public struct FieldKind: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
+        public let rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+        public static let text = FieldKind(rawValue: "text")
+        public static let secret = FieldKind(rawValue: "secret")
+        public static let choice = FieldKind(rawValue: "choice")
+        public static let folder = FieldKind(rawValue: "folder")
+        public static let allCases: [FieldKind] = [.text, .secret, .choice, .folder]
+    }
+
     public struct FileChange: Codable, Hashable, Sendable {
         public var id: Int
         public var at: Date
@@ -2787,17 +2906,21 @@ extension Wire {
     }
 
     public struct FileVersion: Codable, Hashable, Sendable {
+        /// Its number, counting the first shown as 1.
+        public var version: Int
         public var attachment: Wire.Attachment
         public var note: String?
         public var at: Date
 
         enum CodingKeys: String, CodingKey {
+            case version = "version"
             case attachment = "attachment"
             case note = "note"
             case at = "at"
         }
 
-        public init(attachment: Wire.Attachment, note: String? = nil, at: Date) {
+        public init(version: Int, attachment: Wire.Attachment, note: String? = nil, at: Date) {
+            self.version = version
             self.attachment = attachment
             self.note = note
             self.at = at
@@ -2805,6 +2928,7 @@ extension Wire {
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.version = try c.decode(Int.self, forKey: .version)
             self.attachment = try c.decode(Wire.Attachment.self, forKey: .attachment)
             self.note = try c.decodeIfPresent(String.self, forKey: .note)
             self.at = try c.decode(Date.self, forKey: .at)
@@ -3760,6 +3884,8 @@ extension Wire {
         /// What changed last, shown on the page.
         public var note: String?
         public var thread: String?
+        /// The main-chat message Kumo was answering when it made the page.
+        public var position: Int?
 
         enum CodingKeys: String, CodingKey {
             case id = "id"
@@ -3772,12 +3898,13 @@ extension Wire {
             case changedAt = "changed_at"
             case note = "note"
             case thread = "thread"
+            case position = "position"
         }
 
         public init(
             id: String, title: String, summary: String, cover: Wire.Picture? = nil,
             forDay: String? = nil, version: Int, madeAt: Date, changedAt: Date, note: String? = nil,
-            thread: String? = nil
+            thread: String? = nil, position: Int? = nil
         ) {
             self.id = id
             self.title = title
@@ -3789,6 +3916,7 @@ extension Wire {
             self.changedAt = changedAt
             self.note = note
             self.thread = thread
+            self.position = position
         }
 
         public init(from decoder: any Decoder) throws {
@@ -3803,6 +3931,7 @@ extension Wire {
             self.changedAt = try c.decode(Date.self, forKey: .changedAt)
             self.note = try c.decodeIfPresent(String.self, forKey: .note)
             self.thread = try c.decodeIfPresent(String.self, forKey: .thread)
+            self.position = try c.decodeIfPresent(Int.self, forKey: .position)
         }
     }
 
@@ -3874,21 +4003,26 @@ extension Wire {
         public var made: Wire.Made
         public var content: [String: JSONValue]
         public var ticks: [String: Bool]
+        /// When you ticked each item ticked now, by its id.
+        public var tickedAt: [String: Date]
         public var cursor: Int
 
         enum CodingKeys: String, CodingKey {
             case made = "made"
             case content = "content"
             case ticks = "ticks"
+            case tickedAt = "ticked_at"
             case cursor = "cursor"
         }
 
         public init(
-            made: Wire.Made, content: [String: JSONValue], ticks: [String: Bool], cursor: Int
+            made: Wire.Made, content: [String: JSONValue], ticks: [String: Bool],
+            tickedAt: [String: Date], cursor: Int
         ) {
             self.made = made
             self.content = content
             self.ticks = ticks
+            self.tickedAt = tickedAt
             self.cursor = cursor
         }
 
@@ -3897,6 +4031,7 @@ extension Wire {
             self.made = try c.decode(Wire.Made.self, forKey: .made)
             self.content = try c.decode([String: JSONValue].self, forKey: .content)
             self.ticks = try c.decode([String: Bool].self, forKey: .ticks)
+            self.tickedAt = try c.decode([String: Date].self, forKey: .tickedAt)
             self.cursor = try c.decode(Int.self, forKey: .cursor)
         }
     }
@@ -4028,6 +4163,32 @@ extension Wire {
         }
     }
 
+    /// A page another links to, as it is now: its name and the other names it goes by.
+    public struct MemoryLink: Codable, Hashable, Sendable {
+        public var address: String
+        public var title: String
+        public var aliases: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case address = "address"
+            case title = "title"
+            case aliases = "aliases"
+        }
+
+        public init(address: String, title: String, aliases: [String]) {
+            self.address = address
+            self.title = title
+            self.aliases = aliases
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.address = try c.decode(String.self, forKey: .address)
+            self.title = try c.decode(String.self, forKey: .title)
+            self.aliases = try c.decode([String].self, forKey: .aliases)
+        }
+    }
+
     /// One page of Kumo's memory: second-person Markdown, with what the server parses.
     public struct MemoryPage: Codable, Hashable, Sendable {
         public var address: String
@@ -4037,8 +4198,15 @@ extension Wire {
         public var circle: String?
         public var began: Day?
         public var ended: Day?
+        /// A chapter's: the day Kumo first wrote it.
+        public var noticed: Day?
+        /// A chapter's; null on other pages.
+        public var drawnFrom: Wire.DrawnFrom?
         public var aliases: [String]
-        public var links: [String]
+        /// The pages it links to that exist, in order.
+        public var links: [Wire.MemoryLink]
+        /// The photos it shows from memory, in order.
+        public var photos: [Wire.MemoryPhoto]
         public var changedAt: Date?
         public var version: String?
         public var markdown: String
@@ -4051,8 +4219,11 @@ extension Wire {
             case circle = "circle"
             case began = "began"
             case ended = "ended"
+            case noticed = "noticed"
+            case drawnFrom = "drawn_from"
             case aliases = "aliases"
             case links = "links"
+            case photos = "photos"
             case changedAt = "changed_at"
             case version = "version"
             case markdown = "markdown"
@@ -4060,8 +4231,10 @@ extension Wire {
 
         public init(
             address: String, title: String, gist: String? = nil, shelf: Wire.Shelf,
-            circle: String? = nil, began: Day? = nil, ended: Day? = nil, aliases: [String],
-            links: [String], changedAt: Date? = nil, version: String? = nil, markdown: String
+            circle: String? = nil, began: Day? = nil, ended: Day? = nil, noticed: Day? = nil,
+            drawnFrom: Wire.DrawnFrom? = nil, aliases: [String], links: [Wire.MemoryLink],
+            photos: [Wire.MemoryPhoto], changedAt: Date? = nil, version: String? = nil,
+            markdown: String
         ) {
             self.address = address
             self.title = title
@@ -4070,8 +4243,11 @@ extension Wire {
             self.circle = circle
             self.began = began
             self.ended = ended
+            self.noticed = noticed
+            self.drawnFrom = drawnFrom
             self.aliases = aliases
             self.links = links
+            self.photos = photos
             self.changedAt = changedAt
             self.version = version
             self.markdown = markdown
@@ -4086,11 +4262,46 @@ extension Wire {
             self.circle = try c.decodeIfPresent(String.self, forKey: .circle)
             self.began = try c.decodeIfPresent(Day.self, forKey: .began)
             self.ended = try c.decodeIfPresent(Day.self, forKey: .ended)
+            self.noticed = try c.decodeIfPresent(Day.self, forKey: .noticed)
+            self.drawnFrom = try c.decodeIfPresent(Wire.DrawnFrom.self, forKey: .drawnFrom)
             self.aliases = try c.decode([String].self, forKey: .aliases)
-            self.links = try c.decode([String].self, forKey: .links)
+            self.links = try c.decode([Wire.MemoryLink].self, forKey: .links)
+            self.photos = try c.decode([Wire.MemoryPhoto].self, forKey: .photos)
             self.changedAt = try c.decodeIfPresent(Date.self, forKey: .changedAt)
             self.version = try c.decodeIfPresent(String.self, forKey: .version)
             self.markdown = try c.decode(String.self, forKey: .markdown)
+        }
+    }
+
+    /// A photo a page keeps with its story, from memory's media folder; its bytes never change.
+    public struct MemoryPhoto: Codable, Hashable, Sendable {
+        /// The image's source, as the Markdown has it.
+        public var source: String
+        /// Its name in memory, for GET /v1/memory/photos/{name}.
+        public var name: String
+        public var width: Int?
+        public var height: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case source = "source"
+            case name = "name"
+            case width = "width"
+            case height = "height"
+        }
+
+        public init(source: String, name: String, width: Int? = nil, height: Int? = nil) {
+            self.source = source
+            self.name = name
+            self.width = width
+            self.height = height
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.source = try c.decode(String.self, forKey: .source)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.width = try c.decodeIfPresent(Int.self, forKey: .width)
+            self.height = try c.decodeIfPresent(Int.self, forKey: .height)
         }
     }
 
@@ -4416,6 +4627,8 @@ extension Wire {
         public var doneAt: Date?
         public var outcome: Wire.MotionOutcome?
         public var mergedInto: String?
+        /// The main-chat message Kumo was answering when it started it.
+        public var position: Int?
 
         enum CodingKeys: String, CodingKey {
             case id = "id"
@@ -4431,12 +4644,14 @@ extension Wire {
             case doneAt = "done_at"
             case outcome = "outcome"
             case mergedInto = "merged_into"
+            case position = "position"
         }
 
         public init(
             id: String, kind: String, title: String, summary: String, status: Wire.MotionStatus,
             pinned: Bool, salience: Wire.Salience, version: Int, startedAt: Date, changedAt: Date,
-            doneAt: Date? = nil, outcome: Wire.MotionOutcome? = nil, mergedInto: String? = nil
+            doneAt: Date? = nil, outcome: Wire.MotionOutcome? = nil, mergedInto: String? = nil,
+            position: Int? = nil
         ) {
             self.id = id
             self.kind = kind
@@ -4451,6 +4666,7 @@ extension Wire {
             self.doneAt = doneAt
             self.outcome = outcome
             self.mergedInto = mergedInto
+            self.position = position
         }
 
         public init(from decoder: any Decoder) throws {
@@ -4468,6 +4684,7 @@ extension Wire {
             self.doneAt = try c.decodeIfPresent(Date.self, forKey: .doneAt)
             self.outcome = try c.decodeIfPresent(Wire.MotionOutcome.self, forKey: .outcome)
             self.mergedInto = try c.decodeIfPresent(String.self, forKey: .mergedInto)
+            self.position = try c.decodeIfPresent(Int.self, forKey: .position)
         }
     }
 
@@ -4540,22 +4757,26 @@ extension Wire {
         public var motion: Wire.Motion
         public var content: [String: JSONValue]
         public var state: [String: JSONValue]
+        /// The 20 newest changes, newest first.
+        public var changes: [Wire.WhatChanged]
         public var cursor: Int
 
         enum CodingKeys: String, CodingKey {
             case motion = "motion"
             case content = "content"
             case state = "state"
+            case changes = "changes"
             case cursor = "cursor"
         }
 
         public init(
             motion: Wire.Motion, content: [String: JSONValue], state: [String: JSONValue],
-            cursor: Int
+            changes: [Wire.WhatChanged], cursor: Int
         ) {
             self.motion = motion
             self.content = content
             self.state = state
+            self.changes = changes
             self.cursor = cursor
         }
 
@@ -4564,6 +4785,7 @@ extension Wire {
             self.motion = try c.decode(Wire.Motion.self, forKey: .motion)
             self.content = try c.decode([String: JSONValue].self, forKey: .content)
             self.state = try c.decode([String: JSONValue].self, forKey: .state)
+            self.changes = try c.decode([Wire.WhatChanged].self, forKey: .changes)
             self.cursor = try c.decode(Int.self, forKey: .cursor)
         }
     }
@@ -5450,7 +5672,8 @@ extension Wire {
     public struct Picture: Codable, Hashable, Sendable {
         public var attachment: String
         public var alt: String
-        public var sourceUrl: String?
+        /// The page it came from, as keep_image gave it.
+        public var sourceUrl: String
         public var credit: String?
 
         enum CodingKeys: String, CodingKey {
@@ -5460,9 +5683,7 @@ extension Wire {
             case credit = "credit"
         }
 
-        public init(
-            attachment: String, alt: String, sourceUrl: String? = nil, credit: String? = nil
-        ) {
+        public init(attachment: String, alt: String, sourceUrl: String, credit: String? = nil) {
             self.attachment = attachment
             self.alt = alt
             self.sourceUrl = sourceUrl
@@ -5473,7 +5694,7 @@ extension Wire {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.attachment = try c.decode(String.self, forKey: .attachment)
             self.alt = try c.decode(String.self, forKey: .alt)
-            self.sourceUrl = try c.decodeIfPresent(String.self, forKey: .sourceUrl)
+            self.sourceUrl = try c.decode(String.self, forKey: .sourceUrl)
             self.credit = try c.decodeIfPresent(String.self, forKey: .credit)
         }
     }
@@ -6558,17 +6779,26 @@ extension Wire {
         public var name: String
         public var version: String
         public var `protocol`: String
+        public var agent: Wire.AgentAbout
+        public var setup: Wire.ServerSetup
 
         enum CodingKeys: String, CodingKey {
             case name = "name"
             case version = "version"
             case `protocol` = "protocol"
+            case agent = "agent"
+            case setup = "setup"
         }
 
-        public init(name: String, version: String, `protocol`: String) {
+        public init(
+            name: String, version: String, `protocol`: String, agent: Wire.AgentAbout,
+            setup: Wire.ServerSetup
+        ) {
             self.name = name
             self.version = version
             self.protocol = `protocol`
+            self.agent = agent
+            self.setup = setup
         }
 
         public init(from decoder: any Decoder) throws {
@@ -6576,6 +6806,32 @@ extension Wire {
             self.name = try c.decode(String.self, forKey: .name)
             self.version = try c.decode(String.self, forKey: .version)
             self.protocol = try c.decode(String.self, forKey: .protocol)
+            self.agent = try c.decode(Wire.AgentAbout.self, forKey: .agent)
+            self.setup = try c.decode(Wire.ServerSetup.self, forKey: .setup)
+        }
+    }
+
+    /// What's set up on the server, so Settings can say what isn't yet.
+    public struct ServerSetup: Codable, Hashable, Sendable {
+        /// Whether it has an Apple push key.
+        public var notifications: Bool
+        /// Whether memory is backed up now.
+        public var memoryBackup: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case notifications = "notifications"
+            case memoryBackup = "memory_backup"
+        }
+
+        public init(notifications: Bool, memoryBackup: Bool) {
+            self.notifications = notifications
+            self.memoryBackup = memoryBackup
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.notifications = try c.decode(Bool.self, forKey: .notifications)
+            self.memoryBackup = try c.decode(Bool.self, forKey: .memoryBackup)
         }
     }
 
@@ -6739,39 +6995,90 @@ extension Wire {
         }
     }
 
+    /// One thing setting up a capability asks for, and whether a value is saved for it.
     public struct SetupField: Codable, Hashable, Sendable {
         public var key: String
         public var label: String
+        public var kind: Wire.FieldKind
+        /// The same as kind secret.
         public var secret: Bool
+        /// A line under the field; numbered lines are steps.
+        public var help: String?
         public var placeholder: String?
         public var optional: Bool
+        /// A choice's options.
+        public var options: [Wire.SetupOption]
+        /// The value saved; never a secret's, which isn't sent back.
+        public var value: String?
+        /// Whether a value is saved, secrets too.
+        public var set: Bool
 
         enum CodingKeys: String, CodingKey {
             case key = "key"
             case label = "label"
+            case kind = "kind"
             case secret = "secret"
+            case help = "help"
             case placeholder = "placeholder"
             case optional = "optional"
+            case options = "options"
+            case value = "value"
+            case set = "set"
         }
 
         public init(
-            key: String, label: String, secret: Bool = false, placeholder: String? = nil,
-            optional: Bool = false
+            key: String, label: String, kind: Wire.FieldKind = Wire.FieldKind(rawValue: "text"),
+            secret: Bool = false, help: String? = nil, placeholder: String? = nil,
+            optional: Bool = false, options: [Wire.SetupOption] = [], value: String? = nil,
+            set: Bool = false
         ) {
             self.key = key
             self.label = label
+            self.kind = kind
             self.secret = secret
+            self.help = help
             self.placeholder = placeholder
             self.optional = optional
+            self.options = options
+            self.value = value
+            self.set = set
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.key = try c.decode(String.self, forKey: .key)
             self.label = try c.decode(String.self, forKey: .label)
+            self.kind =
+                try c.decodeIfPresent(Wire.FieldKind.self, forKey: .kind)
+                ?? Wire.FieldKind(rawValue: "text")
             self.secret = try c.decodeIfPresent(Bool.self, forKey: .secret) ?? false
+            self.help = try c.decodeIfPresent(String.self, forKey: .help)
             self.placeholder = try c.decodeIfPresent(String.self, forKey: .placeholder)
             self.optional = try c.decodeIfPresent(Bool.self, forKey: .optional) ?? false
+            self.options = try c.decodeIfPresent([Wire.SetupOption].self, forKey: .options) ?? []
+            self.value = try c.decodeIfPresent(String.self, forKey: .value)
+            self.set = try c.decodeIfPresent(Bool.self, forKey: .set) ?? false
+        }
+    }
+
+    public struct SetupOption: Codable, Hashable, Sendable {
+        public var value: String
+        public var label: String
+
+        enum CodingKeys: String, CodingKey {
+            case value = "value"
+            case label = "label"
+        }
+
+        public init(value: String, label: String) {
+            self.value = value
+            self.label = label
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.value = try c.decode(String.self, forKey: .value)
+            self.label = try c.decode(String.self, forKey: .label)
         }
     }
 
@@ -8561,6 +8868,37 @@ extension Wire {
         public static let allCases: [Weekday] = [.mon, .tue, .wed, .thu, .fri, .sat, .sun]
     }
 
+    /// One entry of a thing's "What changed": a version, with Kumo's note on it.
+    public struct WhatChanged: Codable, Hashable, Sendable {
+        public var version: Int
+        public var at: Date
+        public var note: String
+        /// The main-chat message Kumo was answering when it made the change.
+        public var position: Int?
+
+        enum CodingKeys: String, CodingKey {
+            case version = "version"
+            case at = "at"
+            case note = "note"
+            case position = "position"
+        }
+
+        public init(version: Int, at: Date, note: String, position: Int? = nil) {
+            self.version = version
+            self.at = at
+            self.note = note
+            self.position = position
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.version = try c.decode(Int.self, forKey: .version)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.note = try c.decode(String.self, forKey: .note)
+            self.position = try c.decodeIfPresent(Int.self, forKey: .position)
+        }
+    }
+
     /// Where the phone is now, roughly: its time zone, and its area when you allow it.
     ///
     /// Kumo's clock follows the time zone; the area brings the weather to your Desk.
@@ -8700,6 +9038,7 @@ extension Wire {
         "GET /v1/capabilities/browser/state": Wire.BrowserState.self,
         "POST /v1/capabilities/browser/takeover": Wire.BrowserState.self,
         "POST /v1/capabilities/browser/hand-back": Wire.BrowserState.self,
+        "DELETE /v1/capabilities/browser/task": Wire.BrowserState.self,
         "POST /v1/shares": Wire.Share.self,
         "GET /v1/shares/{share}": Wire.Share.self,
         "GET /v1/onboarding": Wire.Onboarding.self,
@@ -8721,7 +9060,7 @@ extension Ito {
                 "GET", "/.well-known/ito", query: [], body: nil, type: "application/json"))
     }
 
-    /// Say what this server is: its name, Ito's version and the protocol it speaks.
+    /// Say what this server is: its name, Ito's version, its protocol, Kumo's model and setup.
     public func readServer() async throws(ItoProblem) -> Wire.ServerInfo {
         return try await Wire.decode(
             Wire.ServerInfo.self,
@@ -9053,6 +9392,13 @@ extension Ito {
             from: try await send(
                 "GET", "/v1/memory/page", query: [("address", address)], body: nil,
                 type: "application/json"))
+    }
+
+    /// Download a photo a page keeps. Its name comes from its bytes, which never change.
+    public func readPhoto(name: String) async throws(ItoProblem) -> Data {
+        return try await send(
+            "GET", "/v1/memory/photos/\(Wire.segment(name))", query: [], body: nil,
+            type: "application/json")
     }
 
     /// List what changed in memory lately, newest first, with what Kumo learnt.
@@ -9689,6 +10035,17 @@ extension Ito {
             Wire.BrowserState.self,
             from: try await send(
                 "POST", "/v1/capabilities/browser/hand-back", query: [], body: nil,
+                type: "application/json"))
+    }
+
+    /// Stop Kumo's browsing task: a step it's in, finishes; a takeover ends without waking Kumo.
+    ///
+    /// The page stays as it is, unpressed. Stopping with no task changes nothing.
+    public func stopBrowserTask() async throws(ItoProblem) -> Wire.BrowserState {
+        return try await Wire.decode(
+            Wire.BrowserState.self,
+            from: try await send(
+                "DELETE", "/v1/capabilities/browser/task", query: [], body: nil,
                 type: "application/json"))
     }
 

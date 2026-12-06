@@ -180,10 +180,11 @@ public struct MadeDetail: Sendable, Equatable {
 }
 
 extension Photo {
-    /// A picture as the server describes one, which may come without its source or credit: one
-    /// without a source can't say where it came from, so it isn't shown as found on the web.
+    /// A picture as the server describes one: its source always, its credit where there is one.
+    /// One whose source doesn't read as an address can't say where it came from, so it isn't
+    /// shown as found on the web.
     public init?(_ picture: Wire.Picture) {
-        guard let source = picture.sourceUrl.flatMap(URL.init(string:)) else { return nil }
+        guard let source = URL(string: picture.sourceUrl) else { return nil }
         self.init(
             attachment: picture.attachment, alt: picture.alt, sourceURL: source,
             credit: picture.credit ?? source.host() ?? "")

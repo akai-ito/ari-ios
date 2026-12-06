@@ -26,6 +26,12 @@ public final class Memory {
 
     @ObservationIgnored private let ito: Ito
     @ObservationIgnored private let store: Store
+    /// Photos fetched while Ari runs, by name, up to a few dozen megabytes.
+    @ObservationIgnored private let photos: NSCache<NSString, NSData> = {
+        let cache = NSCache<NSString, NSData>()
+        cache.totalCostLimit = 64 * 1024 * 1024
+        return cache
+    }()
     /// Pages read while Ari runs, to show at once when one opens again.
     @ObservationIgnored private var kept: [PageAddress: MemoryPage] = [:]
     /// Each shelf's pages as last worked out, with what they came from: the Library reads them on
@@ -121,15 +127,17 @@ public final class Memory {
         PageChange(try await ito.readChange(change: change), change: change)
     }
 
-    /// A photo's bytes. Why: memory keeps no photos on the wire yet, so no page shows one; the
-    /// route for their bytes waits for ito-core #254's regen.
+    /// A photo's bytes, kept once fetched: a photo in memory never changes under its name.
     public func photo(_ photo: MemoryPhoto) async -> Data? {
-        nil
+        let key = photo.name as NSString
+        if let kept = photos.object(forKey: key) { return kept as Data }
+        guard let data = try? await ito.readPhoto(name: photo.name) else { return nil }
+        photos.setObject(data as NSData, forKey: key, cost: data.count)
+        return data
     }
 
-    /// A page as the server sends it, its links named by the pages the store lists.
+    /// A page as the server sends it, its links named and its photos with it.
     private func page(_ wire: Wire.MemoryPage) -> MemoryPage {
-        let pages = store.pages
-        return MemoryPage(wire, named: { pages[$0] })
+        MemoryPage(wire)
     }
 }

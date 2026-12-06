@@ -34,7 +34,7 @@
           "connect"
         ],
         "summary": "Read Server",
-        "description": "Say what this server is: its name, Ito's version and the protocol it speaks.",
+        "description": "Say what this server is: its name, Ito's version, its protocol, Kumo's model and setup.",
         "operationId": "read_server",
         "responses": {
           "200": {
@@ -2206,6 +2206,74 @@
                   "$ref": "#/components/schemas/MemoryPage"
                 }
               }
+            }
+          },
+          "401": {
+            "description": "No token, or one the server didn't accept.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing by that name.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request didn't match what this operation takes.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/memory/photos/{name}": {
+      "get": {
+        "tags": [
+          "memory"
+        ],
+        "summary": "Read Photo",
+        "description": "Download a photo a page keeps. Its name comes from its bytes, which never change.",
+        "operationId": "read_photo",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "maxLength": 200,
+              "pattern": "^[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.[A-Za-z]{3,4}$",
+              "description": "A photo's name, from a page's photos.",
+              "title": "Name"
+            },
+            "description": "A photo's name, from a page's photos."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/*": {}
             }
           },
           "401": {
@@ -6501,6 +6569,73 @@
         ]
       }
     },
+    "/v1/capabilities/browser/task": {
+      "delete": {
+        "tags": [
+          "capabilities"
+        ],
+        "summary": "Stop Browser Task",
+        "description": "Stop Kumo's browsing task: a step it's in, finishes; a takeover ends without waking Kumo.\n\nThe page stays as it is, unpressed. Stopping with no task changes nothing.",
+        "operationId": "stop_browser_task",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserState"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No token, or one the server didn't accept.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Nothing by that name.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "That can't happen now: the detail says why.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Something Ito relies on didn't answer.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/shares": {
       "post": {
         "tags": [
@@ -7110,6 +7245,86 @@
         ],
         "title": "Activity",
         "description": "What Kumo guesses you're doing in a block of time."
+      },
+      "AgentAbout": {
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "Absent until Kumo has run once."
+          },
+          "account": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AgentAccount"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "account"
+        ],
+        "title": "AgentAbout",
+        "description": "The model Kumo last ran on, and how its engine is signed in, as of its last session."
+      },
+      "AgentAccount": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "chatgpt",
+              "api_key",
+              "other"
+            ],
+            "title": "Kind"
+          },
+          "plan": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Plan",
+            "examples": [
+              "plus"
+            ]
+          },
+          "email_domain": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email Domain",
+            "description": "Only the domain of the account's email address."
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "plan",
+          "email_domain"
+        ],
+        "title": "AgentAccount",
+        "description": "How the engine is signed in: a ChatGPT plan, an API key, or another provider."
       },
       "Ambient": {
         "properties": {
@@ -8253,6 +8468,9 @@
             "type": "string",
             "title": "Id"
           },
+          "kind": {
+            "$ref": "#/components/schemas/CapabilityKind"
+          },
           "title": {
             "type": "string",
             "title": "Title"
@@ -8260,6 +8478,34 @@
           "summary": {
             "type": "string",
             "title": "Summary"
+          },
+          "symbol": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Symbol",
+            "description": "An SF Symbol name for its row."
+          },
+          "hosts": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Hosts",
+            "description": "The hosts it reaches."
+          },
+          "folders": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Folders",
+            "description": "The folders it uses, in Ito's home on the server."
           },
           "state": {
             "$ref": "#/components/schemas/CapabilityState"
@@ -8300,8 +8546,12 @@
         "type": "object",
         "required": [
           "id",
+          "kind",
           "title",
           "summary",
+          "symbol",
+          "hosts",
+          "folders",
           "state",
           "signs_in",
           "fields",
@@ -8348,6 +8598,15 @@
           "value"
         ],
         "title": "CapabilityChange"
+      },
+      "CapabilityKind": {
+        "type": "string",
+        "enum": [
+          "domain",
+          "hand"
+        ],
+        "title": "CapabilityKind",
+        "description": "A domain of your life, such as your mail and calendar, or one of Kumo's hands."
       },
       "CapabilityState": {
         "type": "string",
@@ -8863,6 +9122,17 @@
             ],
             "title": "Ended"
           },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryPhoto"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The first photo its page shows."
+          },
           "changed_at": {
             "anyOf": [
               {
@@ -8881,6 +9151,7 @@
           "gist",
           "began",
           "ended",
+          "cover",
           "changed_at"
         ],
         "title": "Chapter",
@@ -9775,6 +10046,27 @@
         ],
         "title": "DoneMail"
       },
+      "DrawnFrom": {
+        "properties": {
+          "journal_days": {
+            "type": "integer",
+            "title": "Journal Days",
+            "description": "The journal days it links to that exist."
+          },
+          "photos": {
+            "type": "integer",
+            "title": "Photos",
+            "description": "Different photos on it and on those days."
+          }
+        },
+        "type": "object",
+        "required": [
+          "journal_days",
+          "photos"
+        ],
+        "title": "DrawnFrom",
+        "description": "What a chapter drew on, as the server counts it."
+      },
       "Dream": {
         "properties": {
           "id": {
@@ -10184,6 +10476,17 @@
         ],
         "title": "EvidenceKind"
       },
+      "FieldKind": {
+        "type": "string",
+        "enum": [
+          "text",
+          "secret",
+          "choice",
+          "folder"
+        ],
+        "title": "FieldKind",
+        "description": "How a setup field is filled: typed, typed once and never shown, picked, or a folder."
+      },
       "FileChange": {
         "properties": {
           "id": {
@@ -10224,6 +10527,11 @@
       },
       "FileVersion": {
         "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version",
+            "description": "Its number, counting the first shown as 1."
+          },
           "attachment": {
             "$ref": "#/components/schemas/Attachment"
           },
@@ -10244,6 +10552,7 @@
         },
         "type": "object",
         "required": [
+          "version",
           "attachment",
           "note",
           "at"
@@ -11471,6 +11780,18 @@
               }
             ],
             "title": "Thread"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position",
+            "description": "The main-chat message Kumo was answering when it made the page."
           }
         },
         "type": "object",
@@ -11484,7 +11805,8 @@
           "made_at",
           "changed_at",
           "note",
-          "thread"
+          "thread",
+          "position"
         ],
         "title": "Made",
         "description": "A page Kumo made for a rich, lasting answer: a gallery guide, a menu pick, a day's plan.\n\nIts content follows `made.schema.json`: sections that fold, things to tick, pictures."
@@ -11559,6 +11881,14 @@
             "type": "object",
             "title": "Ticks"
           },
+          "ticked_at": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Moment"
+            },
+            "type": "object",
+            "title": "Ticked At",
+            "description": "When you ticked each item ticked now, by its id."
+          },
           "cursor": {
             "type": "integer",
             "title": "Cursor"
@@ -11569,6 +11899,7 @@
           "made",
           "content",
           "ticks",
+          "ticked_at",
           "cursor"
         ],
         "title": "MadeDetail"
@@ -11695,6 +12026,33 @@
         "title": "MemoryChangeDetail",
         "description": "What one change did to a page: the page before and after."
       },
+      "MemoryLink": {
+        "properties": {
+          "address": {
+            "type": "string",
+            "title": "Address"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Aliases"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address",
+          "title",
+          "aliases"
+        ],
+        "title": "MemoryLink",
+        "description": "A page another links to, as it is now: its name and the other names it goes by."
+      },
       "MemoryPage": {
         "properties": {
           "address": {
@@ -11754,6 +12112,30 @@
             ],
             "title": "Ended"
           },
+          "noticed": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Noticed",
+            "description": "A chapter's: the day Kumo first wrote it."
+          },
+          "drawn_from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DrawnFrom"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "A chapter's; null on other pages."
+          },
           "aliases": {
             "items": {
               "type": "string"
@@ -11763,10 +12145,19 @@
           },
           "links": {
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/MemoryLink"
             },
             "type": "array",
-            "title": "Links"
+            "title": "Links",
+            "description": "The pages it links to that exist, in order."
+          },
+          "photos": {
+            "items": {
+              "$ref": "#/components/schemas/MemoryPhoto"
+            },
+            "type": "array",
+            "title": "Photos",
+            "description": "The photos it shows from memory, in order."
           },
           "changed_at": {
             "anyOf": [
@@ -11803,14 +12194,62 @@
           "circle",
           "began",
           "ended",
+          "noticed",
+          "drawn_from",
           "aliases",
           "links",
+          "photos",
           "changed_at",
           "version",
           "markdown"
         ],
         "title": "MemoryPage",
         "description": "One page of Kumo's memory: second-person Markdown, with what the server parses."
+      },
+      "MemoryPhoto": {
+        "properties": {
+          "source": {
+            "type": "string",
+            "title": "Source",
+            "description": "The image's source, as the Markdown has it."
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "description": "Its name in memory, for GET /v1/memory/photos/{name}."
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source",
+          "name",
+          "width",
+          "height"
+        ],
+        "title": "MemoryPhoto",
+        "description": "A photo a page keeps with its story, from memory's media folder; its bytes never change."
       },
       "Message": {
         "properties": {
@@ -12215,6 +12654,18 @@
               }
             ],
             "title": "Merged Into"
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position",
+            "description": "The main-chat message Kumo was answering when it started it."
           }
         },
         "type": "object",
@@ -12231,7 +12682,8 @@
           "changed_at",
           "done_at",
           "outcome",
-          "merged_into"
+          "merged_into",
+          "position"
         ],
         "title": "Motion",
         "description": "Something unfolding over weeks that you come back to: a role, training, a trip, a project.\n\nIts content, by kind, follows the motion schema (`motion.schema.json`); your taps are its\nstate. Active ones are pinned above the chat."
@@ -12306,6 +12758,14 @@
             "type": "object",
             "title": "State"
           },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/WhatChanged"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "The 20 newest changes, newest first."
+          },
           "cursor": {
             "type": "integer",
             "title": "Cursor"
@@ -12316,6 +12776,7 @@
           "motion",
           "content",
           "state",
+          "changes",
           "cursor"
         ],
         "title": "MotionDetail"
@@ -13287,15 +13748,9 @@
             "title": "Alt"
           },
           "source_url": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source Url"
+            "type": "string",
+            "title": "Source Url",
+            "description": "The page it came from, as keep_image gave it."
           },
           "credit": {
             "anyOf": [
@@ -13312,7 +13767,8 @@
         "type": "object",
         "required": [
           "attachment",
-          "alt"
+          "alt",
+          "source_url"
         ],
         "title": "Picture",
         "description": "A picture Ito keeps, with where it came from."
@@ -14657,15 +15113,44 @@
           "protocol": {
             "type": "string",
             "title": "Protocol"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/AgentAbout"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/ServerSetup"
           }
         },
         "type": "object",
         "required": [
           "name",
           "version",
-          "protocol"
+          "protocol",
+          "agent",
+          "setup"
         ],
         "title": "ServerInfo"
+      },
+      "ServerSetup": {
+        "properties": {
+          "notifications": {
+            "type": "boolean",
+            "title": "Notifications",
+            "description": "Whether it has an Apple push key."
+          },
+          "memory_backup": {
+            "type": "boolean",
+            "title": "Memory Backup",
+            "description": "Whether memory is backed up now."
+          }
+        },
+        "type": "object",
+        "required": [
+          "notifications",
+          "memory_backup"
+        ],
+        "title": "ServerSetup",
+        "description": "What's set up on the server, so Settings can say what isn't yet."
       },
       "SetBy": {
         "type": "string",
@@ -14833,10 +15318,27 @@
             "type": "string",
             "title": "Label"
           },
+          "kind": {
+            "$ref": "#/components/schemas/FieldKind",
+            "default": "text"
+          },
           "secret": {
             "type": "boolean",
             "title": "Secret",
+            "description": "The same as kind secret.",
             "default": false
+          },
+          "help": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Help",
+            "description": "A line under the field; numbered lines are steps."
           },
           "placeholder": {
             "anyOf": [
@@ -14853,6 +15355,33 @@
             "type": "boolean",
             "title": "Optional",
             "default": false
+          },
+          "options": {
+            "items": {
+              "$ref": "#/components/schemas/SetupOption"
+            },
+            "type": "array",
+            "title": "Options",
+            "description": "A choice's options.",
+            "default": []
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value",
+            "description": "The value saved; never a secret's, which isn't sent back."
+          },
+          "set": {
+            "type": "boolean",
+            "title": "Set",
+            "description": "Whether a value is saved, secrets too.",
+            "default": false
           }
         },
         "type": "object",
@@ -14860,7 +15389,26 @@
           "key",
           "label"
         ],
-        "title": "SetupField"
+        "title": "SetupField",
+        "description": "One thing setting up a capability asks for, and whether a value is saved for it."
+      },
+      "SetupOption": {
+        "properties": {
+          "value": {
+            "type": "string",
+            "title": "Value"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "SetupOption"
       },
       "Share": {
         "properties": {
@@ -16849,6 +17397,45 @@
           "sun"
         ],
         "title": "Weekday"
+      },
+      "WhatChanged": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "at": {
+            "$ref": "#/components/schemas/Moment"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note",
+            "examples": [
+              "Booked the Uffizi, 8:15 Saturday"
+            ]
+          },
+          "position": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Position",
+            "description": "The main-chat message Kumo was answering when it made the change."
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "at",
+          "note",
+          "position"
+        ],
+        "title": "WhatChanged",
+        "description": "One entry of a thing's \"What changed\": a version, with Kumo's note on it."
       },
       "Whereabouts": {
         "properties": {
