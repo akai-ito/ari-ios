@@ -217,6 +217,17 @@ struct SettingsView: View {
                             model.turnOffNotifications()
                         }
                     }))
+            if model.notificationsOn, let levels = session.store.settings?.notifications {
+                level("Messages from \(LeadName.current)", levels.messages) {
+                    $0.notifications.messages = $1
+                }
+                level("Mail \(LeadName.current) sent", levels.mailSent) {
+                    $0.notifications.mailSent = $1
+                }
+                level("\(LeadName.current)'s questions", levels.asks) { $0.notifications.asks = $1 }
+                level("Last night's dream", levels.dream) { $0.notifications.dream = $1 }
+                level("Something's wrong", levels.issues) { $0.notifications.issues = $1 }
+            }
             Button("Notification sounds in iOS Settings…", action: openSystemSettings)
         } header: {
             Text("Notifications")
@@ -229,11 +240,28 @@ struct SettingsView: View {
                         + "they start.")
             } else {
                 Text(
-                    "Every message from \(LeadName.current) comes as it's sent, and the phone's Focus "
-                        + "decides what makes a sound. Only what can't wait breaks through Focus.")
+                    "Each kind comes as you set it: off, as a notification, or urgent, which breaks "
+                        + "through Focus. Otherwise the phone's Focus decides what makes a sound.")
             }
         }
         .listRowBackground(Color.ariSurface)
+    }
+
+    /// How one kind of thing reaches you: not at all, as a notification, or through Focus.
+    private func level(
+        _ title: String, _ value: Wire.LevelField,
+        _ set: @escaping (inout Wire.Settings, Wire.LevelField) -> Void
+    ) -> some View {
+        Picker(
+            title,
+            selection: Binding(
+                get: { value },
+                set: { picked in Task { try? await session.saveSettings { set(&$0, picked) } } })
+        ) {
+            Text("Off").tag(Wire.LevelField.off)
+            Text("Notify").tag(Wire.LevelField.normal)
+            Text("Urgent").tag(Wire.LevelField.urgent)
+        }
     }
 
     private func openSystemSettings() {
