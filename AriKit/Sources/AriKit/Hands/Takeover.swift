@@ -32,6 +32,8 @@ public struct Takeover: Sendable, Equatable {
         /// The page is yours: taps, keys and text reach it.
         case holding
         case handingBack
+        /// Asked the server to stop the task.
+        case stopping
         /// Back with Kumo, who carries on in the thread that asked you.
         case handedBack
         /// The page went back to Kumo without you handing it back here, such as from another
@@ -113,6 +115,20 @@ public struct Takeover: Sendable, Equatable {
     public mutating func couldNotHandBack(_ message: String) {
         guard phase == .handingBack else { return }
         phase = .holding
+        problem = message
+    }
+
+    /// You stopped the task; returns whether to tell the server.
+    public mutating func stop() -> Bool {
+        guard phase == .holding else { return false }
+        phase = .stopping
+        problem = nil
+        return true
+    }
+
+    /// Stop the task didn't reach the server: you still hold the page.
+    public mutating func couldNotStop(_ message: String) {
+        if phase == .stopping { phase = .holding }
         problem = message
     }
 

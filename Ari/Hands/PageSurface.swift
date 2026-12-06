@@ -2,22 +2,20 @@ import AriKit
 import SwiftUI
 import UIKit
 
-/// The streamed page in a takeover, the whole viewport as large as the room here lets it be: the
-/// server's browser keeps a phone's size, so drawing it edge to edge would hide the page's foot
-/// under the bar. Your taps and scrolls go to the page. While you type, a real text field lies
-/// where you last tapped, invisible, so the iOS keyboard types into the page's field with
-/// Passwords, codes from Messages and paste; with the keyboard up, that spot stays in view. While
-/// the picture isn't live, it dims.
+/// The streamed page in a takeover, edge to edge, at the size of the room it has here: it tells the
+/// server that room, and how much of it the keyboard covers, and the page's viewport follows, so
+/// nothing sits under the bar or the keyboard. Your taps and scrolls go to the page, and when a
+/// field on it takes the focus, a real text field lies over it, invisible, so the iOS keyboard types
+/// into the page with Passwords, codes from Messages and paste. While the picture isn't live, it
+/// dims.
 struct PageSurface: UIViewRepresentable {
     let stream: BrowserStream
-    /// What Kumo asked your hand for, which picks the keyboard.
+    /// What Kumo asked your hand for: in a login, the email field is the username.
     let need: BrowserNeedKind?
     /// Whether what you do reaches the page.
     let live: Bool
     /// Whether the keyboard is up.
     var keyboard = false
-    /// Whether you're typing into the page; it ends when the keyboard goes.
-    @Binding var typing: Bool
     let send: (BrowserInput) -> Void
 
     func makeUIView(context: Context) -> PageSurfaceView {
@@ -29,49 +27,60 @@ struct PageSurface: UIViewRepresentable {
         view.need = need
         view.live = live
         view.keyboardUp = keyboard
-        let typing = $typing
-        view.typingEnded = { typing.wrappedValue = false }
         // Decoded away from the main thread; drawn here once it's ready.
         let frame = LiveFrame.of(stream)
         frame.offer(stream.picture, count: stream.pictures)
-        view.show(picture: frame.image, count: frame.shown)
-        view.type(live && self.typing)
+        view.show(
+            picture: frame.image, count: frame.shown,
+            page: stream.view.map { CGSize(width: $0.width, height: $0.height) })
+        view.focus(live ? stream.focus : nil)
         view.dims(stream.isReconnecting)
     }
 }
 
 final class PageSurfaceView: UIView, UITextFieldDelegate {
     var send: (BrowserInput) -> Void = { _ in }
-    var typingEnded: () -> Void = {}
     var need: BrowserNeedKind?
-    var live = false
+    var live = false {
+        didSet {
+            guard live != oldValue else { return }
+            // Holding the page again: the server hears the room afresh.
+            reported = nil
+            reportRoom()
+        }
+    }
     var keyboardUp = false {
-        didSet { if keyboardUp != oldValue { setNeedsLayout() } }
+        didSet { if keyboardUp != oldValue { reportRoom() } }
     }
 
     private let picture = UIImageView()
     private let field = PageTextField()
     private var shown = -1
+    private var page = PageGeometry.phone
     private var mapper = TouchMapper(geometry: PageGeometry(page: .zero, width: 0))
     private var tracked: UITouch?
+    private var rest: Timer?
     private var fling: CADisplayLink?
-    private var mirror = FieldMirror()
-    /// Whether the field is meant to have the keyboard, so its going is told only when it went by
-    /// itself.
-    private var wantsTyping = false
-    /// Where on the page you last tapped, which is where the field you type into is.
-    private var lastTap: CGPoint?
-    /// The room's height while the keyboard is down: the page keeps its size when it comes up.
+    private var focusedField: FocusedField?
+    private var mirror: FieldMirror?
+    private var pasting = false
+    /// The room's height while the keyboard is down, and the room last told to the server.
     private var fullHeight: CGFloat = 0
+    private var reported: Room?
+
+    private struct Room: Equatable {
+        let width: Double
+        let height: Double
+        let keyboard: Double
+    }
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         clipsToBounds = true
-        backgroundColor = UIColor(Color.ariBackground)
+        backgroundColor = .white
         isMultipleTouchEnabled = false
         picture.contentMode = .scaleToFill
         picture.isUserInteractionEnabled = false
-        picture.backgroundColor = .white
         addSubview(picture)
         // Invisible: the page draws its own text and caret in the stream.
         field.textColor = .clear
@@ -82,9 +91,11 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
         field.isHidden = true
         field.addTarget(self, action: #selector(changed), for: .editingChanged)
         field.deletedWhenEmpty = { [weak self] in
-            guard let self else { return }
-            for input in self.mirror.deleteWhenEmpty() { self.send(input) }
+            guard let self, var mirror = self.mirror else { return }
+            mirror.deleteWhenEmpty().forEach(self.send)
+            self.mirror = mirror
         }
+        field.willPaste = { [weak self] in self?.pasting = true }
         addSubview(field)
         isAccessibilityElement = true
         accessibilityLabel = "The page \(LeadName.current) was on"
@@ -94,51 +105,84 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     /// The latest picture of the page, drawn only when it's new.
-    func show(picture image: UIImage?, count: Int) {
+    func show(picture image: UIImage?, count: Int, page: CGSize?) {
+        if let page, page != self.page {
+            self.page = page
+            setNeedsLayout()
+            // A page at another size than the room told, such as one that opened before the
+            // server heard it, gets the room again, once.
+            if let reported,
+                page != CGSize(width: reported.width, height: reported.height - reported.keyboard)
+            {
+                self.reported = nil
+                reportRoom()
+            }
+        }
         guard count != shown, let image else { return }
         shown = count
         picture.image = image
     }
 
-    /// Typing into the page, or not: the field takes the keyboard where you last tapped, with the
-    /// keyboard Kumo's need wants.
-    func type(_ on: Bool) {
-        wantsTyping = on
-        if on, !field.isFirstResponder {
-            mirror = FieldMirror()
+    /// The field with the focus: the native field goes over it with the keyboard it wants, or away.
+    func focus(_ next: FocusedField?) {
+        guard next != focusedField else { return }
+        let before = focusedField
+        focusedField = next
+        guard let next else {
+            mirror = nil
             field.text = ""
-            configure(KeyboardSpec(need: need))
-            field.isHidden = false
-            setNeedsLayout()
-            layoutIfNeeded()
-            field.becomeFirstResponder()
-        } else if !on, field.isFirstResponder || !field.isHidden {
-            field.resignFirstResponder()
             field.isHidden = true
+            if field.isFirstResponder { field.resignFirstResponder() }
+            return
+        }
+        // The same field moving as the page scrolls keeps what you typed.
+        let same = before.map { $0.kind == next.kind && $0.label == next.label } ?? false
+        if !same || mirror == nil {
+            mirror = FieldMirror(field: next)
+            field.text = ""
+            configure(KeyboardSpec(field: next, need: need))
+        }
+        field.isHidden = false
+        setNeedsLayout()
+        layoutIfNeeded()
+        if !field.isFirstResponder {
+            field.becomeFirstResponder()
+        } else if !same {
+            field.reloadInputViews()
         }
     }
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        if !keyboardUp, bounds.height > 0 { fullHeight = bounds.height }
-        let room = CGSize(
-            width: bounds.width, height: keyboardUp ? max(fullHeight, bounds.height) : bounds.height
-        )
-        var geometry = PageGeometry.fitted(PageGeometry.phone, in: room)
-        // With the keyboard up, the spot you're typing at comes into view, as Safari scrolls a
-        // field into view.
-        if keyboardUp, let lastTap {
-            geometry.shift = PageGeometry.shift(
-                toShow: lastTap.y * geometry.scale, room: bounds.height, height: geometry.height)
+        var geometry = PageGeometry(page: page, width: bounds.width)
+        // With the keyboard up, the field you're typing in comes into view, as Safari scrolls it.
+        if let focusedField {
+            let shift = PageGeometry.shift(
+                toShow: focusedField.box.midY * geometry.scale, room: bounds.height,
+                height: geometry.height)
+            geometry.shift = shift
         }
         mapper.geometry = geometry
         picture.frame = CGRect(
-            x: geometry.left, y: -geometry.shift, width: geometry.width, height: geometry.height)
-        // Small, over the spot: a tap anywhere else still reaches the page, and holding it
-        // offers Paste.
-        let middle = CGPoint(x: PageGeometry.phone.width / 2, y: PageGeometry.phone.height / 2)
-        let spot = geometry.screen(lastTap ?? middle)
-        field.frame = CGRect(x: spot.x - 60, y: spot.y - 20, width: 120, height: 40)
+            x: 0, y: -geometry.shift, width: bounds.width, height: geometry.height)
+        if let focusedField {
+            field.frame = geometry.screen(focusedField.box)
+        }
+        if !keyboardUp, bounds.height > 0 { fullHeight = bounds.height }
+        reportRoom()
+    }
+
+    /// Tells the server the room the page has here, and how much of it the keyboard covers, when
+    /// that changes; it makes the page's viewport the room above the keyboard.
+    private func reportRoom() {
+        guard live, bounds.width > 0, bounds.height > 0 else { return }
+        let full = max(fullHeight, bounds.height)
+        let keyboard = keyboardUp ? max(0, full - bounds.height) : 0
+        let room = Room(
+            width: bounds.width.rounded(), height: full.rounded(), keyboard: keyboard.rounded())
+        guard room != reported else { return }
+        reported = room
+        send(.viewport(width: room.width, height: room.height, keyboard: room.keyboard))
     }
 
     /// While the picture isn't live, it dims, so it never passes for the page as it is now.
@@ -148,43 +192,42 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
         UIView.animate(withDuration: 0.25) { self.picture.alpha = alpha }
     }
 
-    private func handle(_ inputs: [BrowserInput]) {
-        for input in inputs {
-            if case .tap(let x, let y) = input {
-                lastTap = CGPoint(x: x, y: y)
-                // The page's focus may have moved: what you type next starts afresh there.
-                mirror = FieldMirror()
-                field.text = ""
-                setNeedsLayout()
-            }
-            send(input)
-        }
-    }
-
     // MARK: - Touches
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard live, tracked == nil, let touch = touches.first else { return }
         tracked = touch
         stopFling()
-        handle(mapper.began(touch.location(in: self), at: touch.timestamp))
+        mapper.began(touch.location(in: self), at: touch.timestamp).forEach(send)
+        rest?.invalidate()
+        rest = Timer.scheduledTimer(withTimeInterval: TouchMapper.hold + 0.01, repeats: false) {
+            [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.mapper.rested(at: CACurrentMediaTime()).forEach(self.send)
+            }
+        }
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let tracked, touches.contains(tracked) else { return }
-        handle(mapper.moved(tracked.location(in: self), at: tracked.timestamp))
+        let inputs = mapper.moved(tracked.location(in: self), at: tracked.timestamp)
+        if !inputs.isEmpty { rest?.invalidate() }
+        inputs.forEach(send)
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let tracked, touches.contains(tracked) else { return }
-        handle(mapper.ended(tracked.location(in: self), at: tracked.timestamp))
+        rest?.invalidate()
+        mapper.ended(tracked.location(in: self), at: tracked.timestamp).forEach(send)
         self.tracked = nil
         if mapper.fling != nil { startFling() }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         guard let tracked, touches.contains(tracked) else { return }
-        handle(mapper.cancelled())
+        rest?.invalidate()
+        mapper.cancelled().forEach(send)
         self.tracked = nil
     }
 
@@ -213,15 +256,30 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
         field.textContentType =
             switch spec.content {
             case .username: .username
+            case .password: .password
             case .oneTimeCode: .oneTimeCode
+            case .emailAddress: .emailAddress
+            case .telephoneNumber: .telephoneNumber
+            case .url: .URL
             case .none: nil
             }
-        field.keyboardType = .default
+        field.keyboardType =
+            switch spec.keys {
+            case .standard: .default
+            case .email: .emailAddress
+            case .numberPad: .numberPad
+            case .phonePad: .phonePad
+            case .url: .URL
+            case .webSearch: .webSearch
+            }
         field.returnKeyType =
             switch spec.returnKey {
             case .go: .go
+            case .next: .next
+            case .search: .search
             case .done: .done
             }
+        field.isSecureTextEntry = spec.isSecure
         field.autocorrectionType = spec.corrects ? .default : .no
         field.spellCheckingType = spec.corrects ? .default : .no
         field.autocapitalizationType = spec.capitalises ? .sentences : .none
@@ -230,31 +288,31 @@ final class PageSurfaceView: UIView, UITextFieldDelegate {
     }
 
     @objc private func changed() {
-        for input in mirror.change(to: field.text ?? "") { send(input) }
+        guard var mirror else { return }
+        mirror.change(to: field.text ?? "", pasted: pasting).forEach(send)
+        self.mirror = mirror
+        pasting = false
     }
 
     func textFieldShouldReturn(_ textField: UITextField) -> Bool {
         send(.key(.enter))
         return false
     }
-
-    func textFieldDidEndEditing(_ textField: UITextField) {
-        field.isHidden = true
-        // Ended from the screen, it's already not wanted. Gone by itself, such as when the window
-        // closed, the bar says so at once: an update in between would bring the keyboard back.
-        guard wantsTyping else { return }
-        wantsTyping = false
-        typingEnded()
-    }
 }
 
-/// The native field you type into: it says when you delete with nothing in it, which deletes on
-/// the page.
+/// The native field over the page's: it says when you delete with nothing in it, which deletes on
+/// the page, and when you paste.
 final class PageTextField: UITextField {
     var deletedWhenEmpty: () -> Void = {}
+    var willPaste: () -> Void = {}
 
     override func deleteBackward() {
         if text?.isEmpty ?? true { deletedWhenEmpty() }
         super.deleteBackward()
+    }
+
+    override func paste(_ sender: Any?) {
+        willPaste()
+        super.paste(sender)
     }
 }

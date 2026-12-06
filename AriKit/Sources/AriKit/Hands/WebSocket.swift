@@ -52,8 +52,8 @@ public final class URLSessionWebSocketChannel: WebSocketChannel, @unchecked Send
 
     public func receive() async throws -> WebSocketMessage { try await read() }
 
-    /// Away from the main thread: each of the browser's pictures is a JPEG as base64 text, a
-    /// hundred kilobytes or more to copy.
+    /// Away from the main thread: each of the browser's pictures is a hundred kilobytes or more
+    /// to copy.
     @concurrent
     private func read() async throws -> WebSocketMessage {
         do {

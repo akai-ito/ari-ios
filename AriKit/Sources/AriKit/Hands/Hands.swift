@@ -6,6 +6,7 @@ import Observation
 public protocol HandsBackend: Sendable {
     func takeOver() async throws(ItoProblem) -> Wire.BrowserState
     func handBack() async throws(ItoProblem) -> Wire.BrowserState
+    func stopTask() async throws(ItoProblem) -> Wire.BrowserState
     func openStream() -> any WebSocketChannel
 }
 
@@ -18,13 +19,18 @@ extension Ito: HandsBackend {
         try await handBackBrowser()
     }
 
+    public func stopTask() async throws(ItoProblem) -> Wire.BrowserState {
+        try await stopBrowserTask()
+    }
+
     public func openStream() -> any WebSocketChannel { browserStream() }
 }
 
-/// What a browsing task's line says, at the end of the thread it lives in.
+/// What a browsing task's line says, at the end of the thread it lives in, as one live step whose
+/// words change in place.
 public struct LiveLine: Sendable, Equatable {
     public enum Kind: Sendable, Equatable {
-        /// Kumo at work.
+        /// Kumo at work: tap to watch.
         case browsing
         /// Kumo needs your hand: tap to take over.
         case needsYou
@@ -35,12 +41,8 @@ public struct LiveLine: Sendable, Equatable {
     public let kind: Kind
     /// The line's words: "On tablewise.example · choosing Sat 19:30".
     public let text: String
-    /// What a tap does, under the words: "Tap to take over".
-    public let hint: String?
-
-    /// Whether it shows a small live picture of the page. The server streams the page only while
-    /// you hold it, so Kumo at work has no picture to watch, and no tap to watch it.
-    public var showsPicture: Bool { kind == .yours }
+    /// What a tap does, under the words: "Tap to watch".
+    public let hint: String
 
     /// The line for `browser`; `nil` while it's idle. `resumed` once Kumo has the page back after
     /// you had it, so it reads "Back on it".
@@ -51,7 +53,7 @@ public struct LiveLine: Sendable, Equatable {
             kind = .browsing
             let lead = resumed ? "Back on it" : site.map { "On \($0)" }
             text = [lead ?? "Browsing", browser.step].compactMap(\.self).joined(separator: " · ")
-            hint = nil
+            hint = "Tap to watch"
         case .needsYou:
             kind = .needsYou
             text = browser.why ?? "Needs your hand" + (site.map { " on \($0)" } ?? "")
@@ -99,9 +101,11 @@ public final class Hands {
     @ObservationIgnored private var watchers = 0
     @ObservationIgnored private var closing: Task<Void, Never>?
     @ObservationIgnored private var following: Task<Void, Never>?
-    /// The thread that last asked for your hand: the server names the thread only while it needs
-    /// you, and the page you then hold is about that.
-    @ObservationIgnored private var askedIn: String?
+    /// The thread you last handed the page back in: the server goes idle until Kumo acts again,
+    /// so its next step there is it back on it.
+    @ObservationIgnored private var handedBackIn: String?
+    /// You stopped the task: Kumo isn't woken, so its next step isn't it back on this one.
+    @ObservationIgnored private var stopped = false
 
     public init(
         backend: any HandsBackend, store: Store,
@@ -125,24 +129,26 @@ public final class Hands {
     func follow(_ next: Wire.BrowserState) {
         let before = phase
         let after = BrowserPhase(next)
-        if after == .needsYou { askedIn = next.thread }
         if before == .yours, after != .yours {
-            // Handed back, here or from another device; Kumo carries on.
+            // Handed back, here or from another device; Kumo carries on in its thread.
+            handedBackIn = stopped ? nil : browser.thread
             resumed = after == .browsing
-        } else if after == .idle || after == .needsYou {
+            stream?.forgetFocus()
+        } else if after == .browsing, handedBackIn != nil {
+            resumed = next.thread == handedBackIn
+            handedBackIn = nil
+        } else if after == .needsYou || (before == .browsing && after == .idle) {
             resumed = false
+            handedBackIn = nil
         }
-        if after == .idle { askedIn = nil }
+        if after == .idle { stopped = false }
         browser = next
         takeover?.observed(next)
     }
 
     /// The task's line in `thread`, or in the main chat with "main".
     public func line(in thread: String) -> LiveLine? {
-        let phase = phase
-        guard phase != .idle else { return nil }
-        let lives = browser.thread ?? (phase == .yours ? takeover?.thread ?? askedIn : nil)
-        guard lives == thread else { return nil }
+        guard browser.thread == thread else { return nil }
         return LiveLine(browser, resumed: resumed)
     }
 
@@ -184,9 +190,8 @@ public final class Hands {
         if let takeover, !takeover.isOver { return }
         takeover = Takeover(
             need: browser.need.map(BrowserNeedKind.init(rawValue:)), why: browser.why,
-            thread: browser.thread ?? askedIn)
-        // Already yours, such as from another device: asking again would start the server's
-        // live view a second time.
+            thread: browser.thread)
+        // Already yours, such as from another device: there's nothing to ask the server for.
         guard phase != .yours else {
             self.takeover?.observed(browser)
             return
@@ -210,10 +215,26 @@ public final class Hands {
         do throws(ItoProblem) {
             let answer = try await backend.handBack()
             takeover?.handedBack()
-            if BrowserPhase(answer) != .yours { store.take(browser: answer) }
+            // An answer that isn't idle yet is older than the change on its way.
+            if BrowserPhase(answer) == .idle { store.take(browser: answer) }
             close()
         } catch {
             takeover?.couldNotHandBack(error.title)
+        }
+    }
+
+    /// Stop the task: nothing more of it is done, the takeover ends without waking Kumo, and the
+    /// page stays as it is, unpressed.
+    public func stopTask() async {
+        _ = takeover?.stop()
+        stopped = true
+        do throws(ItoProblem) {
+            let answer = try await backend.stopTask()
+            if BrowserPhase(answer) == .idle { store.take(browser: answer) }
+            close()
+        } catch {
+            stopped = false
+            takeover?.couldNotStop(error.title)
         }
     }
 
