@@ -10,6 +10,11 @@ struct MotionView: View {
     @Environment(Sync.self) private var sync
     @Environment(\.dismiss) private var dismiss
     @State private var problem: String?
+    @State private var showsChanges = false
+    /// The newest change you've seen, so a faint dot says when there's something new.
+    @State private var seen = 0
+    /// What you'd seen when the sheet opened, so the new ones stay marked inside it.
+    @State private var seenBefore = 0
 
     var body: some View {
         let pages = sync.motionPages
@@ -29,18 +34,67 @@ struct MotionView: View {
                 } else {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
-                // "What changed" isn't here: the server doesn't send a thing's changes yet.
                 HStack {
                     GlassButton(symbol: "chevron.down", label: "Close") { dismiss() }
                     Spacer()
+                    if let changes = pages.details[id]?.changes, !changes.isEmpty {
+                        GlassButton(symbol: "clock.arrow.circlepath", label: "What changed") {
+                            showsChanges = true
+                        }
+                        .overlay(alignment: .topTrailing) {
+                            if (changes.map(\.version).max() ?? 0) > seen {
+                                Circle().fill(.ariBone).frame(width: 8, height: 8)
+                                    .offset(x: -2, y: 2)
+                                    .transition(.scale.combined(with: .opacity))
+                            }
+                        }
+                        .accessibilityValue(
+                            (changes.map(\.version).max() ?? 0) > seen ? "Something new" : "")
+                    }
                 }
                 .padding(.horizontal, 16)
                 .padding(.top, 4)
             }
             .toolbar(.hidden, for: .navigationBar)
         }
+        .sheet(isPresented: $showsChanges) {
+            if let changes = pages.details[id]?.changes {
+                NavigationStack {
+                    ScrollView {
+                        ChangesList(changes: changes, seen: seenBefore).padding(20)
+                    }
+                    .background(.ariBackground)
+                    .navigationTitle("What changed")
+                    .navigationBarTitleDisplayMode(.inline)
+                }
+                .presentationDetents([.medium, .large])
+            }
+        }
+        .onChange(of: showsChanges) { _, shows in
+            guard shows, let newest = pages.details[id]?.changes.map(\.version).max() else {
+                return
+            }
+            seenBefore = seen
+            withAnimation(.smooth(duration: 0.3)) { seen = newest }
+            SeenChanges.see(newest, of: id)
+        }
+        // A link back to the chat closes the thing first.
+        .transformEnvironment(\.openInChat) { open in
+            guard let inner = open else { return }
+            open = EnvironmentAction(["motion", id, inner.key] as [AnyHashable]) { position in
+                showsChanges = false
+                dismiss()
+                inner(position)
+            }
+        }
         // Its photos load wherever it's opened from, not only over the chat.
         .environment(\.attachmentBytes, AttachmentBytes(sync: sync))
+        .task {
+            seen = SeenChanges.newest(of: id)
+            #if DEBUG
+                if DebugScript.opensChanges { showsChanges = true }
+            #endif
+        }
         // Read again whenever the thing changes, such as a tick on another device.
         .task(id: store.motions[id]?.changedAt) { await load() }
     }
@@ -99,6 +153,19 @@ struct LinkedMotionView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .task { try? await sync.motionPages.open(id) }
+    }
+}
+
+/// The newest change you've seen of each thing, kept on this phone.
+enum SeenChanges {
+    private static func key(_ id: String) -> String { "seen change \(id)" }
+
+    static func newest(of id: String) -> Int {
+        UserDefaults.standard.integer(forKey: key(id))
+    }
+
+    static func see(_ version: Int, of id: String) {
+        UserDefaults.standard.set(version, forKey: key(id))
     }
 }
 
@@ -168,6 +235,67 @@ struct PlainMotionView: View {
             .padding(.bottom, 40)
             .frame(maxWidth: Rhythm.column, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// "What changed": Ari's notes, newest first, on a rail like the chat's trail, each linking back to
+/// where in the chat it happened. What's new since you last looked has a bone dot.
+struct ChangesList: View {
+    let changes: [MotionChange]
+    /// The newest change you'd seen before.
+    var seen = Int.max
+
+    @Environment(\.openInChat) private var openInChat
+
+    var body: some View {
+        let ordered = changes.sorted { $0.version > $1.version }
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(ordered.enumerated()), id: \.element.id) { index, change in
+                Button {
+                    if let position = change.position { openInChat?(position) }
+                } label: {
+                    HStack(alignment: .top, spacing: 12) {
+                        VStack(spacing: 0) {
+                            Circle()
+                                .fill(change.version > seen ? Color.ariBone : .ariDusk)
+                                .frame(width: 7, height: 7)
+                                .padding(.top, 6)
+                            if index < ordered.count - 1 {
+                                Rectangle().fill(.ariLine).frame(width: 1)
+                                    .frame(maxHeight: .infinity)
+                            }
+                        }
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(change.note)
+                                .font(.subheadline)
+                                .foregroundStyle(.ariText)
+                                .multilineTextAlignment(.leading)
+                            HStack(spacing: 5) {
+                                Text(change.at, format: .relative(presentation: .named))
+                                if openInChat != nil, change.position != nil {
+                                    Text("·")
+                                    Text("In the chat")
+                                }
+                            }
+                            .font(.caption)
+                            .foregroundStyle(.ariTertiary)
+                        }
+                        .padding(.bottom, 18)
+                        Spacer(minLength: 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                // A change made outside the main chat has nowhere in it to go back to.
+                .disabled(openInChat == nil || change.position == nil)
+                .accessibilityHint(
+                    openInChat == nil || change.position == nil ? "" : "Shows where in the chat")
+            }
+            Text("\(LeadName.current) keeps this. To change it, just say so.")
+                .font(.footnote)
+                .foregroundStyle(.ariTertiary)
+                .padding(.top, 4)
         }
     }
 }

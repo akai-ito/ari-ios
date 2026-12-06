@@ -246,12 +246,12 @@ struct DocumentViewer: View {
     private var title: some View {
         Menu {
             Picker("Version", selection: $version) {
-                // Numbered from the first, as Kumo counts them, newest at the top.
-                ForEach(Array(file.ordered.enumerated()).reversed(), id: \.offset) { index, each in
+                ForEach(file.ordered.reversed(), id: \.version) { each in
                     Text(
-                        each.note.map { "Version \(index + 1): \($0)" } ?? "Version \(index + 1)"
+                        each.note.map { "Version \(each.version): \($0)" }
+                            ?? "Version \(each.version)"
                     )
-                    .tag(index + 1)
+                    .tag(each.version)
                 }
             }
         } label: {

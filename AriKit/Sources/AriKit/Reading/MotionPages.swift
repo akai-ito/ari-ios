@@ -109,6 +109,11 @@ public final class MotionPages {
         }
     }
 
+    /// What changed in a version, from the thing's page; `nil` if it's older than the page keeps.
+    public func change(_ motion: String, version: Int) -> MotionChange? {
+        details[motion]?.changes.first { $0.version == version }
+    }
+
     /// Swipes a thing's pinned line away until Kumo next changes it. It stays in In motion.
     public func dismiss(_ motion: Wire.Motion) {
         dismissed[motion.id] = motion.version
@@ -156,9 +161,12 @@ public final class MotionPages {
 
     /// Ticks an item on a page, or unticks it, at once on screen: `false` if the server didn't
     /// take it, and the tick goes back.
-    public func tick(made id: String, item: String, done: Bool) async -> Bool {
+    public func tick(made id: String, item: String, done: Bool, at now: Date = .now) async
+        -> Bool
+    {
         let before = made[id]?.state
         made[id]?.state.ticks[item] = done
+        made[id]?.state.tickedAt[item] = done ? now : nil
         do {
             _ = try await ito.tickMade(Wire.MadeTick(item: item, done: done), made: id)
             return true

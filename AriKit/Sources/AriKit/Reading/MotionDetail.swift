@@ -61,6 +61,14 @@ extension Wire.Motion {
     public var isInHistory: Bool { status == .done && (outcome?.isShown ?? true) }
 }
 
+/// One entry of "What changed": Kumo's note on a version, and the main-chat message it was
+/// answering, to go back to.
+public typealias MotionChange = Wire.WhatChanged
+
+extension Wire.WhatChanged: Identifiable {
+    public var id: Int { version }
+}
+
 /// Your ticks and choices, by list and then by item id, such as `todo` → `book-uffizi` → done,
 /// `places` → `boboli` → picked, or an occasion's `prep` → `forms` → done. `[:]` until you tap
 /// something. A tap here wins over how Ari wrote the item, except over a booking.
@@ -129,15 +137,18 @@ public struct MotionDetail: Sendable, Equatable {
     /// Kumo's notes, why the plan changed, and the story, whatever the kind.
     public let extras: MotionExtras
     public var state: MotionState
+    /// The newest entries of "What changed", newest first.
+    public let changes: [MotionChange]
 
     public init(
         motion: Wire.Motion, content: MotionContent, extras: MotionExtras = .none,
-        state: MotionState = [:]
+        state: MotionState = [:], changes: [MotionChange] = []
     ) {
         self.motion = motion
         self.content = content
         self.extras = extras
         self.state = state
+        self.changes = changes
     }
 
     /// Reads what the server sent. It decodes, so it runs off the main thread.
@@ -156,6 +167,7 @@ public struct MotionDetail: Sendable, Equatable {
             try? decoder.decode(type, from: content)
         }
         motion = wire.motion
+        changes = wire.changes.sorted { $0.version > $1.version }
         self.state = (try? decoder.decode(TolerantState.self, from: state).state) ?? [:]
         extras = read(MotionExtras.self) ?? .none
         self.content =

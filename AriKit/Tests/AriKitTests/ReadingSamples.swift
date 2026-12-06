@@ -10,7 +10,8 @@ enum Samples {
     }
 
     /// A thing's detail as the server sends it, read as its page draws it. Samples leave out the
-    /// cursor, and some leave out the motion's salience, pinned or version, filled in here.
+    /// cursor and what changed, and some leave out the motion's salience, pinned or version,
+    /// filled in here.
     static func detail(_ json: String) throws -> MotionDetail {
         MotionDetail(reading: try wire(json))
     }
@@ -30,6 +31,7 @@ enum Samples {
         if motion["changed_at"] == nil { motion["changed_at"] = motion["started_at"] }
         fields["motion"] = .object(motion)
         if fields["state"] == nil { fields["state"] = .object([:]) }
+        if fields["changes"] == nil { fields["changes"] = .array([]) }
         fields["cursor"] = .number(1)
         let data = try JSONEncoder().encode(JSONValue.object(fields))
         return try Wire.decodeNow(Wire.MotionDetail.self, from: data)

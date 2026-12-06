@@ -194,6 +194,13 @@ struct CompactMotionLine: View {
             .disabled(opener.open == nil)
             .motionSource(source, in: opener.namespace)
             .accessibilityHint(opener.open == nil ? "" : "Opens it")
+            // The change's note is on the thing's page: read it once the thing has moved on.
+            .task(id: motion.version) {
+                guard let version = line.change, version > 1,
+                    sync.motionPages.change(motion.id, version: version) == nil
+                else { return }
+                await sync.motionPages.keepCurrent([motion.id])
+            }
         } else if sync.motionPages.gone.contains(line.motion) {
             // Forgotten since.
             Text("No longer in motion").font(.footnote).foregroundStyle(.ariTertiary)
@@ -204,11 +211,12 @@ struct CompactMotionLine: View {
         }
     }
 
-    /// "Started · Florence with Mira", or, for a change, the thing's title: the server doesn't
-    /// keep what each change was, so the line can't say "Booked the Uffizi" after it.
     private func text(_ motion: Wire.Motion) -> String {
         guard let version = line.change, version > 1 else { return "Started · \(motion.title)" }
-        return motion.title
+        guard let note = sync.motionPages.change(motion.id, version: version)?.note else {
+            return motion.title
+        }
+        return "\(motion.title) · \(note)"
     }
 }
 

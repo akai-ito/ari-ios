@@ -141,6 +141,7 @@ struct MadePageView: View {
     @Environment(Sync.self) private var sync
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
+    @Environment(\.openInChat) private var openInChat
     @Environment(\.openThread) private var openThread
     @State private var open: Set<String>?
     @State private var problem: String?
@@ -293,8 +294,8 @@ struct MadePageView: View {
         }
     }
 
-    /// Back to where it was made: "From your thread · V&A guide", which opens the thread. A page
-    /// made in the main chat has no way back: the server doesn't say which message it answered.
+    /// Back to where it was made: "From your thread · V&A guide", which opens the thread, or
+    /// "From your chat", at the message Kumo was answering.
     @ViewBuilder
     private func backLink(_ page: Wire.Made) -> some View {
         if let thread = page.thread, thread != "main", let openThread {
@@ -305,6 +306,16 @@ struct MadePageView: View {
                 backLabel(
                     ["From your thread", store.threads[thread]?.title].compactMap(\.self)
                         .joined(separator: " · "))
+            }
+            .buttonStyle(.plain)
+        } else if page.thread == nil || page.thread == "main", let position = page.position,
+            let openInChat
+        {
+            Button {
+                dismiss()
+                openInChat(position)
+            } label: {
+                backLabel("From your chat")
             }
             .buttonStyle(.plain)
         }
@@ -518,18 +529,20 @@ private struct SectionBody: View {
             ForEach(section.items) { item in
                 ItemRow(
                     item: item, check: detail.content.check,
-                    ticked: detail.state.isTicked(item.id), tick: tick)
+                    ticked: detail.state.isTicked(item.id),
+                    tickedAt: detail.state.tickedAt(item.id), tick: tick)
             }
         }
     }
 }
 
-/// A thing on a page. With a check word it ticks off: "Spotted it?", then "Spotted". The server
-/// keeps whether it's ticked, not when, so the time it was ticked isn't said.
+/// A thing on a page. With a check word it ticks off: "Spotted it?", then "Spotted at 14:32".
 private struct ItemRow: View {
     let item: MadeItem
     let check: String?
     let ticked: Bool
+    /// When you ticked it; a tick from before the server kept the time says only "Spotted".
+    let tickedAt: Date?
     let tick: (MadeItem, Bool) -> Void
 
     var body: some View {
@@ -566,9 +579,14 @@ private struct ItemRow: View {
                 }
                 if let check {
                     if ticked {
-                        Text(check)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.ariBone.opacity(0.8))
+                        Text(
+                            tickedAt.map {
+                                "\(check) at \($0.formatted(.dateTime.hour().minute()))"
+                            }
+                                ?? check
+                        )
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.ariBone.opacity(0.8))
                     } else {
                         Button {
                             tick(item, true)

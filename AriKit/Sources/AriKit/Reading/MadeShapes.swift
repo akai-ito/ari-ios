@@ -115,10 +115,18 @@ extension Wire.Made: Identifiable {}
 /// What you've ticked on a page, by item id.
 public struct MadeState: Sendable, Equatable {
     public var ticks: [String: Bool]
+    /// When each was ticked, for "Spotted at 14:32".
+    public var tickedAt: [String: Date]
 
-    public init(ticks: [String: Bool] = [:]) { self.ticks = ticks }
+    public init(ticks: [String: Bool] = [:], tickedAt: [String: Date] = [:]) {
+        self.ticks = ticks
+        self.tickedAt = tickedAt
+    }
 
     public func isTicked(_ item: String) -> Bool { ticks[item] == true }
+
+    /// When an item was ticked; `nil` while it isn't.
+    public func tickedAt(_ item: String) -> Date? { isTicked(item) ? tickedAt[item] : nil }
 }
 
 /// What Kumo changed last on a page, as "Updated" says it.
@@ -172,7 +180,7 @@ public struct MadeDetail: Sendable, Equatable {
             made: wire.made,
             content: (try? JSONDecoder().decode(MadeContent.self, from: data))
                 ?? MadeContent(sections: []),
-            state: MadeState(ticks: wire.ticks))
+            state: MadeState(ticks: wire.ticks, tickedAt: wire.tickedAt))
     }
 
     /// Its cover, as a photo with its credit where the server has one.

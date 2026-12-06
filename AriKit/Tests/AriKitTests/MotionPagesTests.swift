@@ -35,6 +35,12 @@ struct MotionPagesTests {
         #expect(errand.about == "Find a scuba centre for this weekend")
         #expect(errand.todo.map(\.id) == ["t1", "t2"])
         #expect(page.state[OtherMatter.todoList]?["t1"]?.done == true)
+        // What changed, newest first, each with the chat message it answered.
+        #expect(page.changes.map(\.version) == [2, 1])
+        #expect(pages.change("mo_1", version: 2)?.note == "Booked Halcyon Divers")
+        #expect(pages.change("mo_1", version: 2)?.position == 4)
+        #expect(pages.change("mo_1", version: 9) == nil)
+        #expect(page.motion.position == 1)
         // The store keeps what the server sent, for the offline copy.
         #expect(store.motionDetails["mo_1"]?.motion.version == 2)
         #expect(store.motions["mo_1"]?.title == "Scuba this weekend")
@@ -90,6 +96,7 @@ struct MotionPagesTests {
 
     @Test("a tick on a page Kumo made shows at once, and goes back when it's refused")
     func madeTicks() async throws {
+        let at = "2026-12-04T14:32:00Z"
         let detail = try Samples.answer(
             in: "motion/kumo-makes-a-page-you-tick.json", to: "/v1/made/md_1")
         let made = try Samples.answer(
@@ -102,6 +109,10 @@ struct MotionPagesTests {
         #expect(pages.made["md_1"]?.state.isTicked("i1") == true)
         #expect(await pages.tick(made: "md_1", item: "i1", done: false))
         #expect(pages.made["md_1"]?.state.isTicked("i1") == false)
+        #expect(pages.made["md_1"]?.state.tickedAt("i1") == nil)
+        #expect(await pages.tick(made: "md_1", item: "i1", done: true, at: Samples.date(at)))
+        #expect(pages.made["md_1"]?.state.tickedAt("i1") == Samples.date(at))
+        #expect(await pages.tick(made: "md_1", item: "i1", done: false))
         await server.refuse("PUT /v1/made/md_1/state")
         #expect(!(await pages.tick(made: "md_1", item: "i1", done: true)))
         #expect(pages.made["md_1"]?.state.isTicked("i1") == false)
