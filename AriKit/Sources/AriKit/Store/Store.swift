@@ -20,6 +20,8 @@ public final class Store {
     public internal(set) var access: Wire.Access?
     public internal(set) var pause: Wire.Pause?
     public internal(set) var deskLine: Wire.DeskLine?
+    /// The weather where you roughly are, as the server last read it.
+    public internal(set) var ambient: Wire.Ambient?
     public internal(set) var handledToday = 0
     public internal(set) var comingUp: [Wire.CalendarItem] = []
     public internal(set) var backup: Wire.Backup?
@@ -89,7 +91,7 @@ public final class Store {
         case issue, access, device, pause, page, attachment, file, motion, made
         case track, question, dream, capability, calendar, place, visit
         case circleOrder = "circle_order"
-        case share, backup, onboarding, browser
+        case share, backup, onboarding, browser, ambient
     }
 
     // MARK: - Reads
@@ -129,8 +131,9 @@ public final class Store {
     }
 
     public func take(_ read: Wire.DeskRead) {
-        self.read([.deskLine, .card, .wakeUp], at: read.cursor) {
+        self.read([.deskLine, .card, .wakeUp, .ambient], at: read.cursor) {
             deskLine = read.line
+            ambient = read.ambient
             handledToday = read.handled
             comingUp = read.comingUp
             cards = Dictionary(read.waiting.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
@@ -330,6 +333,7 @@ public final class Store {
         revision &+= 1
         switch change {
         case .settings(let c): settings = c.value
+        case .ambient(let c): ambient = c.value
         case .thread(let c): threads[c.key] = c.value
         case .message(.put(let c)): log(c.value.thread).put(c.value)
         case .message(.append(let c)):
@@ -402,6 +406,7 @@ extension Wire.Change {
     var id: Int? {
         switch self {
         case .settings(let c): c.id
+        case .ambient(let c): c.id
         case .thread(let c): c.id
         case .message(.put(let c)): c.id
         case .message(.append(let c)): c.id
@@ -451,6 +456,7 @@ extension Wire.Change {
     var kind: Store.Kind? {
         switch self {
         case .settings: .settings
+        case .ambient: .ambient
         case .thread: .thread
         case .message: .message
         case .turn: .turn

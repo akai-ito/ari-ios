@@ -106,9 +106,11 @@ final class AppModel {
         places.uploads.client = ito
         let device = deviceID
         whereabouts.report = { said in
-            // Why: the town and rough place go once ito-core #254 takes them on whereabouts;
-            // until then the server hears the time zone alone.
-            let body = Wire.Whereabouts(timeZone: said.timeZone)
+            let body = Wire.Whereabouts(
+                timeZone: said.timeZone,
+                area: said.area.map {
+                    Wire.Area(latitude: $0.latitude, longitude: $0.longitude, name: $0.name)
+                })
             Task { try? await ito.whereabouts(body, device: device) }
         }
         whereabouts.reset()

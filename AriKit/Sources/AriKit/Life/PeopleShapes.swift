@@ -177,8 +177,9 @@ public struct PersonPage: Sendable, Equatable {
         self.init(
             person: person, page: PageAddress(wire.person.address),
             card: wire.card.map { ContactCard($0, uid: person.contact, photo: person.photo) },
-            markdown: wire.markdown, moments: wire.moments, places: wire.places,
-            together: wire.together)
+            markdown: wire.markdown, moments: wire.moments.map(PersonMoment.init),
+            places: wire.places.map(SharedPlace.init),
+            together: wire.together.map(TimeTogether.init))
     }
 }
 

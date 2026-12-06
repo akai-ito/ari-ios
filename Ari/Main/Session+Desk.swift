@@ -21,9 +21,11 @@ extension Session {
 
     /// The weather where you roughly are.
     var ambient: Ambient? {
-        // Why: the server's weather comes with #254's Desk ambient; until then there's none, and
-        // the Desk shows what it shows without it, as it did before the phone shared a town.
-        nil
+        store.ambient.map {
+            Ambient(
+                temperature: $0.temperature, condition: Weather(rawValue: $0.condition.rawValue),
+                isDay: $0.isDay, sunset: $0.sunset, place: $0.place)
+        }
     }
 
     /// What's wrong on the server right now, oldest first.
@@ -35,9 +37,11 @@ extension Session {
 
     /// Kumo's work for a day, today unless you name one.
     func work(day: String? = nil) async throws(ItoProblem) -> KumoWork {
-        let read = try await sync.ito.readDone(day: day)
-        if day == nil { for entry in read.entries { store.take(done: entry) } }
-        return KumoWork(read, tracks: Array(store.tracks.values).sorted { $0.since < $1.since })
+        let read = try await sync.ito.readWork(day: day)
+        if day == nil { for entry in read.handled + read.cleared { store.take(done: entry) } }
+        return KumoWork(
+            day: read.day.rawValue, handled: read.handled, cleared: read.cleared,
+            tracks: read.tracks)
     }
 
     func undo(_ entry: String) async throws(ItoProblem) -> Wire.DoneEntry {

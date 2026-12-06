@@ -295,7 +295,7 @@ public struct SearchAnswer: Sendable, Equatable {
             query: wire.query, answer: wire.answer, days: SearchDay.days(in: wire.found),
             places: wire.places.map { Place($0) }, people: wire.people.map { PersonSummary($0) },
             goingOn: wire.goingOn.map(GoingOnThread.init), made: wire.made,
-            messages: wire.messages)
+            messages: wire.messages.map(SearchMessage.init))
     }
 
     public var isEmpty: Bool {

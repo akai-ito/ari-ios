@@ -14,22 +14,9 @@ extension Wire.Place {
     public var area: String? { nil }
 }
 
-extension Wire.PlacePage {
-    /// Why: waits for ito-core #254's regen (who you went with, and who's going next).
-    public var companions: [PlaceCompanion] { [] }
-    /// Why: waits for ito-core #254's regen (a moment there, from the journal).
-    public var moment: PlaceMoment? { nil }
-}
-
 extension Wire.Trip {
-    /// Why: waits for ito-core #254's regen (where the trip was, for the globe).
-    public var latitude: Double? { nil }
-    /// Why: waits for ito-core #254's regen.
-    public var longitude: Double? { nil }
     /// Why: waits for ito-core #254's regen (a trip known only from your photos).
     public var fromPhotos: Bool { false }
-    /// Why: waits for ito-core #254's regen (the trip's extent, to frame its map).
-    public var bounds: AwayTrip.Bounds? { nil }
 }
 
 extension Wire.DayThread {
@@ -47,28 +34,6 @@ extension Wire.PersonSummary {
     public var lastSeen: LastSeen? { nil }
     /// Why: waits for ito-core #254's regen (birthdays, events and wake-ups with them).
     public var comingUp: [PersonComingUp] { [] }
-}
-
-extension Wire.PersonPage {
-    /// Why: waits for ito-core #254's regen (journal lines that mention them).
-    public var moments: [PersonMoment] { [] }
-    /// Why: waits for ito-core #254's regen (places you share).
-    public var places: [SharedPlace] { [] }
-    /// Why: waits for ito-core #254's regen (days and hours together lately).
-    public var together: TimeTogether? { nil }
-}
-
-extension Wire.LifeSearch {
-    /// Why: waits for ito-core #254's regen (pages Kumo made that match).
-    public var made: [Wire.Made] { [] }
-    /// Why: waits for ito-core #254's regen (messages in your chats that match).
-    public var messages: [SearchMessage] { [] }
-}
-
-extension Wire.GoingOn {
-    /// Why: waits for ito-core #254's regen (projects and goals Kumo keeps as pages, with their
-    /// marks, steps, what's next and whether Kumo is working on them).
-    public var pages: [GoingOnThread] { [] }
 }
 
 extension Wire.Chapter {

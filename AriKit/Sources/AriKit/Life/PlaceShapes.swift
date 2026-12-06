@@ -210,8 +210,9 @@ public struct PlacePage: Sendable, Equatable {
     public init(_ wire: Wire.PlacePage, now: Date = .now) {
         self.init(
             place: Place(wire.place, here: wire.visits.contains { $0.departedAt == nil }),
-            visits: wire.visits.map { PlaceVisit($0, now: now) }, companions: wire.companions,
-            moment: wire.moment, line: wire.line)
+            visits: wire.visits.map { PlaceVisit($0, now: now) },
+            companions: wire.companions.map(PlaceCompanion.init),
+            moment: wire.moment.map(PlaceMoment.init), line: wire.line)
     }
 
     public func with(_ place: Place) -> PlacePage {
@@ -279,7 +280,8 @@ public struct AwayTrip: Sendable, Equatable, Hashable, Identifiable {
             id: wire.id.rawValue, from: wire.start.rawValue, to: wire.end.rawValue,
             days: wire.days, countries: wire.countries.map { Country(name: $0) },
             cities: wire.cities, latitude: wire.latitude, longitude: wire.longitude,
-            kilometres: wire.kilometres, fromPhotos: wire.fromPhotos, bounds: wire.bounds)
+            kilometres: wire.kilometres, fromPhotos: wire.fromPhotos,
+            bounds: wire.bounds.map(AwayTrip.Bounds.init))
     }
 
     public var title: String { countries.first?.name ?? cities.first ?? "Away" }
@@ -334,16 +336,11 @@ public struct HeatCell: Sendable, Equatable, Hashable, Identifiable {
         self.glow = glow
     }
 
-    /// A cell as the server sends it: its edges follow from its centre and its geohash's length,
-    /// which halves longitude and latitude in turn, five bits a character.
+    /// A cell as the server sends it, with its edges.
     public init(_ wire: Wire.HeatCell, precision: Int) {
-        let bits = 5 * max(precision, 1)
-        let width = 360 / pow(2, Double((bits + 1) / 2))
-        let height = 180 / pow(2, Double(bits / 2))
         self.init(
             cell: wire.cell, latitude: wire.latitude, longitude: wire.longitude,
-            south: wire.latitude - height / 2, west: wire.longitude - width / 2,
-            north: wire.latitude + height / 2, east: wire.longitude + width / 2,
+            south: wire.south, west: wire.west, north: wire.north, east: wire.east,
             hours: wire.hours, glow: wire.glow)
     }
 }

@@ -147,6 +147,87 @@ extension Wire {
         ]
     }
 
+    /// The weather where you roughly are, read from Open-Meteo every half hour.
+    public struct Ambient: Codable, Hashable, Sendable {
+        /// Now, in degrees Celsius, rounded.
+        public var temperature: Int
+        public var condition: Wire.Condition
+        /// Whether it's daylight there now.
+        public var isDay: Bool
+        /// Today's sunset there.
+        public var sunset: Date
+        /// Where, when the phone named it.
+        public var place: String?
+
+        enum CodingKeys: String, CodingKey {
+            case temperature = "temperature"
+            case condition = "condition"
+            case isDay = "is_day"
+            case sunset = "sunset"
+            case place = "place"
+        }
+
+        public init(
+            temperature: Int, condition: Wire.Condition, isDay: Bool, sunset: Date,
+            place: String? = nil
+        ) {
+            self.temperature = temperature
+            self.condition = condition
+            self.isDay = isDay
+            self.sunset = sunset
+            self.place = place
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.temperature = try c.decode(Int.self, forKey: .temperature)
+            self.condition = try c.decode(Wire.Condition.self, forKey: .condition)
+            self.isDay = try c.decode(Bool.self, forKey: .isDay)
+            self.sunset = try c.decode(Date.self, forKey: .sunset)
+            self.place = try c.decodeIfPresent(String.self, forKey: .place)
+        }
+    }
+
+    public struct AmbientChange: Codable, Hashable, Sendable {
+        public var id: Int
+        public var at: Date
+        public var kind: String
+        public var op: String
+        public var key: String
+        public var value: Wire.Ambient?
+
+        enum CodingKeys: String, CodingKey {
+            case id = "id"
+            case at = "at"
+            case kind = "kind"
+            case op = "op"
+            case key = "key"
+            case value = "value"
+        }
+
+        public init(
+            id: Int, at: Date, kind: String = "ambient", op: String = "put",
+            key: String = "ambient", value: Wire.Ambient? = nil
+        ) {
+            self.id = id
+            self.at = at
+            self.kind = kind
+            self.op = op
+            self.key = key
+            self.value = value
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(Int.self, forKey: .id)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "ambient"
+            self.op = try c.decodeIfPresent(String.self, forKey: .op) ?? "put"
+            self.key = try c.decodeIfPresent(String.self, forKey: .key) ?? "ambient"
+            self.value = try c.decodeIfPresent(Wire.Ambient.self, forKey: .value)
+        }
+    }
+
     public struct Answered: Codable, Hashable, Sendable {
         public var picked: [String]?
         public var text: String?
@@ -180,6 +261,33 @@ extension Wire {
             self.noneFit = try c.decodeIfPresent(Bool.self, forKey: .noneFit) ?? false
             self.notSure = try c.decodeIfPresent(Bool.self, forKey: .notSure) ?? false
             self.at = try c.decode(Date.self, forKey: .at)
+        }
+    }
+
+    /// Roughly where you are; the server keeps it to about 10 km.
+    public struct Area: Codable, Hashable, Sendable {
+        public var latitude: Double
+        public var longitude: Double
+        /// The town, as the phone names it.
+        public var name: String?
+
+        enum CodingKeys: String, CodingKey {
+            case latitude = "latitude"
+            case longitude = "longitude"
+            case name = "name"
+        }
+
+        public init(latitude: Double, longitude: Double, name: String? = nil) {
+            self.latitude = latitude
+            self.longitude = longitude
+            self.name = name
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.latitude = try c.decode(Double.self, forKey: .latitude)
+            self.longitude = try c.decode(Double.self, forKey: .longitude)
+            self.name = try c.decodeIfPresent(String.self, forKey: .name)
         }
     }
 
@@ -1384,6 +1492,7 @@ extension Wire {
 
     public enum Change: Codable, Hashable, Sendable {
         case access(Wire.AccessChange)
+        case ambient(Wire.AmbientChange)
         case ask(Wire.AskChange)
         case attachment(Wire.AttachmentChange)
         case backup(Wire.BackupChange)
@@ -1427,6 +1536,7 @@ extension Wire {
             let value = try c.decode(String.self, forKey: .value)
             switch value {
             case "access": self = .access(try Wire.AccessChange(from: decoder))
+            case "ambient": self = .ambient(try Wire.AmbientChange(from: decoder))
             case "ask": self = .ask(try Wire.AskChange(from: decoder))
             case "attachment": self = .attachment(try Wire.AttachmentChange(from: decoder))
             case "backup": self = .backup(try Wire.BackupChange(from: decoder))
@@ -1465,6 +1575,7 @@ extension Wire {
         public func encode(to encoder: any Encoder) throws {
             switch self {
             case .access(let value): try value.encode(to: encoder)
+            case .ambient(let value): try value.encode(to: encoder)
             case .ask(let value): try value.encode(to: encoder)
             case .attachment(let value): try value.encode(to: encoder)
             case .backup(let value): try value.encode(to: encoder)
@@ -1659,6 +1770,47 @@ extension Wire {
     /// HH:MM on your local clock.
     public typealias ClockTime = String
 
+    /// Something coming up with them: their birthday, an event, or one of Kumo's wake-ups.
+    public struct ComingUp: Codable, Hashable, Sendable {
+        public var kind: String
+        public var day: Day
+        public var at: Date?
+        public var title: String
+        public var event: String?
+        public var wakeUp: String?
+
+        enum CodingKeys: String, CodingKey {
+            case kind = "kind"
+            case day = "day"
+            case at = "at"
+            case title = "title"
+            case event = "event"
+            case wakeUp = "wake_up"
+        }
+
+        public init(
+            kind: String, day: Day, at: Date? = nil, title: String, event: String? = nil,
+            wakeUp: String? = nil
+        ) {
+            self.kind = kind
+            self.day = day
+            self.at = at
+            self.title = title
+            self.event = event
+            self.wakeUp = wakeUp
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.kind = try c.decode(String.self, forKey: .kind)
+            self.day = try c.decode(Day.self, forKey: .day)
+            self.at = try c.decodeIfPresent(Date.self, forKey: .at)
+            self.title = try c.decode(String.self, forKey: .title)
+            self.event = try c.decodeIfPresent(String.self, forKey: .event)
+            self.wakeUp = try c.decodeIfPresent(String.self, forKey: .wakeUp)
+        }
+    }
+
     /// Whether Kumo may compact a long conversation, and from how many tokens it must.
     public struct Compaction: Codable, Hashable, Sendable {
         public var allowed: Bool
@@ -1680,6 +1832,45 @@ extension Wire {
             self.allowed = try c.decodeIfPresent(Bool.self, forKey: .allowed) ?? true
             self.limit = try c.decodeIfPresent(Int.self, forKey: .limit)
         }
+    }
+
+    /// The next time you're on the calendar there together.
+    public struct CompanionNext: Codable, Hashable, Sendable {
+        public var day: Day
+        public var at: Date?
+
+        enum CodingKeys: String, CodingKey {
+            case day = "day"
+            case at = "at"
+        }
+
+        public init(day: Day, at: Date? = nil) {
+            self.day = day
+            self.at = at
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.day = try c.decode(Day.self, forKey: .day)
+            self.at = try c.decodeIfPresent(Date.self, forKey: .at)
+        }
+    }
+
+    /// The weather's look. Show one you don't recognise as cloudy.
+    public struct Condition: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
+        public let rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+        public static let clear = Condition(rawValue: "clear")
+        public static let partlyCloudy = Condition(rawValue: "partly_cloudy")
+        public static let cloudy = Condition(rawValue: "cloudy")
+        public static let fog = Condition(rawValue: "fog")
+        public static let drizzle = Condition(rawValue: "drizzle")
+        public static let rain = Condition(rawValue: "rain")
+        public static let snow = Condition(rawValue: "snow")
+        public static let thunder = Condition(rawValue: "thunder")
+        public static let allCases: [Condition] = [
+            .clear, .partlyCloudy, .cloudy, .fog, .drizzle, .rain, .snow, .thunder,
+        ]
     }
 
     public struct ContactCard: Codable, Hashable, Sendable {
@@ -1844,6 +2035,8 @@ extension Wire {
         public var handled: Int
         /// The next day on your calendars.
         public var comingUp: [Wire.CalendarItem]
+        /// The weather where you are, while it's known.
+        public var ambient: Wire.Ambient?
         public var cursor: Int
 
         enum CodingKeys: String, CodingKey {
@@ -1852,18 +2045,20 @@ extension Wire {
             case waiting = "waiting"
             case handled = "handled"
             case comingUp = "coming_up"
+            case ambient = "ambient"
             case cursor = "cursor"
         }
 
         public init(
             line: Wire.DeskLine? = nil, plans: [Wire.WakeUp], waiting: [Wire.Card], handled: Int,
-            comingUp: [Wire.CalendarItem] = [], cursor: Int
+            comingUp: [Wire.CalendarItem] = [], ambient: Wire.Ambient? = nil, cursor: Int
         ) {
             self.line = line
             self.plans = plans
             self.waiting = waiting
             self.handled = handled
             self.comingUp = comingUp
+            self.ambient = ambient
             self.cursor = cursor
         }
 
@@ -1874,6 +2069,7 @@ extension Wire {
             self.waiting = try c.decode([Wire.Card].self, forKey: .waiting)
             self.handled = try c.decode(Int.self, forKey: .handled)
             self.comingUp = try c.decodeIfPresent([Wire.CalendarItem].self, forKey: .comingUp) ?? []
+            self.ambient = try c.decodeIfPresent(Wire.Ambient.self, forKey: .ambient)
             self.cursor = try c.decode(Int.self, forKey: .cursor)
         }
     }
@@ -2674,21 +2870,185 @@ extension Wire {
         }
     }
 
-    /// What's in motion in your life now, loudest first.
+    /// What's in motion in your life now, loudest first, and the same as threads beside time.
     public struct GoingOn: Codable, Hashable, Sendable {
         public var things: [Wire.Motion]
+        public var threads: [Wire.GoingOnThread]
 
         enum CodingKeys: String, CodingKey {
             case things = "things"
+            case threads = "threads"
         }
 
-        public init(things: [Wire.Motion]) {
+        public init(things: [Wire.Motion], threads: [Wire.GoingOnThread] = []) {
             self.things = things
+            self.threads = threads
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.things = try c.decode([Wire.Motion].self, forKey: .things)
+            self.threads = try c.decodeIfPresent([Wire.GoingOnThread].self, forKey: .threads) ?? []
+        }
+    }
+
+    /// Matters, projects (and trips), or goals (training, learning); unknown ones are matters.
+    public struct GoingOnGroup: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
+        public let rawValue: String
+        public init(rawValue: String) { self.rawValue = rawValue }
+        public static let matters = GoingOnGroup(rawValue: "matters")
+        public static let projects = GoingOnGroup(rawValue: "projects")
+        public static let goals = GoingOnGroup(rawValue: "goals")
+        public static let allCases: [GoingOnGroup] = [.matters, .projects, .goals]
+    }
+
+    public struct GoingOnMark: Codable, Hashable, Sendable {
+        public var at: Date
+        public var note: String?
+
+        enum CodingKeys: String, CodingKey {
+            case at = "at"
+            case note = "note"
+        }
+
+        public init(at: Date, note: String? = nil) {
+            self.at = at
+            self.note = note
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.note = try c.decodeIfPresent(String.self, forKey: .note)
+        }
+    }
+
+    public struct GoingOnNext: Codable, Hashable, Sendable {
+        public var text: String
+        /// Local time or a day, if it has one.
+        public var at: String?
+
+        enum CodingKeys: String, CodingKey {
+            case text = "text"
+            case at = "at"
+        }
+
+        public init(text: String, at: String? = nil) {
+            self.text = text
+            self.at = at
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.text = try c.decode(String.self, forKey: .text)
+            self.at = try c.decodeIfPresent(String.self, forKey: .at)
+        }
+    }
+
+    public struct GoingOnStep: Codable, Hashable, Sendable {
+        public var title: String
+        public var status: String
+
+        enum CodingKeys: String, CodingKey {
+            case title = "title"
+            case status = "status"
+        }
+
+        public init(title: String, status: String) {
+            self.title = title
+            self.status = status
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.title = try c.decode(String.self, forKey: .title)
+            self.status = try c.decode(String.self, forKey: .status)
+        }
+    }
+
+    /// Something going on, as a thread beside time: a thing in motion, its page, or both.
+    public struct GoingOnThread: Codable, Hashable, Sendable {
+        /// motion:<id>, or else the page's address.
+        public var id: String
+        public var group: Wire.GoingOnGroup
+        public var title: String
+        /// Where it stands, short.
+        public var status: String?
+        /// Kumo's line on it, from its page.
+        public var line: String?
+        public var began: Day
+        /// A goal's end or a trip's last day.
+        public var ends: Day?
+        /// Its changes of the last 120 days, oldest first.
+        public var marks: [Wire.GoingOnMark]
+        public var steps: [Wire.GoingOnStep]
+        public var next: Wire.GoingOnNext?
+        /// Kumo is working on it right now.
+        public var working: Bool
+        public var motion: String?
+        public var kind: String?
+        public var salience: String?
+        /// Its page on the projects or goals shelf.
+        public var page: String?
+
+        enum CodingKeys: String, CodingKey {
+            case id = "id"
+            case group = "group"
+            case title = "title"
+            case status = "status"
+            case line = "line"
+            case began = "began"
+            case ends = "ends"
+            case marks = "marks"
+            case steps = "steps"
+            case next = "next"
+            case working = "working"
+            case motion = "motion"
+            case kind = "kind"
+            case salience = "salience"
+            case page = "page"
+        }
+
+        public init(
+            id: String, group: Wire.GoingOnGroup, title: String, status: String? = nil,
+            line: String? = nil, began: Day, ends: Day? = nil, marks: [Wire.GoingOnMark],
+            steps: [Wire.GoingOnStep], next: Wire.GoingOnNext? = nil, working: Bool,
+            motion: String? = nil, kind: String? = nil, salience: String? = nil, page: String? = nil
+        ) {
+            self.id = id
+            self.group = group
+            self.title = title
+            self.status = status
+            self.line = line
+            self.began = began
+            self.ends = ends
+            self.marks = marks
+            self.steps = steps
+            self.next = next
+            self.working = working
+            self.motion = motion
+            self.kind = kind
+            self.salience = salience
+            self.page = page
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try c.decode(String.self, forKey: .id)
+            self.group = try c.decode(Wire.GoingOnGroup.self, forKey: .group)
+            self.title = try c.decode(String.self, forKey: .title)
+            self.status = try c.decodeIfPresent(String.self, forKey: .status)
+            self.line = try c.decodeIfPresent(String.self, forKey: .line)
+            self.began = try c.decode(Day.self, forKey: .began)
+            self.ends = try c.decodeIfPresent(Day.self, forKey: .ends)
+            self.marks = try c.decode([Wire.GoingOnMark].self, forKey: .marks)
+            self.steps = try c.decode([Wire.GoingOnStep].self, forKey: .steps)
+            self.next = try c.decodeIfPresent(Wire.GoingOnNext.self, forKey: .next)
+            self.working = try c.decode(Bool.self, forKey: .working)
+            self.motion = try c.decodeIfPresent(String.self, forKey: .motion)
+            self.kind = try c.decodeIfPresent(String.self, forKey: .kind)
+            self.salience = try c.decodeIfPresent(String.self, forKey: .salience)
+            self.page = try c.decodeIfPresent(String.self, forKey: .page)
         }
     }
 
@@ -2763,19 +3123,24 @@ extension Wire {
         public var start: Day
         public var end: Day
         public var precision: Int
+        /// The hours at which a cell is fully lit.
+        public var full: Double
         public var cells: [Wire.HeatCell]
 
         enum CodingKeys: String, CodingKey {
             case start = "start"
             case end = "end"
             case precision = "precision"
+            case full = "full"
             case cells = "cells"
         }
 
-        public init(start: Day, end: Day, precision: Int, cells: [Wire.HeatCell]) {
+        public init(start: Day, end: Day, precision: Int, full: Double = 0, cells: [Wire.HeatCell])
+        {
             self.start = start
             self.end = end
             self.precision = precision
+            self.full = full
             self.cells = cells
         }
 
@@ -2784,6 +3149,7 @@ extension Wire {
             self.start = try c.decode(Day.self, forKey: .start)
             self.end = try c.decode(Day.self, forKey: .end)
             self.precision = try c.decode(Int.self, forKey: .precision)
+            self.full = try c.decodeIfPresent(Double.self, forKey: .full) ?? 0
             self.cells = try c.decode([Wire.HeatCell].self, forKey: .cells)
         }
     }
@@ -2794,6 +3160,10 @@ extension Wire {
         public var longitude: Double
         public var hours: Double
         public var glow: Double
+        public var south: Double
+        public var west: Double
+        public var north: Double
+        public var east: Double
 
         enum CodingKeys: String, CodingKey {
             case cell = "cell"
@@ -2801,15 +3171,25 @@ extension Wire {
             case longitude = "longitude"
             case hours = "hours"
             case glow = "glow"
+            case south = "south"
+            case west = "west"
+            case north = "north"
+            case east = "east"
         }
 
-        public init(cell: String, latitude: Double, longitude: Double, hours: Double, glow: Double)
-        {
+        public init(
+            cell: String, latitude: Double, longitude: Double, hours: Double, glow: Double,
+            south: Double = 0, west: Double = 0, north: Double = 0, east: Double = 0
+        ) {
             self.cell = cell
             self.latitude = latitude
             self.longitude = longitude
             self.hours = hours
             self.glow = glow
+            self.south = south
+            self.west = west
+            self.north = north
+            self.east = east
         }
 
         public init(from decoder: any Decoder) throws {
@@ -2819,6 +3199,10 @@ extension Wire {
             self.longitude = try c.decode(Double.self, forKey: .longitude)
             self.hours = try c.decode(Double.self, forKey: .hours)
             self.glow = try c.decode(Double.self, forKey: .glow)
+            self.south = try c.decodeIfPresent(Double.self, forKey: .south) ?? 0
+            self.west = try c.decodeIfPresent(Double.self, forKey: .west) ?? 0
+            self.north = try c.decodeIfPresent(Double.self, forKey: .north) ?? 0
+            self.east = try c.decodeIfPresent(Double.self, forKey: .east) ?? 0
         }
     }
 
@@ -3063,6 +3447,46 @@ extension Wire {
         }
     }
 
+    /// Kumo's work for a day: what it handled, and the mail it read and cleared, newest first.
+    ///
+    /// With the areas it's learning, for "47 in: 3 need you, 6 handled, 38 cleared". What needs you
+    /// is the Desk's `waiting`.
+    public struct KumoWork: Codable, Hashable, Sendable {
+        public var day: Day
+        public var handled: [Wire.DoneEntry]
+        public var cleared: [Wire.DoneEntry]
+        public var tracks: [Wire.Track]
+        public var cursor: Int
+
+        enum CodingKeys: String, CodingKey {
+            case day = "day"
+            case handled = "handled"
+            case cleared = "cleared"
+            case tracks = "tracks"
+            case cursor = "cursor"
+        }
+
+        public init(
+            day: Day, handled: [Wire.DoneEntry], cleared: [Wire.DoneEntry], tracks: [Wire.Track],
+            cursor: Int
+        ) {
+            self.day = day
+            self.handled = handled
+            self.cleared = cleared
+            self.tracks = tracks
+            self.cursor = cursor
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.day = try c.decode(Day.self, forKey: .day)
+            self.handled = try c.decode([Wire.DoneEntry].self, forKey: .handled)
+            self.cleared = try c.decode([Wire.DoneEntry].self, forKey: .cleared)
+            self.tracks = try c.decode([Wire.Track].self, forKey: .tracks)
+            self.cursor = try c.decode(Int.self, forKey: .cursor)
+        }
+    }
+
     /// Something Kumo learnt about you lately, in its own words, to you.
     public struct Learnt: Codable, Hashable, Sendable {
         public var id: String
@@ -3210,7 +3634,8 @@ extension Wire {
 
     /// What your life holds about something.
     ///
-    /// Kumo's answer first, then Kumo's memory and past chat, places, people and what's going on.
+    /// Kumo's answer first, then Kumo's memory and past chat, places, people and what's going on,
+    /// with the days, pages Kumo made and messages that say it, at most five each.
     public struct LifeSearch: Codable, Hashable, Sendable {
         public var query: String
         public var answer: String?
@@ -3218,6 +3643,9 @@ extension Wire {
         public var places: [Wire.Place]
         public var people: [Wire.PersonSummary]
         public var goingOn: [Wire.Motion]
+        public var days: [Wire.SearchDay]
+        public var made: [Wire.Made]
+        public var messages: [Wire.SearchMessage]
 
         enum CodingKeys: String, CodingKey {
             case query = "query"
@@ -3226,11 +3654,15 @@ extension Wire {
             case places = "places"
             case people = "people"
             case goingOn = "going_on"
+            case days = "days"
+            case made = "made"
+            case messages = "messages"
         }
 
         public init(
             query: String, answer: String? = nil, found: String, places: [Wire.Place],
-            people: [Wire.PersonSummary], goingOn: [Wire.Motion]
+            people: [Wire.PersonSummary], goingOn: [Wire.Motion], days: [Wire.SearchDay] = [],
+            made: [Wire.Made] = [], messages: [Wire.SearchMessage] = []
         ) {
             self.query = query
             self.answer = answer
@@ -3238,6 +3670,9 @@ extension Wire {
             self.places = places
             self.people = people
             self.goingOn = goingOn
+            self.days = days
+            self.made = made
+            self.messages = messages
         }
 
         public init(from decoder: any Decoder) throws {
@@ -3248,6 +3683,10 @@ extension Wire {
             self.places = try c.decode([Wire.Place].self, forKey: .places)
             self.people = try c.decode([Wire.PersonSummary].self, forKey: .people)
             self.goingOn = try c.decode([Wire.Motion].self, forKey: .goingOn)
+            self.days = try c.decodeIfPresent([Wire.SearchDay].self, forKey: .days) ?? []
+            self.made = try c.decodeIfPresent([Wire.Made].self, forKey: .made) ?? []
+            self.messages =
+                try c.decodeIfPresent([Wire.SearchMessage].self, forKey: .messages) ?? []
         }
     }
 
@@ -4841,21 +5280,71 @@ extension Wire {
         }
     }
 
+    /// A line from a journal day or a day note that mentions them.
+    public struct PersonMoment: Codable, Hashable, Sendable {
+        public var day: Day
+        public var text: String
+        public var source: String
+        /// The journal day it's from.
+        public var page: String?
+
+        enum CodingKeys: String, CodingKey {
+            case day = "day"
+            case text = "text"
+            case source = "source"
+            case page = "page"
+        }
+
+        public init(day: Day, text: String, source: String, page: String? = nil) {
+            self.day = day
+            self.text = text
+            self.source = source
+            self.page = page
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.day = try c.decode(Day.self, forKey: .day)
+            self.text = try c.decode(String.self, forKey: .text)
+            self.source = try c.decode(String.self, forKey: .source)
+            self.page = try c.decodeIfPresent(String.self, forKey: .page)
+        }
+    }
+
+    /// Someone's page, with lines that mention them, what's coming up and time together.
     public struct PersonPage: Codable, Hashable, Sendable {
         public var person: Wire.PersonSummary
         public var markdown: String
         public var card: Wire.ContactCard?
+        /// Newest first, ten at most.
+        public var moments: [Wire.PersonMoment]
+        /// Soonest first, five at most.
+        public var comingUp: [Wire.ComingUp]
+        public var places: [Wire.SharedPlace]
+        public var together: Wire.TimeTogether?
 
         enum CodingKeys: String, CodingKey {
             case person = "person"
             case markdown = "markdown"
             case card = "card"
+            case moments = "moments"
+            case comingUp = "coming_up"
+            case places = "places"
+            case together = "together"
         }
 
-        public init(person: Wire.PersonSummary, markdown: String, card: Wire.ContactCard? = nil) {
+        public init(
+            person: Wire.PersonSummary, markdown: String, card: Wire.ContactCard? = nil,
+            moments: [Wire.PersonMoment] = [], comingUp: [Wire.ComingUp] = [],
+            places: [Wire.SharedPlace] = [], together: Wire.TimeTogether? = nil
+        ) {
             self.person = person
             self.markdown = markdown
             self.card = card
+            self.moments = moments
+            self.comingUp = comingUp
+            self.places = places
+            self.together = together
         }
 
         public init(from decoder: any Decoder) throws {
@@ -4863,6 +5352,10 @@ extension Wire {
             self.person = try c.decode(Wire.PersonSummary.self, forKey: .person)
             self.markdown = try c.decode(String.self, forKey: .markdown)
             self.card = try c.decodeIfPresent(Wire.ContactCard.self, forKey: .card)
+            self.moments = try c.decodeIfPresent([Wire.PersonMoment].self, forKey: .moments) ?? []
+            self.comingUp = try c.decodeIfPresent([Wire.ComingUp].self, forKey: .comingUp) ?? []
+            self.places = try c.decodeIfPresent([Wire.SharedPlace].self, forKey: .places) ?? []
+            self.together = try c.decodeIfPresent(Wire.TimeTogether.self, forKey: .together)
         }
     }
 
@@ -5073,6 +5566,50 @@ extension Wire {
         }
     }
 
+    /// Someone you went there with, from what's written and the calendar, never from tracking.
+    public struct PlaceCompanion: Codable, Hashable, Sendable {
+        /// Their People page.
+        public var person: String
+        public var name: String
+        /// Their card, for the photo route.
+        public var photo: String?
+        /// The days you were there together.
+        public var visits: Int
+        public var last: Day?
+        public var next: Wire.CompanionNext?
+
+        enum CodingKeys: String, CodingKey {
+            case person = "person"
+            case name = "name"
+            case photo = "photo"
+            case visits = "visits"
+            case last = "last"
+            case next = "next"
+        }
+
+        public init(
+            person: String, name: String, photo: String? = nil, visits: Int, last: Day? = nil,
+            next: Wire.CompanionNext? = nil
+        ) {
+            self.person = person
+            self.name = name
+            self.photo = photo
+            self.visits = visits
+            self.last = last
+            self.next = next
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.person = try c.decode(String.self, forKey: .person)
+            self.name = try c.decode(String.self, forKey: .name)
+            self.photo = try c.decodeIfPresent(String.self, forKey: .photo)
+            self.visits = try c.decode(Int.self, forKey: .visits)
+            self.last = try c.decodeIfPresent(Day.self, forKey: .last)
+            self.next = try c.decodeIfPresent(Wire.CompanionNext.self, forKey: .next)
+        }
+    }
+
     /// Your change to a place: its name, its kind, whether it's home, or that it isn't a place.
     public struct PlaceEdit: Codable, Hashable, Sendable {
         public var name: String?
@@ -5161,22 +5698,61 @@ extension Wire {
         ]
     }
 
+    /// The newest line in the journal, on a day you were there, that names the place.
+    public struct PlaceMoment: Codable, Hashable, Sendable {
+        public var day: Day
+        public var text: String
+        public var journal: String
+
+        enum CodingKeys: String, CodingKey {
+            case day = "day"
+            case text = "text"
+            case journal = "journal"
+        }
+
+        public init(day: Day, text: String, journal: String) {
+            self.day = day
+            self.text = text
+            self.journal = journal
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.day = try c.decode(Day.self, forKey: .day)
+            self.text = try c.decode(String.self, forKey: .text)
+            self.journal = try c.decode(String.self, forKey: .journal)
+        }
+    }
+
     /// A place with its latest visits, and Kumo's line on what it is to you, once written.
+    ///
+    /// `companions`: who you went with, most days together first, at most six: someone named beside
+    /// the place in the journal on a day you were there, the one it's named after (Leo's), or on the
+    /// calendar there with you in the next two weeks (`next`).
     public struct PlacePage: Codable, Hashable, Sendable {
         public var place: Wire.Place
         public var visits: [Wire.Visit]
         public var line: String?
+        public var companions: [Wire.PlaceCompanion]
+        public var moment: Wire.PlaceMoment?
 
         enum CodingKeys: String, CodingKey {
             case place = "place"
             case visits = "visits"
             case line = "line"
+            case companions = "companions"
+            case moment = "moment"
         }
 
-        public init(place: Wire.Place, visits: [Wire.Visit], line: String? = nil) {
+        public init(
+            place: Wire.Place, visits: [Wire.Visit], line: String? = nil,
+            companions: [Wire.PlaceCompanion] = [], moment: Wire.PlaceMoment? = nil
+        ) {
             self.place = place
             self.visits = visits
             self.line = line
+            self.companions = companions
+            self.moment = moment
         }
 
         public init(from decoder: any Decoder) throws {
@@ -5184,6 +5760,9 @@ extension Wire {
             self.place = try c.decode(Wire.Place.self, forKey: .place)
             self.visits = try c.decode([Wire.Visit].self, forKey: .visits)
             self.line = try c.decodeIfPresent(String.self, forKey: .line)
+            self.companions =
+                try c.decodeIfPresent([Wire.PlaceCompanion].self, forKey: .companions) ?? []
+            self.moment = try c.decodeIfPresent(Wire.PlaceMoment.self, forKey: .moment)
         }
     }
 
@@ -5903,6 +6482,78 @@ extension Wire {
         }
     }
 
+    /// A day the search found, to open in Days: from its journal page or a note about it.
+    public struct SearchDay: Codable, Hashable, Sendable {
+        public var day: Day
+        public var gist: String?
+        public var journal: String?
+        /// What it says that matched.
+        public var excerpt: String
+
+        enum CodingKeys: String, CodingKey {
+            case day = "day"
+            case gist = "gist"
+            case journal = "journal"
+            case excerpt = "excerpt"
+        }
+
+        public init(day: Day, gist: String? = nil, journal: String? = nil, excerpt: String) {
+            self.day = day
+            self.gist = gist
+            self.journal = journal
+            self.excerpt = excerpt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.day = try c.decode(Day.self, forKey: .day)
+            self.gist = try c.decodeIfPresent(String.self, forKey: .gist)
+            self.journal = try c.decodeIfPresent(String.self, forKey: .journal)
+            self.excerpt = try c.decode(String.self, forKey: .excerpt)
+        }
+    }
+
+    /// A message the search found; open it at its position in its thread.
+    public struct SearchMessage: Codable, Hashable, Sendable {
+        public var message: String
+        public var thread: String
+        public var position: Int
+        public var at: Date
+        public var yours: Bool
+        /// Its words, up to 240 characters.
+        public var excerpt: String
+
+        enum CodingKeys: String, CodingKey {
+            case message = "message"
+            case thread = "thread"
+            case position = "position"
+            case at = "at"
+            case yours = "yours"
+            case excerpt = "excerpt"
+        }
+
+        public init(
+            message: String, thread: String, position: Int, at: Date, yours: Bool, excerpt: String
+        ) {
+            self.message = message
+            self.thread = thread
+            self.position = position
+            self.at = at
+            self.yours = yours
+            self.excerpt = excerpt
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.message = try c.decode(String.self, forKey: .message)
+            self.thread = try c.decode(String.self, forKey: .thread)
+            self.position = try c.decode(Int.self, forKey: .position)
+            self.at = try c.decode(Date.self, forKey: .at)
+            self.yours = try c.decode(Bool.self, forKey: .yours)
+            self.excerpt = try c.decode(String.self, forKey: .excerpt)
+        }
+    }
+
     public struct ServerInfo: Codable, Hashable, Sendable {
         public var name: String
         public var version: String
@@ -6251,6 +6902,28 @@ extension Wire {
         }
     }
 
+    /// A place page in memory that names them.
+    public struct SharedPlace: Codable, Hashable, Sendable {
+        public var place: String
+        public var title: String
+
+        enum CodingKeys: String, CodingKey {
+            case place = "place"
+            case title = "title"
+        }
+
+        public init(place: String, title: String) {
+            self.place = place
+            self.title = title
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.place = try c.decode(String.self, forKey: .place)
+            self.title = try c.decode(String.self, forKey: .title)
+        }
+    }
+
     /// Where a page sits: one of the three pages in Kumo's mind, or a shelf of pages.
     public struct Shelf: RawRepresentable, Codable, Hashable, Sendable, CaseIterable {
         public let rawValue: String
@@ -6541,6 +7214,7 @@ extension Wire {
         public var kind: Wire.StepKind
         public var title: String
         public var detail: String?
+        /// What it did, in main's Step names where the engine says: command (command, cwd, actions, exit_code, output, duration_ms), tool (tool, arguments, capability, operation, url, duration_ms), web_search (query, queries, url, pattern, results), file_change (files), thinking (summary, heading), plan (explanation, items), image_view (path).
         public var facts: [String: JSONValue]
         public var state: Wire.StepState
         public var position: Int
@@ -6935,6 +7609,33 @@ extension Wire {
         }
     }
 
+    /// Time together since `since` (the last 90 days), from the journal, notes and calendar.
+    public struct TimeTogether: Codable, Hashable, Sendable {
+        public var since: Day
+        public var days: Int
+        /// From timed events with them, to the half hour.
+        public var hours: Double
+
+        enum CodingKeys: String, CodingKey {
+            case since = "since"
+            case days = "days"
+            case hours = "hours"
+        }
+
+        public init(since: Day, days: Int, hours: Double) {
+            self.since = since
+            self.days = days
+            self.hours = hours
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.since = try c.decode(Day.self, forKey: .since)
+            self.days = try c.decode(Int.self, forKey: .days)
+            self.hours = try c.decode(Double.self, forKey: .hours)
+        }
+    }
+
     /// An IANA time zone name.
     public typealias TimeZoneName = String
 
@@ -7081,6 +7782,7 @@ extension Wire {
         public static let allCases: [Trigger] = [.scheduled, .manual]
     }
 
+    /// A stretch away from home, for the year's globe and its trip cards.
     public struct Trip: Codable, Hashable, Sendable {
         public var id: Day
         public var start: Day
@@ -7089,6 +7791,10 @@ extension Wire {
         public var countries: [String]
         public var cities: [String]
         public var kilometres: Int
+        /// Where most of the time went.
+        public var latitude: Double
+        public var longitude: Double
+        public var bounds: Wire.TripBounds?
 
         enum CodingKeys: String, CodingKey {
             case id = "id"
@@ -7098,11 +7804,15 @@ extension Wire {
             case countries = "countries"
             case cities = "cities"
             case kilometres = "kilometres"
+            case latitude = "latitude"
+            case longitude = "longitude"
+            case bounds = "bounds"
         }
 
         public init(
             id: Day, start: Day, end: Day, days: Int, countries: [String], cities: [String],
-            kilometres: Int
+            kilometres: Int, latitude: Double = 0, longitude: Double = 0,
+            bounds: Wire.TripBounds? = nil
         ) {
             self.id = id
             self.start = start
@@ -7111,6 +7821,9 @@ extension Wire {
             self.countries = countries
             self.cities = cities
             self.kilometres = kilometres
+            self.latitude = latitude
+            self.longitude = longitude
+            self.bounds = bounds
         }
 
         public init(from decoder: any Decoder) throws {
@@ -7122,6 +7835,39 @@ extension Wire {
             self.countries = try c.decode([String].self, forKey: .countries)
             self.cities = try c.decode([String].self, forKey: .cities)
             self.kilometres = try c.decode(Int.self, forKey: .kilometres)
+            self.latitude = try c.decodeIfPresent(Double.self, forKey: .latitude) ?? 0
+            self.longitude = try c.decodeIfPresent(Double.self, forKey: .longitude) ?? 0
+            self.bounds = try c.decodeIfPresent(Wire.TripBounds.self, forKey: .bounds)
+        }
+    }
+
+    /// The box around the time spent away, to fit the trip's map to; at least 2 km across.
+    public struct TripBounds: Codable, Hashable, Sendable {
+        public var south: Double
+        public var west: Double
+        public var north: Double
+        public var east: Double
+
+        enum CodingKeys: String, CodingKey {
+            case south = "south"
+            case west = "west"
+            case north = "north"
+            case east = "east"
+        }
+
+        public init(south: Double, west: Double, north: Double, east: Double) {
+            self.south = south
+            self.west = west
+            self.north = north
+            self.east = east
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            self.south = try c.decode(Double.self, forKey: .south)
+            self.west = try c.decode(Double.self, forKey: .west)
+            self.north = try c.decode(Double.self, forKey: .north)
+            self.east = try c.decode(Double.self, forKey: .east)
         }
     }
 
@@ -7815,21 +8561,27 @@ extension Wire {
         public static let allCases: [Weekday] = [.mon, .tue, .wed, .thu, .fri, .sat, .sun]
     }
 
-    /// Where the phone is now, roughly: its time zone, so Kumo's clock follows you.
+    /// Where the phone is now, roughly: its time zone, and its area when you allow it.
+    ///
+    /// Kumo's clock follows the time zone; the area brings the weather to your Desk.
     public struct Whereabouts: Codable, Hashable, Sendable {
         public var timeZone: String
+        public var area: Wire.Area?
 
         enum CodingKeys: String, CodingKey {
             case timeZone = "time_zone"
+            case area = "area"
         }
 
-        public init(timeZone: String) {
+        public init(timeZone: String, area: Wire.Area? = nil) {
             self.timeZone = timeZone
+            self.area = area
         }
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.timeZone = try c.decode(String.self, forKey: .timeZone)
+            self.area = try c.decodeIfPresent(Wire.Area.self, forKey: .area)
         }
     }
 
@@ -7874,6 +8626,7 @@ extension Wire {
         "GET /v1/models": Wire.ModelsRead.self,
         "GET /v1/desk": Wire.DeskRead.self,
         "GET /v1/done": Wire.DoneDay.self,
+        "GET /v1/work": Wire.KumoWork.self,
         "POST /v1/done/{entry}/undo": Wire.DoneEntry.self,
         "POST /v1/done/{entry}/wrong": Wire.DoneEntry.self,
         "POST /v1/cards/{card}/answer": Wire.Card.self,
@@ -8145,6 +8898,15 @@ extension Ito {
             Wire.DoneDay.self,
             from: try await send(
                 "GET", "/v1/done", query: [("day", day.map { $0 })], body: nil,
+                type: "application/json"))
+    }
+
+    /// Read Kumo's work for a day: what it handled and cleared, and the areas it's learning.
+    public func readWork(day: String? = nil) async throws(ItoProblem) -> Wire.KumoWork {
+        return try await Wire.decode(
+            Wire.KumoWork.self,
+            from: try await send(
+                "GET", "/v1/work", query: [("day", day.map { $0 })], body: nil,
                 type: "application/json"))
     }
 
@@ -8695,6 +9457,9 @@ extension Ito {
     }
 
     /// Say the phone's time zone now, so Kumo's clock and repeating wake-ups follow you.
+    ///
+    /// With its area, kept to about 10 km, the Desk shows the weather there, read from Open-Meteo
+    /// every half hour; without one, the weather goes.
     public func whereabouts(_ body: Wire.Whereabouts, device: String) async throws(ItoProblem) {
         _ = try await send(
             "PUT", "/v1/devices/\(Wire.segment(device))/whereabouts", query: [],
@@ -8849,6 +9614,10 @@ extension Ito {
     }
 
     /// Read someone's People page, with their card in Contacts when it's linked.
+    ///
+    /// With lines from the journal and day notes that mention them, what's coming up with them
+    /// (their birthday, events, Kumo's wake-ups), place pages that name them, and time together in
+    /// the last 90 days.
     public func readPerson(person: String) async throws(ItoProblem) -> Wire.PersonPage {
         return try await Wire.decode(
             Wire.PersonPage.self,
@@ -8877,7 +9646,10 @@ extension Ito {
                 type: "application/json"))
     }
 
-    /// List what's in motion in your life now, loudest first.
+    /// List what's in motion in your life now, loudest first, and as threads beside time.
+    ///
+    /// Threads are things in motion, and pages on the projects and goals shelves changed in the
+    /// last 90 days; a page that names a thing in motion, or has its title, is one thread with it.
     public func goingOn() async throws(ItoProblem) -> Wire.GoingOn {
         return try await Wire.decode(
             Wire.GoingOn.self,

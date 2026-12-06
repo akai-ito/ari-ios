@@ -34,7 +34,7 @@ public final class LifeSummaries {
 
     public func refreshGoingOn() async {
         do throws(ItoProblem) {
-            goingOn = try await ito.goingOn().pages
+            goingOn = try await ito.goingOn().threads.map(GoingOnThread.init)
             goingOnLoad = .loaded
         } catch {
             if goingOnLoad != .loaded { goingOnLoad = .failed(error) }

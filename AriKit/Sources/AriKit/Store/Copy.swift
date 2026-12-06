@@ -15,6 +15,7 @@ struct StoreSnapshot: Codable, Sendable {
     var access: Wire.Access?
     var pause: Wire.Pause?
     var deskLine: Wire.DeskLine?
+    var ambient: Wire.Ambient?
     var handledToday: Int
     var comingUp: [Wire.CalendarItem]
     var backup: Wire.Backup?
@@ -100,7 +101,7 @@ extension Store {
             cursor: cursor, heardAt: heardAt,
             readAt: Dictionary(
                 readAt.map { ($0.key.rawValue, $0.value) }, uniquingKeysWith: { $1 }),
-            settings: settings, access: access, pause: pause, deskLine: deskLine,
+            settings: settings, access: access, pause: pause, deskLine: deskLine, ambient: ambient,
             handledToday: handledToday, comingUp: comingUp, backup: backup, onboarding: onboarding,
             circleOrder: circleOrder, threads: Array(threads.values), cards: Array(cards.values),
             done: Array(done.values), wakeUps: Array(wakeUps.values), issues: Array(issues.values),
@@ -135,6 +136,7 @@ extension Store {
         access = copy.access
         pause = copy.pause
         deskLine = copy.deskLine
+        ambient = copy.ambient
         handledToday = copy.handledToday
         comingUp = copy.comingUp
         backup = copy.backup
