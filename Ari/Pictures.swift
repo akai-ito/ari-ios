@@ -27,6 +27,10 @@ enum Pictures {
         ]
         guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
         else { return nil }
-        return UIImage(cgImage: image)
+        #if os(iOS)
+            return UIImage(cgImage: image)
+        #else
+            return UIImage(cgImage: image, size: .zero)
+        #endif
     }
 }

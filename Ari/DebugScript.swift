@@ -34,15 +34,17 @@ import SwiftUI
         /// `ARI_GUESS` shows the day's first guess open (`open`), or with what it really was
         /// (`correct`).
         static let guess = environment["ARI_GUESS"]
-        /// `ARI_ONBOARDING` opens getting started, while it's on, at a step: `knowYou` or
-        /// `checkIn`.
-        static let onboardingStep: OnboardingModel.Step? = {
-            switch environment["ARI_ONBOARDING"] {
-            case "knowYou": .knowYou
-            case "checkIn": .checkIn
-            default: nil
-            }
-        }()
+        #if os(iOS)
+            /// `ARI_ONBOARDING` opens getting started, while it's on, at a step: `knowYou` or
+            /// `checkIn`.
+            static let onboardingStep: OnboardingModel.Step? = {
+                switch environment["ARI_ONBOARDING"] {
+                case "knowYou": .knowYou
+                case "checkIn": .checkIn
+                default: nil
+                }
+            }()
+        #endif
         /// `ARI_PAGE` opens a page of memory in the Library (`memory:people/alex`), `ARI_SHELF` a
         /// shelf (`people`, `made`, or `journal`, with `ARI_CALENDAR` its calendar), and `ARI_NAME`
         /// a name's card (such as `memory:people/alex`).
