@@ -101,12 +101,9 @@ come from a phone.</sub></p>
 - **What Kumo knows.** Tapping Kumo on the Desk opens what it knows about you in its own words:
   your portrait, how to help you, your tastes and what it learnt lately, each line yours to put
   right. Under it is Getting to know you: the areas Kumo is learning, the few things it would like
-  you to explain (answered with a tap, your words or your voice, and confirmed on the card at
-  once), places it can't name, asked with Kumo standing on the map, and people it isn't sure match
+  you to explain (answered with a tap or your words, and confirmed on the card at once), places it can't name, asked with Kumo standing on the map, and people it isn't sure match
   a contact. Everything it keeps, shelves
   and journal, is one tap further, and in the phone's search.
-- **Talk.** A call with Kumo through CallKit: your voice goes to your server, and Kumo's comes back
-  with captions as each line is heard.
 - **Kumo's browser.** When Kumo, browsing on your server, reaches a login, a code, a CAPTCHA or a
   payment, the page streams to the phone at the phone's size and you take over; nothing is paid
   without your tap.
@@ -122,9 +119,8 @@ come from a phone.</sub></p>
 - **Capabilities and setup.** Mail, calendar and the rest connect through the provider's own page
   where it can ("Connect Outlook") or guided steps where it can't, so keys go to your server and
   never come back. Getting started walks through it in five short steps. Settings sets when Kumo
-  dreams; Full access, after Face ID, lets Kumo work outside its sandbox, marked in the chat's
-  header while it's on; and Hide Life puts the Life tab away while you show Ito to someone, until
-  Face ID or your passcode brings it back.
+  dreams; and Full access, after Face ID, lets Kumo work outside its sandbox, marked in the chat's
+  header while it's on.
 - **Notifications.** Each kind of thing Kumo tells you notifies as you set it in Settings: off,
   a notification, or urgent through Focus. Reply answers Kumo's question from the notification.
 
