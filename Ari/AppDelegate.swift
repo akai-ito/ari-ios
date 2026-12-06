@@ -69,10 +69,15 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let info = response.notification.request.content.userInfo
         let ito = info["ito"] as? [String: Any] ?? [:]
         let thread = ito["thread"] as? String
+        let kind = ito["kind"] as? String
         let typed = (response as? UNTextInputNotificationResponse)?.userText
         await MainActor.run {
             if let typed, !typed.trimmingCharacters(in: .whitespaces).isEmpty {
                 model.answerFromNotification(typed, in: thread ?? "main")
+            } else if kind == "takeover", let hands = model.session?.hands {
+                // Kumo needs your hand on a page: straight into it, over its thread.
+                model.opening = thread ?? "main"
+                Task { await hands.takeOver() }
             } else {
                 model.opening = thread ?? "main"
             }
